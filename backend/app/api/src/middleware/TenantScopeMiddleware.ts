@@ -1,5 +1,5 @@
 import type { Request, RequestMiddleware } from '@stamhoofd/node-endpoints';
-import { ROOT_TENANT_ID } from '@stamhoofd/models';
+import { Platform, ROOT_TENANT_ID } from '@stamhoofd/models';
 
 import { TenantContext } from '../helpers/TenantContext.js';
 
@@ -15,7 +15,7 @@ import { TenantContext } from '../helpers/TenantContext.js';
  */
 export const TenantScopeMiddleware: RequestMiddleware = {
     wrapRun<T>(run: () => Promise<T>, _request: Request) {
-        return TenantContext.run(ROOT_TENANT_ID, run);
+        return Platform.withRequestCache(() => TenantContext.run(ROOT_TENANT_ID, run));
     },
 
     handleRequest() {

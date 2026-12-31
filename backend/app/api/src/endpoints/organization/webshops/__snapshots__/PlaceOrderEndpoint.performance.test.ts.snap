@@ -17,6 +17,7 @@ exports[`PlaceOrderEndpoint performance > A transfer payment 1`] = `
   "1× no queue | SELECT \`users\`.* FROM \`users\`WHERE \`users\`.\`email\` = ? AND \`users\`.\`organizationId\` = ? LIMIT ?",
   "1× no queue | SELECT \`users\`.* FROM \`users\`WHERE \`users\`.\`email\` = ? AND \`users\`.\`organizationId\` IS NULL LIMIT ?",
   "1× no queue | SELECT email FROM email_addresses WHERE \`email\` IN (?) AND (\`hardBounce\` = 1 OR \`markedAsSpam\` = 1)",
+  "1× no queue | SELECT tenant.*, period.*, \`parent\`.\`id\`, \`parent\`.\`parentTenantId\`, \`parent\`.\`feesTenantId\`, \`parent\`.\`uri\`, \`parent\`.\`domain\`, \`parent\`.\`language\`, \`parent\`.\`config\`, \`parent\`.\`periodId\`, \`parent\`.\`previousPeriodId\`, \`parent\`.\`nextPeriodId\`, \`parent\`.\`membershipOrganizationId\`, parentPeriod.* FROM platform tenant LEFT JOIN registration_periods period ON period.id = tenant.periodId LEFT JOIN platform parent ON parent.id = tenant.parentTenantId COLLATE utf8mb4_0900_ai_ci LEFT JOIN registration_periods parentPeriod ON parentPeriod.id = parent.periodId WHERE tenant.id = ?",
   "1× no queue | UPDATE \`balance_items\` SET ? WHERE \`id\` = ?",
   "1× no queue | UPDATE \`payments\` SET ? WHERE \`id\` = ?",
   "2× no queue | UPDATE \`webshop_orders\` SET ? WHERE \`id\` = ?",

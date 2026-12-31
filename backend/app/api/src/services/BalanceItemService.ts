@@ -319,6 +319,11 @@ export class BalanceItemService {
             ids.map((id) => 'item/' + id),
             async () => {
                 const balanceItems = await BalanceItem.getByIDs(...ids);
+                // Registration fulfilment needs platform settings. Load them before other
+                // payments for the organization have to wait for this one.
+                if (balanceItems.some((item) => item.registrationId)) {
+                    await Platform.preloadForRequest();
+                }
                 const queues = balanceItems.map((item) =>
                     item.orderId ? 'order/' + item.orderId : 'organization/' + item.organizationId,
                 );
