@@ -1,9 +1,9 @@
-import { getLocalSeats, getSeatGrid, getSeatsExtent, getZoneBox, getZoneExtent, seatSize } from '@stamhoofd/components/views/masterplan/geometry.ts';
+import { getLocalSeats, getSeatGrid, getSeatsExtent, getTableOutlines, getZoneBox, getZoneExtent, seatSize } from '@stamhoofd/components/views/masterplan/geometry.ts';
 import { SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
 import type { SeatLayout } from './generateSeats.ts';
-import { addStageRow, generateSeats, getAisleWidth, getCurrentLayout, getDefaultLayout, getRowsFromStage, setAisleWidth, startsAtBack } from './generateSeats.ts';
+import { addStageRow, generateSeats, getAisleWidth, getCurrentLayout, getDefaultLayout, getFigure, getRowDistance, getRowsFromStage, setAisleWidth, startsAtBack } from './generateSeats.ts';
 import { defaultSeatNumbering } from './numbering.ts';
 
 const rowNumbering = { first: 'A', fromBack: false, skipLetters: '' };
@@ -146,6 +146,59 @@ describe('generateSeats', () => {
         }
         // Going back to straight rows uses the whole box again
         expect(generate({ ...plan, zone }, { figure: 'rectangle', rows: 6, first: 10, last: 10 }).zone.width).toBeCloseTo(900);
+    });
+
+    test.each([
+        ['round-table', 2], ['round-table', 3], ['round-table', 8], ['round-table', 20], ['table', 2], ['table', 8],
+    ] as const)('a %s with %i seats has seats of the normal size in the place that was drawn', (figure, count) => {
+        const plan = createPlan({ width: 400, height: 250, x: 50, y: 70, rotation: 180 });
+        const { section, zone } = generate(plan, { figure, first: count, last: count });
+        const { width, depth } = getSeatGrid(section, zone);
+        expect(width).toBeGreaterThan(0.9 * seatSize);
+        expect(width).toBeLessThan(1.1 * seatSize);
+        const [box, drawn] = [getZoneBox(zone), getZoneBox(plan.zone)];
+        expect([box.x, box.y]).toEqual([expect.closeTo(drawn.x), expect.closeTo(drawn.y)]);
+        expect(getTableOutlines(section, zone)).toHaveLength(1);
+
+        const seats = getLocalSeats(section, zone);
+        expect(seats).toHaveLength(figure === 'table' ? 2 * count : count);
+        for (const [index, a] of seats.entries()) {
+            for (const b of seats.slice(index + 1)) {
+                expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.95 * Math.min(width, depth));
+            }
+        }
+        expect(getFigure(zone)).toBe(figure);
+        expect(getCurrentLayout(section, zone)).toMatchObject({ figure, first: count, counts: null });
+    });
+
+    test('a round table on a picture fills the box that was drawn', () => {
+        const plan = createPlan({ width: 200, height: 200 }, [picture()]);
+        addOtherZone(plan);
+        const { section, zone } = generate(plan, { figure: 'round-table', first: 8, last: 8 });
+        const { left, right, top, bottom } = getSeatsExtent(section, zone);
+        expect(right - left).toBeCloseTo(200, 0);
+        expect(bottom - top).toBeCloseTo(200, 0);
+    });
+
+    test('a small table as the first zone on a picture decides the scale with its real seats, and has room for the table', () => {
+        for (const [figure, count] of [['round-table', 2], ['round-table', 4], ['round-table', 8], ['table', 2], ['table', 3]] as const) {
+            const { section, zone } = generate(createPlan({ width: 100, height: 100 }, [picture()]), { figure, first: count, last: count });
+            expect(getSeatGrid(section, zone).width).toBeCloseTo(seatSize, 0);
+            expect(getTableOutlines(section, zone)).toHaveLength(1);
+        }
+    });
+
+    test('a round table that becomes a straight one gets the normal size of a table', () => {
+        const { seatingPlan, zone } = createPlan();
+        const round = generate({ seatingPlan, zone }, { figure: 'round-table', first: 8, last: 8 });
+        const straight = { figure: 'table', first: 4, last: 4 } as const;
+        expect(generate({ seatingPlan, zone: round.zone }, straight).zone.height).toBeCloseTo(generate({ seatingPlan, zone }, straight).zone.height);
+    });
+
+    test('the distance between the rows of a new zone does not come from a table', () => {
+        const { seatingPlan, zone } = createPlan();
+        const table = generate({ seatingPlan, zone }, { figure: 'table', first: 4, last: 4 });
+        expect(getRowDistance(SeatingPlan.create({ sections: [table.section], masterplan: table.masterplan }), 'other')).toBeUndefined();
     });
 
     test('placing the seats again starts from the seats that are there, with their price category', () => {

@@ -220,8 +220,9 @@
                                 <div v-if="canMirror" class="flips">
                                     <STButton v-for="item of mirrorCommands" :key="item.id" v-tooltip="item.name" variant="icon" size="small" :icon="item.icon" :label="item.name" :disabled="!!item.disabled" :data-testid="'arrange-' + item.id" @click="item.action()" />
                                 </div>
-                                <InspectorField icon="tilt" :label="selectedZone ? $t('%aiQ') : $t('%aaX')" :model-value="shownValues.skew" :min="-50" :max="50" :disabled="selectedLocked" data-testid="position-skew" @update:model-value="setSelectedSkew" />
-                                <InspectorField v-if="selectedZone" icon="curve" :label="$t('%adV')" :model-value="shownValues.curve" :min="0" :max="180" data-testid="zone-curve-input" @update:model-value="setZoneCurve" />
+                                <!-- A table keeps its shape: another one is chosen with the steps -->
+                                <InspectorField v-if="!selectedZone?.hasTable" icon="tilt" :label="selectedZone ? $t('%aiQ') : $t('%aaX')" :model-value="shownValues.skew" :min="-50" :max="50" :disabled="selectedLocked" data-testid="position-skew" @update:model-value="setSelectedSkew" />
+                                <InspectorField v-if="selectedZone && !selectedZone.hasTable" icon="curve" :label="$t('%adV')" :model-value="shownValues.curve" :min="0" :max="360" data-testid="zone-curve-input" @update:model-value="setZoneCurve" />
                             </template>
                         </div>
                     </section>
@@ -311,7 +312,7 @@ import type { Rect } from '@stamhoofd/components/views/masterplan/placeLabels.ts
 import { getBoundingRect, overlaps, placeZoneNames, separateBoxes } from '@stamhoofd/components/views/masterplan/placeLabels.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { ReservedSeat } from '@stamhoofd/structures';
-import { ResolutionRequest, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanSection, seatingGridSize } from '@stamhoofd/structures';
+import { isFullCircle, ResolutionRequest, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanSection, seatingGridSize } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -336,7 +337,7 @@ import { fitZone, getAisleWidth, getRowsFromStage, getZoneCategory, isTraced, se
 import InspectorField from './InspectorField.vue';
 import LayerRow from './LayerRow.vue';
 import { getMasterplanIconSuggestions } from './masterplanIconSuggestions.ts';
-import { getSeatRows } from './numbering.ts';
+import { getFirstFreeSeat, getSeatRows, hasNoRowLabels, moveNumbers } from './numbering.ts';
 import { describeSoldSeats, findMasterplanProblem, formatSeatCount } from './validateMasterplan.ts';
 
 const props = defineProps<{
@@ -506,6 +507,8 @@ const selectedSection = computed(() => selectedZone.value ? patched.value.sectio
 const selectedSeatCount = computed(() => seatCounts.value.get(selectedSection.value?.id ?? '') ?? 0);
 const selectedElement = computed(() => selection.value?.kind === 'element' ? masterplan.value.elements.find(e => e.id === selection.value!.id) ?? null : null);
 const selectedLocked = computed(() => selectedElement.value?.locked ?? false);
+/** Its width and height are always the same */
+const isCircle = computed(() => !!selectedZone.value && isFullCircle(selectedZone.value));
 const isShowLights = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.ShowLights);
 const isLine = computed(() => selectedElement.value?.type === SeatingMasterplanElementType.Line);
 /** A label that is not a part of the drawing always has the same size */
@@ -627,6 +630,9 @@ function setFilled(filled: boolean) {
 const elementColor = computed({ get: () => selectedElement.value?.color ?? null, set: color => color && updateElement(e => e.color = color) });
 
 const seatsSummary = computed(() => {
+    if (hasNoRowLabels(selectedSection.value!.rows)) {
+        return formatSeatCount(selectedSeatCount.value);
+    }
     const labels = getSeatRows(selectedSection.value!).map(r => r.label);
     const [first, last] = [labels[0], labels[labels.length - 1]];
     return formatSeatCount(selectedSeatCount.value) + ', ' + (labels.length > 1 ? $t('%ag9', { first, last }) : $t('rij {row}', { row: first ?? '' }));
@@ -650,7 +656,7 @@ function setSize(size: { width?: number; height?: number }) {
     const { kind, id } = selection.value!;
     const box = selectedBox.value!;
     const next = { width: size.width ?? box.width, height: size.height ?? box.height };
-    if (selectedElement.value && hasFixedRatio(selectedElement.value)) {
+    if (isCircle.value || (selectedElement.value && hasFixedRatio(selectedElement.value))) {
         const factor = size.width === undefined ? next.height / box.height : next.width / box.width;
         next.width = box.width * factor;
         next.height = box.height * factor;
@@ -830,7 +836,7 @@ const arrangeGroups = computed<Command[][]>(() => {
     if (selectedZone.value && landmark) {
         groups.push([
             { id: 'face', name: $t('%acb', { name: landmark.label }), short: $t('Richten'), icon: 'aim', action: faceLandmark },
-            { id: 'curve-around', name: $t('%aal', { name: landmark.label }), short: $t('Buigen'), icon: 'curve-around', action: () => turnZone(z => curveAround(z, landmark)) },
+            ...(selectedZone.value.hasTable ? [] : [{ id: 'curve-around', name: $t('%aal', { name: landmark.label }), short: $t('Buigen'), icon: 'curve-around', action: () => turnZone(z => curveAround(z, landmark)) }]),
         ]);
     }
     const element = selectedElement.value;
@@ -1492,6 +1498,9 @@ function insertCopy(original: Clipping, box: Box, mirrored = false) {
         return;
     }
     const section = SeatingPlanSection.create({ name: getNewZoneName(original.section!.name), rows: original.section!.rows.map(r => r.clone()) });
+    if (hasNoRowLabels(section.rows)) {
+        moveNumbers(section.rows, getFirstFreeSeat(patched.value.sections));
+    }
     const zone = original.zone!.clone();
     zone.sectionId = section.id;
     placeZone(zone, box);
@@ -1707,10 +1716,11 @@ function hasRoomForHandle(length: number) {
 }
 
 /** In the middle of the right side */
-const skewHandle = computed(() => selectedZone.value && selectedZone.value.radius === null && hasRoomForHandle(selectedBox.value!.height) ? toScreen(getSideMiddle(selectedZone.value)) : null);
+const skewHandle = computed(() => selectedZone.value && selectedZone.value.radius === null && !selectedZone.value.hasTable && hasRoomForHandle(selectedBox.value!.height) ? toScreen(getSideMiddle(selectedZone.value)) : null);
 /** In the middle of the back edge, below the handle to rotate at the front */
 const curveHandle = computed(() => {
-    if (!selectedZone.value || selectedZone.value.skew || !hasRoomForHandle(selectedBox.value!.width)) {
+    // Around more than half of a circle there is no back to pull: then only the number of degrees changes it
+    if (!selectedZone.value || selectedZone.value.skew || selectedZone.value.hasTable || getCurve(selectedZone.value) > 180 || !hasRoomForHandle(selectedBox.value!.width)) {
         return null;
     }
     const box = selectedBox.value!;
@@ -1817,7 +1827,7 @@ const zoneTags = computed(() => {
         ...empty.map(t => ({ left: t.x - t.width / 2, right: t.x + t.width / 2, top: t.y - t.height / 2, bottom: t.y + t.height / 2 })),
         ...masterplan.value.elements.filter(e => isSign(e) || (e.landmark && e.type !== SeatingMasterplanElementType.Image)).map(e => getBoundingRect(getCorners(getElementBox(e)).map(c => c.screen))),
     ];
-    const places = placeZoneNames(filled.map(t => ({ width: t.width, height: t.height, seats: getZoneShapes(t.zone, t.section).seats.map(toScreen) })), seatSize * camera.scale / 2, taken, [], { left: 6, top: 6, right: size.width - 6, bottom: size.height - 6 });
+    const places = placeZoneNames(filled.map(t => ({ width: t.width, height: t.height, seats: getZoneShapes(t.zone, t.section).seats.map(toScreen), hasTable: t.zone.hasTable })), seatSize * camera.scale / 2, taken, [], { left: 6, top: 6, right: size.width - 6, bottom: size.height - 6 });
     for (const [index, { id, x, y }] of filled.entries()) {
         const place = places[index];
         tagOffsets.set(id, { x: (place.x - x) / camera.scale, y: (place.y - y) / camera.scale, covered: place.covered });
@@ -2056,7 +2066,7 @@ function moveDrag({ kind, id, box, start, handle }: Drag, point: Point, shift: b
         let width = Math.max(12, local.x * x);
         let height = Math.max(12, local.y * y);
         const resized = masterplan.value.elements.find(e => e.id === id);
-        const keepRatio = !!resized && hasFixedRatio(resized);
+        const keepRatio = isCircle.value || (!!resized && hasFixedRatio(resized));
         if (shift || keepRatio) {
             const factor = Math.max(width / box.width, height / box.height);
             width = box.width * factor;
@@ -2067,9 +2077,9 @@ function moveDrag({ kind, id, box, start, handle }: Drag, point: Point, shift: b
         // Without a picture the seats get their normal size when they are close to it, like in the other zones
         const scale = selectedZone.value && selectedSection.value && selectedSeatCount.value && !traced.value ? getNormalScale(selectedSection.value, selectedZone.value) : 1;
         if (!shift && scale !== 1 && Math.abs(scale - 1) < 0.06) {
-            draft.value = resize(kind, id, { ...next, width: next.width * scale }, { x: -x, y: -y });
+            draft.value = resize(kind, id, { width: next.width * scale, height: isCircle.value ? next.height * scale : next.height }, { x: -x, y: -y });
         }
-        isSmallest.value = isLargerThan({ width: width * 1.07, height });
+        isSmallest.value = isLargerThan({ width: width * 1.07, height: isCircle.value ? height * 1.07 : height });
         return;
     }
 

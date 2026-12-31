@@ -80,15 +80,16 @@ import { addRoundedRect } from './addRoundedRect.ts';
 import { closestAngle, ease, interpolateCamera, rotate } from './camera.ts';
 import { getFigureMatrix, getFigurePath, getFontSize, getIconShare, getLinePoints, getLineWidth, getSignColor, getSignScale, getUprightAngle, isFilled, isSign, splitLayers } from './figures.ts';
 import SeatCategoryLegend from '../SeatCategoryLegend.vue';
-import { getCorners, getElementBox, getNumberScale, getSeatCorners, toDegrees, toRadians } from './geometry.ts';
+import { getCorners, getElementBox, getNumberScale, getSeatCorners, toDegrees, toPath, toRadians } from './geometry.ts';
 import { getSvgIconUrl } from './getSvgIconUrl.ts';
 import { placeAtEdge } from './placeAtEdge.ts';
 import type { MasterplanLabel, PlacedLabel, Rect } from './placeLabels.ts';
 import { getBoundingRect, overlaps, placeLabels, placeZoneNames } from './placeLabels.ts';
+import { getSeatLabel } from '../../helpers/seatSelectionText.ts';
 import { getSeatMarkingName, seatMarkingDrawings } from './masterplanIcons.ts';
-import type { SceneRow, SceneSeat } from './scene.ts';
+import type { SceneRow, SceneSeat, SceneZone } from './scene.ts';
 import { getBackgroundColor, invertImage } from './invertImage.ts';
-import { getElementColor, getOutlineColor, useDarkMode } from './themeColor.ts';
+import { getElementColor, getOutlineColor, getThemeColor, tableColor, useDarkMode } from './themeColor.ts';
 import { buildScene, seatKey } from './scene.ts';
 import { getBeamColors, getBeamPath, getBeams } from './showLights.ts';
 import { useShowLights } from './useShowLights.ts';
@@ -843,7 +844,7 @@ function updateHover(point: Point) {
     const category = props.seatingPlan.categories.length > 1 ? props.seatingPlan.categories.find(c => c.id === seat.seat.category)?.name : undefined;
     clearTimeout(tooltipTimeout);
     // The tab already shows the name of the zone
-    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, $t('%aca', { row: seat.row.label, seat: seat.seat.label }), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
+    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, getSeatLabel(seat.row.label, seat.seat.label), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
 }
 
 // -- Drawing
@@ -1009,6 +1010,7 @@ function draw(still: boolean, elapsed: number): boolean {
 
     for (const zone of scene.value.zones) {
         const zoneOpacity = focus.get(zone.name)!;
+        drawTables(context, zone, { ratio, opacity: zoneOpacity, nameOpacity: zoneOpacity * detail * (1 - tagOpacity) });
         for (const block of zone.blocks) {
             const angle = rotation + block.rotation;
             const cos = Math.cos(angle) * ratio;
@@ -1055,8 +1057,46 @@ function draw(still: boolean, elapsed: number): boolean {
     return drawLabels(context, elapsed) || fading;
 }
 
+const tables = computed(() => new Map(scene.value.zones.map(zone => [zone, zone.blocks.flatMap(b => b.tables).map(corners => ({
+    path: new Path2D(toPath(corners, corners.length > 4 ? 2 : 6)),
+    corners,
+    middle: { x: corners.reduce((sum, p) => sum + p.x, 0) / corners.length, y: corners.reduce((sum, p) => sum + p.y, 0) / corners.length },
+}))])));
+
+/** With the name of the zone on it, once the names next to the zones are gone */
+function drawTables(context: CanvasRenderingContext2D, zone: SceneZone, { ratio, opacity, nameOpacity }: { ratio: number; opacity: number; nameOpacity: number }) {
+    for (const { path, corners, middle } of tables.value.get(zone)!) {
+        const origin = toScreen({ x: 0, y: 0 });
+        const cos = Math.cos(camera.rotation) * camera.scale * ratio;
+        const sin = Math.sin(camera.rotation) * camera.scale * ratio;
+        context.setTransform(cos, sin, -sin, cos, origin.x * ratio, origin.y * ratio);
+        context.globalAlpha = opacity;
+        context.fillStyle = getThemeColor(tableColor, dark.value);
+        context.fill(path);
+
+        if (nameOpacity > 0 && scene.value.zones.length > 1) {
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+            const { left, right, top, bottom } = getBoundingRect(corners.map(toScreen));
+            context.font = `600 13px ${font}`;
+            // A bit smaller when that is enough to fit on the table
+            const fontSize = Math.min(13, 13 * (right - left - 6) / context.measureText(zone.name).width);
+            if (bottom - top > 18 && fontSize >= 10) {
+                context.font = `600 ${fontSize}px ${font}`;
+                const p = toScreen(middle);
+                context.globalAlpha = nameOpacity;
+                context.fillStyle = colors.text;
+                context.fillText(zone.name, p.x, p.y + 1);
+            }
+        }
+        context.globalAlpha = 1;
+    }
+}
+
 /** A row that is wider than the view keeps its letter at the edge, unless the plan is turned */
 function drawRowLabels(context: CanvasRenderingContext2D, row: SceneRow, horizontal: boolean) {
+    if (!row.label) {
+        return;
+    }
     const points = row.points.map(toScreen);
     // The letters do not become smaller with the seats, so they keep the same distance on the screen
     const distance = Math.max(13, 16 * camera.scale);
@@ -1406,7 +1446,7 @@ function placeNames(context: CanvasRenderingContext2D): PlacedZoneName[] {
     const padding = readonly.value ? 16 : 36;
     const names = zones.map((zone) => {
         const text = shorten(zone.name, Math.min(240, size.width - 12 - padding), t => measure(t, `600 13px ${font}`));
-        return { name: zone.name, text, width: measure(text, `600 13px ${font}`) + padding, height: 28, seats: zone.seats.map(toScreen) };
+        return { name: zone.name, text, width: measure(text, `600 13px ${font}`) + padding, height: 28, seats: zone.seats.map(toScreen), hasTable: zone.blocks.length === 1 && zone.blocks[0].tables.length > 0 };
     });
     // Not on the stage, which has its own name, on other texts or behind the legend and the zoom buttons
     const taken = [

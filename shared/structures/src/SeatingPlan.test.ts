@@ -15,6 +15,9 @@ import {
     SeatType,
 } from './SeatingPlan.js';
 import { Version } from './Version.js';
+import { Product } from './webshops/Product.js';
+import { Webshop } from './webshops/Webshop.js';
+import { WebshopMetaData } from './webshops/WebshopMetaData.js';
 
 describe('SeatingPlan', () => {
     describe('getCategoryColor', () => {
@@ -261,6 +264,49 @@ describe('SeatingPlan', () => {
             },
         );
 
+        test.each([
+            // Nobody else sits there yet, so every seat is as good as another one
+            ['------X-', null],
+            ['-XX-----', null],
+            ['X------X', null],
+            // The last seat stands next to the first one: no single seat is left between them
+            ['-R----XX', 'XR-----X'],
+            ['X-----XR', null],
+            ['X-X-----', 'XX------'],
+            // There is no better place
+            ['XXXXXXX-', null],
+            ['X-X-X-X-', null],
+        ])('Around a whole circle: %s', (input, output) => {
+            const labels = [...input].map((_, i) => (i + 1).toString());
+            const section = SeatingPlanSection.create({
+                id: 'm',
+                rows: [
+                    SeatingPlanRow.create({
+                        seats: labels.map((label) => SeatingPlanSeat.create({ label })),
+                    }),
+                ],
+            });
+            const zone = SeatingMasterplanZone.create({
+                sectionId: 'm',
+                radius: 40,
+                width: 2 * Math.PI * 40,
+            });
+            const seatingPlan = SeatingPlan.create({
+                sections: [section],
+                masterplan: SeatingMasterplan.create({ zones: [zone] }),
+            });
+            const getSeats = (text: string, char: string) =>
+                labels
+                    .filter((_, i) => text[i] === char)
+                    .map((seat) => ReservedSeat.create({ section: 'm', row: '', seat }));
+            const adjusted = seatingPlan.adjustSeatsForBetterFit(
+                getSeats(input, 'X'),
+                getSeats(input, 'R'),
+            );
+            const chosen = adjusted?.map((s) => s.seat).sort() ?? null;
+            expect(chosen).toEqual(output && getSeats(output, 'X').map((s) => s.seat));
+        });
+
         test('Combination of multiple moves in the same row', () => {
             expectAdjustedSeats('-X-----X-', 'X-------X');
 
@@ -387,5 +433,37 @@ describe('SeatingPlan', () => {
             ).elements.map((e) => e.id);
         expect(getIds(434)).toEqual(['stage']);
         expect(getIds(Version)).toEqual(['stage', 'lights']);
+    });
+
+    test('An older app does not get the table of a zone, and a zone of an older app has none', () => {
+        const { version } = SeatingMasterplanZone.fields.find((f) => f.property === 'hasTable')!;
+        const zone = SeatingMasterplanZone.create({ sectionId: 'table', hasTable: true });
+        const decode = (version: number) =>
+            SeatingMasterplanZone.decode(new ObjectData(zone.encode({ version }), { version }));
+        expect(decode(version).hasTable).toBe(true);
+        expect(zone.encode({ version: version - 1 })).not.toHaveProperty('hasTable');
+        expect(decode(version - 1).hasTable).toBe(false);
+    });
+
+    test('A seat without a row is named after its zone and number', () => {
+        const sections = ['Tafel 1', 'Tafel 2'].map((name) =>
+            SeatingPlanSection.create({ id: name, name }),
+        );
+        const seatingPlan = SeatingPlan.create({ sections });
+        const product = Product.create({ seatingPlanId: seatingPlan.id });
+        const webshop = Webshop.create({
+            meta: WebshopMetaData.create({ seatingPlans: [seatingPlan] }),
+        });
+        const getValues = (row: string) =>
+            ReservedSeat.create({ section: 'Tafel 2', row, seat: '12' })
+                .getName(webshop, product)
+                .map((p) => p.value);
+        expect(getValues('')).toEqual(['Tafel 2', '12']);
+        expect(getValues('A')).toEqual(['Tafel 2', 'A', '12']);
+
+        const seat = ReservedSeat.create({ section: 'Tafel 2', row: '', seat: '12' });
+        expect(seat.getShortName(product)).toBe('12');
+        // Not 'Tafel 212'
+        expect(seat.getNameString(webshop, product)).toMatch(/Tafel 2\b.+\b12$/);
     });
 });

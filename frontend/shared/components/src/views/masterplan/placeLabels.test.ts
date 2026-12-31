@@ -112,6 +112,15 @@ describe('names of zones', () => {
         expect(place.top).toBeLessThan(170);
     });
 
+    test('the name of a table stands in the middle of it, unless it would hide most of its seats', () => {
+        const createTable = (count: number, radius: number) => Array.from({ length: count }, (_, i) => ({ x: 200 + radius * Math.cos((i + 0.5) / count * 2 * Math.PI), y: 200 + radius * Math.sin((i + 0.5) / count * 2 * Math.PI) }));
+        const getPlace = (seats: { x: number; y: number }[]) => placeZoneNames([{ width: 80, height: 26, seats, hasTable: true }], 6, [], [], view)[0];
+        const large = getPlace(createTable(12, 45));
+        expect(large.x).toBeCloseTo(200);
+        expect(large.y).toBeCloseTo(200);
+        expect(getPlace(createTable(8, 25)).covered).toBe(0);
+    });
+
     test('without a free place, a name covers as few seats as possible', () => {
         const seats = Array.from({ length: 400 }, (_, i) => ({ x: (i % 20) * 20 + 10, y: Math.floor(i / 20) * 20 + 10 }));
         const [place] = placeZoneNames([{ width: 80, height: 26, seats }], 8, [], [], view);

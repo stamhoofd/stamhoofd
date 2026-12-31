@@ -11,6 +11,9 @@
         </g>
 
         <path class="area" :transform="upsideDown ? 'rotate(180)' : undefined" :d="toPath(getZoneOutline(zone), 10)" />
+        <g v-if="section" :transform="upsideDown ? 'rotate(180)' : undefined">
+            <MasterplanTables :section="section" :zone="zone" />
+        </g>
         <text v-for="label of labels" :key="label.id" class="label" :x="label.x" :y="label.y">{{ label.text }}</text>
 
         <g v-for="arrow of arrows" :key="arrow.id" :transform="`translate(${arrow.x} ${arrow.y})`" class="arrow">
@@ -32,6 +35,7 @@ import { splitLayers } from './figures.ts';
 import { getEdgePoint, getZoneExtent, getZoneOutline, toDegrees, toPath, toRadians } from './geometry.ts';
 import MasterplanFigure from './MasterplanFigure.vue';
 import MasterplanSeats from './MasterplanSeats.vue';
+import MasterplanTables from './MasterplanTables.vue';
 import { useDarkMode } from './themeColor.ts';
 
 const props = defineProps<{
@@ -43,6 +47,7 @@ const props = defineProps<{
 }>();
 
 const dark = useDarkMode();
+const section = computed(() => props.seatingPlan.sections.find(s => s.id === props.zone.sectionId));
 const elements = computed(() => {
     const { background, figures, lights, signs, overlay } = splitLayers(props.masterplan.elements);
     return [...background, ...figures, ...lights, ...signs, ...overlay];

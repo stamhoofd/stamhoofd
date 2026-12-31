@@ -2,7 +2,7 @@ import { SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, Se
 import { describe, expect, test } from 'vitest';
 
 import type { SeatNumbering } from './numbering.ts';
-import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getInvalidSeats, getRowLabels } from './numbering.ts';
+import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowNumbering, detectSeatNumbering, getFirstFreeRow, getFirstFreeSeat, getInvalidSeats, getRowLabels, moveNumbers } from './numbering.ts';
 
 /** '-' is a seat and ' ' is an aisle of one seat wide */
 function createSection(rows: string[], name = 'Parterre') {
@@ -27,7 +27,10 @@ function number(section: SeatingPlanSection, numbering: Partial<SeatNumbering>, 
 test('a seat needs a number that no other seat in its row has', () => {
     const { rows } = createSection(['--- ---', '--']);
     const labels = [['1', 'a', '', '', 'A', '2', 'a'], ['1', '3']];
-    rows.forEach((row, r) => row.seats.forEach((seat, s) => seat.label = labels[r][s]));
+    rows.forEach((row, r) => {
+        row.label = ['A', 'B'][r];
+        row.seats.forEach((seat, s) => seat.label = labels[r][s]);
+    });
 
     const invalid = getInvalidSeats(rows);
     // The aisle has no number either, and the 1 of the other row does not count
@@ -107,5 +110,43 @@ describe('seats', () => {
         const section = createSection(['---']);
         section.rows[0].seats.forEach((seat, i) => seat.label = ['3', '9', '4'][i]);
         expect(detectSeatNumbering(section, SeatingMasterplanZone.create({ sectionId: section.id }), SeatingPlan.create({ sections: [section] }))).toBeNull();
+    });
+});
+
+describe('without row labels', () => {
+    const noRows = { first: '', fromBack: false, skipLetters: '' };
+
+    test('the numbers continue in the next row', () => {
+        const section = createSection(['---', '---']);
+        applyRowNumbering(section, noRows);
+        const { labels, detected } = number(section, { start: 5, continueRows: true });
+        expect(labels).toEqual(['5 6 7', '8 9 10']);
+        expect(detected).toMatchObject({ order: 'all', start: 5, continueRows: true });
+        expect(detectRowNumbering(section)).toEqual(noRows);
+    });
+
+    test('a number can not come back in another row or in one of the taken numbers', () => {
+        const { rows } = createSection(['--', '--']);
+        const labels = [['1', '2'], ['2', '3']];
+        rows.forEach((row, r) => row.seats.forEach((seat, s) => seat.label = labels[r][s]));
+        const getInvalid = (taken?: Set<string>) => {
+            const invalid = getInvalidSeats(rows, taken);
+            return rows.map(row => row.seats.map(seat => invalid.has(seat.uuid)));
+        };
+        expect(getInvalid()).toEqual([[false, true], [true, false]]);
+        expect(getInvalid(new Set(['1']))).toEqual([[true, true], [true, false]]);
+    });
+
+    test('a copy continues after the other tables, and not after zones with rows', () => {
+        const table = createSection(['---']);
+        number(table, { start: 4 });
+        const stalls = createSection(['---']);
+        stalls.rows[0].label = 'A';
+        number(stalls, { start: 90 });
+        const start = getFirstFreeSeat([table, stalls]);
+        expect(start).toBe(7);
+        const copy = table.clone();
+        moveNumbers(copy.rows, start);
+        expect(copy.rows[0].seats.map(s => s.label)).toEqual(['7', '8', '9']);
     });
 });

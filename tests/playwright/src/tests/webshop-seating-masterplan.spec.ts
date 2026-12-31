@@ -284,6 +284,114 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
         });
     });
 
+    test('A hall with tables and without a stage or rows is built, and a customer gets a ticket with only the table and the number', async ({ page, browser }) => {
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Tables ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            cartEnabled: false,
+            withSeatingPlan: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+            buildProducts: () => [Product.create({ name: 'Dinner', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] })],
+        });
+        const nextStep = () => seatsView(page).getByTestId('save-button').click();
+        const addTable = async (name: string, figure: string, count: number, from: [number, number], to: [number, number]) => {
+            await page.getByTestId('add-zone').click();
+            await drag(page, from, to);
+            await expect(page.locator('.seating-masterplan-editor .panel .input.name')).toBeFocused();
+            await page.keyboard.type(name);
+            await page.getByTestId('edit-seats-button').click();
+            await page.getByTestId('figure-' + figure).click();
+            await expect(page.getByTestId('wizard-front')).toHaveCount(0);
+            await nextStep();
+            await field(page, 'table-count-input').fill(count.toString());
+            await field(page, 'table-count-input').press('Tab');
+            await nextStep();
+            // No letter to choose, because the numbers are enough
+            await expect(page.getByTestId('first-row-input')).toHaveCount(0);
+            await nextStep();
+        };
+        const getNumbers = (plan: SeatingPlan) => plan.sections.map(s => [s.name, ...s.rows.map(r => r.label + ':' + r.seats.map(seat => seat.label).join(' '))]);
+
+        await openSeatingPlans(page, webshop);
+        await page.getByTestId('add-seating-plan-button').click();
+        await planEditor(page).locator('input[type="text"]').first().fill('Dinner hall');
+        await page.getByRole('checkbox', { name: 'Dinner' }).click();
+        await page.getByTestId('open-masterplan-button').click();
+
+        await test.step('Remove the stage', async () => {
+            const stage = page.getByTestId('masterplan-stage').locator('text.landmark');
+            await stage.click();
+            await page.keyboard.press('Delete');
+            await expect(stage).toHaveCount(0);
+        });
+
+        await test.step('A round table, a copy of it and a straight table', async () => {
+            await addTable('Table 1', 'round-table', 8, [200, 150], [400, 350]);
+            // The first seat is at the top, and the others follow clockwise
+            await expect(seatInputs(page)).toHaveCount(8);
+            await nextStep();
+            await expect(seatsView(page)).toHaveCount(0);
+            await expect(page.getByTestId('zone-curve-input')).toHaveCount(0);
+
+            // A round table stays round, and is not too small for its seats when it becomes larger
+            await field(page, 'position-width').fill('200');
+            await field(page, 'position-width').press('Enter');
+            await expect(field(page, 'position-height')).toHaveValue('200');
+            await expect(page.getByTestId('toast-box')).not.toContainText('Kleiner kan niet');
+            await page.keyboard.press('ControlOrMeta+d');
+            await expect(page.getByTestId('masterplan-zone-row')).toHaveCount(2);
+            await field(page, 'position-x').fill('600');
+            await field(page, 'position-x').press('Enter');
+            await page.keyboard.press('Escape');
+
+            await addTable('Head table', 'table', 3, [200, 550], [500, 700]);
+            await nextStep();
+            await expect(seatsView(page)).toHaveCount(0);
+        });
+
+        await test.step('Save', async () => {
+            await page.getByTestId('masterplan-done-button').click();
+            await expect(page.getByTestId('masterplan-stage')).toHaveCount(0);
+            await planEditor(page).getByTestId('save-button').click();
+            await expect(planEditor(page)).toHaveCount(0);
+
+            const plan = await getSavedPlan(webshop, 'Dinner hall');
+            expect(getNumbers(plan)).toEqual([
+                ['Table 1', ':8 7 6 5 4 3 2 1'],
+                ['Table 2', ':16 15 14 13 12 11 10 9'],
+                ['Head table', ':17 18 19', ':20 21 22'],
+            ]);
+            expect(plan.masterplan!.elements).toEqual([]);
+            expect(plan.masterplan!.zones.map(z => z.hasTable)).toEqual([true, true, true]);
+        });
+
+        await test.step('A customer chooses a seat at the second table', async () => {
+            const context = await browser.newContext();
+            const shop = await context.newPage();
+            const flow = new WebshopOrderFlow(shop, { cartEnabled: false });
+            await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+            await shop.getByRole('button', { name: 'Kies plaatsen' }).click();
+            const view = shop.getByTestId('choose-seats-view');
+            await view.getByTestId('seat-list-button').focus();
+            await shop.keyboard.press('Enter');
+            await view.getByRole('button', { name: 'Zetel 12', exact: true }).click();
+            await view.getByTestId('seat-list-button').click();
+            await expect(view.getByTestId('chosen-seats')).toContainText('Table 2, zetel 12');
+            await view.getByTestId('confirm-seats-button').click();
+            await flow.fillCustomer();
+            await flow.confirmPayment();
+            await flow.expectTicketsDownloadable();
+            const [ticket] = await Ticket.where({ webshopId: webshop.id });
+            expect(ticket.seat).toMatchObject({ row: '', seat: '12' });
+            await flow.openFirstTicketQR();
+            const opened = shop.getByTestId('detailed-ticket-view');
+            await expect(opened).toContainText(/Table 2\s*Zetel\s*12/);
+            await expect(opened).not.toContainText('Rij');
+            await context.close();
+        });
+    });
+
     test('Without the feature flag only the existing editor is available', async ({ page }) => {
         const other = await new OrganizationFactory({ packages: [STPackageBundle.Webshops] }).create();
         await STPackageService.updateOrganizationPackages(other.id);

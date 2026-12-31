@@ -1,5 +1,5 @@
 import type { SeatingMasterplanElement, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
-import { SeatingMasterplan, SeatingMasterplanZone, seatingGridSize } from '@stamhoofd/structures';
+import { isFullCircle, SeatingMasterplan, SeatingMasterplanZone, seatingGridSize } from '@stamhoofd/structures';
 
 import type { Point } from './camera.ts';
 import { rotate } from './camera.ts';
@@ -24,6 +24,10 @@ export const usualRow = 55.8;
 const maximumRow = 99;
 /** A seat never takes more of the distance between two rows */
 const maximumDepthShare = 0.93;
+/** At a table there has to be room for that table between the rows: half as deep as a seat, with a gap on both sides */
+const maximumDepthShareAtTable = 0.53;
+/** Between a table and the seats around it, as a part of the depth of a seat */
+const tableGapShare = 0.19;
 /** Smaller seats are not visible anymore */
 const minimumColumn = 5;
 
@@ -43,10 +47,25 @@ export function toDegrees(radians: number) {
 
 // -- Curved rows
 
-/** A smaller circle has no room for the seats of the front row */
-export const minimumRadius = 1.6 * seatingGridSize;
+/** The smallest table, with a seat on both sides */
+const minimumRadius = 14;
+/** The rows of a curved zone that is drawn in a box do not start closer to the middle of the circle */
+const usualMinimumRadius = 1.6 * seatingGridSize;
 
-export type ZoneShape = { width: number; height: number; radius: number | null; skew: number; seatGap: number };
+export type ZoneShape = { width: number; height: number; radius: number | null; skew: number; seatGap: number; hasTable?: boolean };
+
+/** Rows that are not a full circle stay a little shorter, so they do not become one while resizing */
+const maximumOpenCurve = 2 * Math.PI - 0.02;
+
+/** Makes the rows and their circle larger or smaller, and keeps the part of the circle */
+function scaleCurve(zone: ZoneShape, factor: number) {
+    const isFull = isFullCircle(zone);
+    zone.width *= factor;
+    if (zone.radius !== null) {
+        zone.radius *= factor;
+        zone.width = isFull ? 2 * Math.PI * zone.radius : zone.width;
+    }
+}
 
 /** From a straight row to its place on the circle. Rows further back are on a larger circle, with the same distances. */
 export function bend(p: Point, radius: number | null): Point & { angle: number } {
@@ -71,7 +90,10 @@ export function getCurve({ width, radius }: ZoneShape) {
 /** Bends the rows around the middle of the front edge, which stays where it is */
 export function setCurve(zone: ZoneShape, degrees: number) {
     zone.skew = degrees < 1 ? zone.skew : 0;
-    zone.radius = degrees < 1 ? null : Math.max(minimumRadius, zone.width / toRadians(Math.min(180, degrees)));
+    zone.radius = degrees < 1 ? null : Math.max(minimumRadius, zone.width / toRadians(Math.min(360, degrees)));
+    if (degrees >= 360) {
+        zone.width = 2 * Math.PI * zone.radius!;
+    }
 }
 
 /** How long a row can be at this distance behind the front edge */
@@ -81,10 +103,13 @@ function getAvailableWidth({ width, radius }: ZoneShape, y: number) {
 
 /** Bends the zone so it fits in the box: the ends of the rows in the front corners, and the middle of the last row at the back */
 export function fitCurve(zone: SeatingMasterplanZone, box: Box, degrees: number) {
-    const half = toRadians(Math.min(180, degrees)) / 2;
-    const back = box.width / 2 / Math.sin(half);
+    const half = toRadians(Math.min(360, degrees)) / 2;
+    const isWide = degrees > 180;
+    const back = isWide ? Math.min(box.width / 2, box.height / (1 - Math.cos(half))) : box.width / 2 / Math.sin(half);
     // Room for at least one row, also when the box is too low for a curve like this
-    const front = Math.max(minimumRadius, Math.min(back - seatSize, (back - box.height) / Math.max(0.001, Math.cos(half))));
+    const front = isWide
+        ? Math.max(minimumRadius, Math.min(back - seatSize, back / 3))
+        : Math.max(usualMinimumRadius, Math.min(back - seatSize, (back - box.height) / Math.max(0.001, Math.cos(half))));
     zone.skew = 0;
     zone.radius = front;
     zone.width = zone.radius * 2 * half;
@@ -100,9 +125,12 @@ function getZoneBounds({ width, height, radius, skew }: ZoneShape) {
         return { width: width * Math.cos(angle), height: height / Math.cos(angle) + width * Math.abs(Math.sin(angle)), middle: getPlace({ x: 0, y: middle }, { radius, skew }) };
     }
     const half = width / radius / 2;
-    const top = radius * Math.cos(half) - radius;
     const bottom = height;
-    return { width: 2 * (radius + bottom) * Math.sin(half), height: bottom - top, middle: { x: 0, y: (top + bottom) / 2 } };
+    const back = radius + height;
+    // Around more than half of the circle, the ends of the last row are at the front
+    const isWide = half > Math.PI / 2;
+    const top = (isWide ? back : radius) * Math.cos(half) - radius;
+    return { width: 2 * back * (isWide ? 1 : Math.sin(half)), height: bottom - top, middle: { x: 0, y: (top + bottom) / 2 } };
 }
 
 /** The space the zone takes when its rows are horizontal, seen from the middle of the front edge */
@@ -119,6 +147,10 @@ function getSizeFromBounds(bounds: { width: number; height: number }, { width, r
         const angle = toRadians(skew);
         const length = bounds.width / Math.cos(angle);
         return { width: length, height: (bounds.height - length * Math.abs(Math.sin(angle))) * Math.cos(angle) };
+    }
+    if (width / radius > Math.PI + 0.001) {
+        const back = bounds.width / 2;
+        return { width: 2 * radius * Math.acos(clamp(1 - bounds.height / back, -1, 0)), height: back - radius };
     }
     const front = radius;
     const getWidth = (half: number) => 2 * (bounds.height + front * Math.cos(half)) * Math.sin(half);
@@ -151,8 +183,11 @@ export function getZoneBox(zone: SeatingMasterplanZone): Box {
     return { x: zone.x + p.x, y: zone.y + p.y, width, height, rotation: zone.rotation - zone.skew };
 }
 
-/** Halfway the rows, also when they are curved */
+/** Halfway the rows, also when they are curved. In the middle of the circle when they go around most of it. */
 export function getZoneMiddle(zone: SeatingMasterplanZone): Point {
+    if (getCurve(zone) > 180) {
+        return getCircleCenter(zone)!;
+    }
     const p = rotate(getPlace({ x: 0, y: zone.height / 2 }, zone), toRadians(zone.rotation));
     return { x: zone.x + p.x, y: zone.y + p.y };
 }
@@ -187,13 +222,17 @@ export function scaleZone(original: SeatingMasterplanZone, factor: number) {
     const box = getZoneBox(zone);
     zone.width *= factor;
     zone.height *= factor;
-    zone.radius = zone.radius === null ? null : Math.max(minimumRadius, zone.radius * factor);
+    zone.radius = zone.radius === null ? null : zone.radius * factor;
     placeZone(zone, { ...box, x: box.x * factor, y: box.y * factor });
     return zone;
 }
 
 /** How much larger a zone has to be drawn, so its seats have their normal size */
 export function getNormalScale(section: SeatingPlanSection, zone: ZoneShape) {
+    if (isFullCircle(zone)) {
+        // Around a table the seats stand further apart, so only their own width is always the same
+        return getSeatWidth(usualColumn, zone.seatGap) / getSeatGrid(section, zone).width;
+    }
     return usualColumn / getSeatGrid(section, zone).column;
 }
 
@@ -258,9 +297,19 @@ export function getSideMiddle(zone: SeatingMasterplanZone): Point {
 /** Resizes around a point of its box that stays where it is: (-1, -1) is the top left corner */
 export function resizeZone(zone: SeatingMasterplanZone, section: SeatingPlanSection, size: { width: number; height: number }, fixed: Point = { x: 0, y: 0 }) {
     const before = getZoneBox(zone);
-    const next = getSizeFromBounds(size, zone);
-    zone.width = Math.max(getWidth(section, minimumColumn, zone), next.width);
-    zone.height = clampHeight(section, zone, next.height);
+    if (isFullCircle(zone)) {
+        // Stays a circle, with seats that are still visible
+        const factor = Math.max(minimumColumn / getSeatGrid(section, zone).width, Math.min(size.width, size.height) / before.width);
+        scaleCurve(zone, factor);
+        // First, because the seats of a single row are never wider than the zone is high
+        zone.height *= factor;
+        zone.height = clampHeight(section, zone, zone.height);
+    } else {
+        const next = getSizeFromBounds(size, zone);
+        zone.width = Math.max(getWidth(section, minimumColumn, zone), next.width);
+        zone.radius = zone.radius === null ? null : Math.max(zone.radius, zone.width / maximumOpenCurve);
+        zone.height = clampHeight(section, zone, next.height);
+    }
     const after = getZoneBounds(zone);
     const move = rotate({ x: fixed.x * (before.width - after.width) / 2, y: fixed.y * (before.height - after.height) / 2 }, toRadians(before.rotation));
     placeZone(zone, { x: before.x + move.x, y: before.y + move.y, rotation: before.rotation });
@@ -320,14 +369,19 @@ function getWidth(section: SeatingPlanSection, column: number, { radius, seatGap
     return Math.max(column * (1 - gapShare), ...section.rows.map((r, index) => (getRowColumns(r) - gapShare) * column * (radius === null ? 1 : radius / (radius + depth / 2 + index * row))));
 }
 
+function getDepthShare({ hasTable }: ZoneShape) {
+    return hasTable ? maximumDepthShareAtTable : maximumDepthShare;
+}
+
 /** The rows never overlap. The height of a single row is the size of its seats. */
 function clampHeight(section: SeatingPlanSection, zone: ZoneShape, height: number) {
     const rows = section.rows.length;
     const { width } = getSeatGrid(section, zone);
+    const depthShare = getDepthShare(zone);
     if (!rows) {
         return Math.max(minimumColumn, height);
     }
-    return rows === 1 ? clamp(height, 0.5 * width, 1.2 * width) : Math.max(height, 0.5 * width * (rows - 1 + maximumDepthShare) / maximumDepthShare);
+    return rows === 1 ? clamp(height, 0.5 * width, 1.2 * width) : Math.max(height, 0.5 * width * (rows - 1 + depthShare) / depthShare);
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -341,15 +395,26 @@ export function getSeatGrid(section: SeatingPlanSection, zone: ZoneShape): SeatG
     // An aisle with only a narrow empty place has no room for a seat
     const gapShare = getGapShare(zone.seatGap);
     const hasRoom = (count: number) => count > gapShare;
+    const isFull = isFullCircle(zone);
+    const depthShare = getDepthShare(zone);
+    // Around a whole circle there is a gap between the last and the first seat too
+    const getLength = (count: number) => isFull ? count : count - gapShare;
+    // The front of a seat is closer to the middle of the circle, where there is less room
+    const getFrontColumn = (column: number, depth: number) => {
+        const angle = column / (zone.radius! + depth / 2);
+        return angle < Math.PI ? Math.min(column, 2 * zone.radius! * Math.tan(angle / 2)) : column;
+    };
     if (!columns.some(hasRoom)) {
         return { column: usualColumn, row: usualRow, width: seatSize, depth: seatSize };
     }
     const getGrid = (depth: number) => {
         const row = rows > 1 ? (zone.height - depth) / (rows - 1) : 2 * depth;
-        const column = Math.min(...columns.flatMap((count, index) => hasRoom(count) ? [getAvailableWidth(zone, depth / 2 + index * row) / (count - gapShare)] : []));
-        const width = getSeatWidth(column, zone.seatGap);
+        const column = Math.min(...columns.flatMap((count, index) => hasRoom(count) ? [getAvailableWidth(zone, depth / 2 + index * row) / getLength(count)] : []));
+        const available = getSeatWidth(isFull ? getFrontColumn(column, depth) : column, zone.seatGap);
+        // Two seats at a small table do not become as wide as half of the circle
+        const width = isFull && rows === 1 ? Math.min(available, zone.height) : available;
         // Square, unless the rows are closer together
-        const wanted = rows > 1 ? Math.min(width, zone.height * maximumDepthShare / (rows - 1 + maximumDepthShare)) : Math.min(1.2 * width, zone.height);
+        const wanted = rows > 1 ? Math.min(width, zone.height * depthShare / (rows - 1 + depthShare)) : Math.min(1.2 * width, zone.height);
         return { column, row, width, depth: wanted };
     };
     // In a curved zone the length of the first row depends on how deep the seats are
@@ -361,11 +426,26 @@ export function getSeatGrid(section: SeatingPlanSection, zone: ZoneShape): SeatG
 export function setColumn(zone: SeatingMasterplanZone, section: SeatingPlanSection, column: number) {
     // The size of the seats also changes which row of a curved zone decides
     for (let i = 0; i < 3; i++) {
-        const factor = column / getSeatGrid(section, zone).column;
-        zone.width *= factor;
-        // Keeps the part of the circle that was chosen
-        zone.radius = zone.radius === null ? null : Math.max(minimumRadius, zone.radius * factor);
+        scaleCurve(zone, column / getSeatGrid(section, zone).column);
     }
+    zone.height = clampHeight(section, zone, zone.height);
+}
+
+/** The radius of a full circle in which the seats have their normal size. They stand closest together at their front. */
+function getUsualRadius(section: SeatingPlanSection, row = usualRow) {
+    return Math.max(minimumRadius, ...section.rows.map((r, index) => {
+        const columns = getRowColumns(r);
+        return columns > 2 ? usualColumn / 2 / Math.tan(Math.PI / columns) - index * row : 0;
+    }));
+}
+
+/** Gives the seats their normal size, without changing the distance between the rows */
+export function setNormalSize(zone: SeatingMasterplanZone, section: SeatingPlanSection) {
+    if (!isFullCircle(zone)) {
+        setColumn(zone, section, usualColumn);
+        return;
+    }
+    scaleCurve(zone, getUsualRadius(section) / zone.radius!);
     zone.height = clampHeight(section, zone, zone.height);
 }
 
@@ -375,7 +455,13 @@ export function keepSeatSize(zone: SeatingMasterplanZone, before: SeatingPlanSec
         return;
     }
     const { column, row, depth } = getSeatGrid(before, zone);
-    zone.width = getWidth(after, column, zone, row, depth);
+    if (isFullCircle(zone)) {
+        scaleCurve(zone, getUsualRadius(after, row) / getUsualRadius(before, row));
+    } else {
+        zone.width = getWidth(after, column, zone, row, depth);
+        // The rows never go around more than the whole circle
+        zone.radius = zone.radius === null ? null : Math.max(zone.radius, zone.width / maximumOpenCurve);
+    }
     zone.height = depth + (after.rows.length - 1) * row;
 }
 
@@ -429,6 +515,11 @@ export function getSeatPath({ x, y, width, height, angle }: Pick<LocalSeat, 'x' 
     return `M${at(-w + front, -h)}L${at(w - front, -h)}${corner(front, w, -h + front)}L${at(w, h - back)}${corner(back, w - back, h)}L${at(-w + back, h)}${corner(back, -w, h - back)}L${at(-w, -h + front)}${corner(front, -w + front, -h)}Z`;
 }
 
+/** Of two rows at a table the first one looks to the back, so they look at each other */
+export function looksBack(section: SeatingPlanSection, { hasTable }: Pick<ZoneShape, 'hasTable'>, index: number) {
+    return !!hasTable && index % 2 === 0 && index + 1 < section.rows.length;
+}
+
 /** Does not touch the positions that are cached on the seats themselves, which the seat editor uses */
 export function getLocalSeats(section: SeatingPlanSection, zone: ZoneShape): LocalSeat[] {
     const { column, row: distance, width: seatWidth, depth } = getSeatGrid(section, zone);
@@ -437,6 +528,7 @@ export function getLocalSeats(section: SeatingPlanSection, zone: ZoneShape): Loc
     const seats: LocalSeat[] = [];
 
     for (const [index, row] of section.rows.entries()) {
+        const turn = looksBack(section, zone, index) ? Math.PI : 0;
         const length = getRowColumns(row) * column;
         const grow = row.getGrow();
         let x = -(grow > 0 ? longest : length) / 2;
@@ -444,7 +536,8 @@ export function getLocalSeats(section: SeatingPlanSection, zone: ZoneShape): Loc
             const width = seat.blockWidth / 2 * column + (grow > 0 ? seat.grow * (longest - length) / grow : 0);
             if (seat.isValidSeat) {
                 const straight = { x: x + width / 2, y: depth / 2 + index * distance };
-                seats.push({ row, seat, straight, ...getPlace(straight, zone), width: width - gap, height: depth });
+                const place = getPlace(straight, zone);
+                seats.push({ row, seat, straight, ...place, angle: place.angle + turn, width: width - gap, height: depth });
             }
             x += width;
         }
@@ -468,10 +561,12 @@ export function fitCurvedSeats(zone: SeatingMasterplanZone, section: SeatingPlan
     // The size of the seats, the circle and the distance between the rows change each other a little
     for (let i = 0; i < 12; i++) {
         const { left, right, top, bottom } = getSeatsExtent(section, zone);
-        const factor = box.width / (right - left);
-        zone.width *= factor;
-        zone.radius = Math.max(minimumRadius, zone.radius! * factor);
-        zone.height = clampHeight(section, zone, zone.height + box.height - (bottom - top));
+        // A circle is as wide as it is high
+        const isWide = getCurve(zone) > 180;
+        const factor = isWide ? Math.min(box.width / (right - left), box.height / (bottom - top)) : box.width / (right - left);
+        scaleCurve(zone, factor);
+        zone.height = isWide ? zone.height * factor : zone.height + box.height - (bottom - top);
+        zone.height = clampHeight(section, zone, zone.height);
     }
     const { left, right, top, bottom } = getSeatsExtent(section, zone);
     const p = rotate({ x: (left + right) / 2, y: (top + bottom) / 2 }, toRadians(zone.rotation));
@@ -481,8 +576,14 @@ export function fitCurvedSeats(zone: SeatingMasterplanZone, section: SeatingPlan
 
 /** A curved line as short straight ones, along the rows from `from` to `to` (angles) at this distance from the middle of the circle */
 function getArc(radius: number, distance: number, from: number, to: number): Point[] {
-    const steps = Math.max(1, Math.round(Math.abs(to - from) * distance / 45));
+    // A small circle still has to look round
+    const steps = Math.max(1, Math.round(Math.abs(to - from) * Math.max(distance / 45, 8 / Math.PI)));
     return Array.from({ length: steps + 1 }, (_, i) => bend({ x: (from + (to - from) * i / steps) * distance, y: distance - radius }, radius));
+}
+
+function getCircle(radius: number, distance: number): Point[] {
+    const count = 48;
+    return Array.from({ length: count }, (_, i) => bend({ x: (i / count * 2 - 1) * Math.PI * distance, y: distance - radius }, radius));
 }
 
 /** The edge of the zone itself, also without seats */
@@ -490,6 +591,9 @@ export function getZoneOutline(zone: ZoneShape): Point[] {
     const { width, height, radius } = zone;
     if (radius === null) {
         return [{ x: -width / 2, y: 0 }, { x: width / 2, y: 0 }, { x: width / 2, y: height }, { x: -width / 2, y: height }].map(p => getPlace(p, zone));
+    }
+    if (isFullCircle(zone)) {
+        return getCircle(radius, radius + height);
     }
     const half = width / radius / 2;
     return [...getArc(radius, radius, -half, half), ...getArc(radius, radius + height, half, -half)];
@@ -569,16 +673,51 @@ export function getSeatsOutline(section: SeatingPlanSection, zone: ZoneShape): P
     };
     const right = getSide(1);
     const left = getSide(-1);
+    if (radius !== null && left[left.length - 1].y + right[right.length - 1].y >= 2 * Math.PI) {
+        return getCircle(radius, radius + back);
+    }
     const toPoint = (side: Point, direction: 1 | -1) => getPlace({ x: direction * side.y * (radius === null ? 1 : radius + side.x), y: side.x }, zone);
     if (radius === null) {
         return [...right.map(p => toPoint(p, 1)), ...left.reverse().map(p => toPoint(p, -1))];
     }
     return [
-        ...getArc(radius, radius + front, -left[0].y, right[0].y),
+        ...getArc(radius, Math.max(0, radius + front), -left[0].y, right[0].y),
         ...right.slice(1, -1).map(p => toPoint(p, 1)),
         ...getArc(radius, radius + back, right[right.length - 1].y, -left[left.length - 1].y),
         ...left.slice(1, -1).reverse().map(p => toPoint(p, -1)),
     ];
+}
+
+/** The tables of a zone: in the middle of the circle, or between two rows that look at each other */
+export function getTableOutlines(section: SeatingPlanSection, zone: ZoneShape): Point[][] {
+    const { radius } = zone;
+    if (!zone.hasTable) {
+        return [];
+    }
+    const { row: distance, depth } = getSeatGrid(section, zone);
+    const tableGap = tableGapShare * depth;
+    if (radius !== null && section.rows.length < 2) {
+        return getCurve(zone) > 180 ? [getCircle(radius, Math.max(radius / 2, radius - tableGap))] : [];
+    }
+    const seats = getLocalSeats(section, zone);
+    const tables: Point[][] = [];
+    for (let index = 0; index + 1 < section.rows.length; index += 2) {
+        const ends = seats.filter(s => s.row === section.rows[index] || s.row === section.rows[index + 1]).map(({ straight, width }) => {
+            // Along a curved row the end is an angle
+            const unit = radius === null ? 1 : radius + straight.y;
+            return { left: (straight.x - width / 2) / unit, right: (straight.x + width / 2) / unit };
+        });
+        const front = index * distance + depth + tableGap;
+        const back = (index + 1) * distance - tableGap;
+        if (!ends.length) {
+            continue;
+        }
+        const [left, right] = [Math.min(...ends.map(e => e.left)), Math.max(...ends.map(e => e.right))];
+        tables.push(radius === null
+            ? [{ x: left, y: front }, { x: right, y: front }, { x: right, y: back }, { x: left, y: back }].map(p => getPlace(p, zone))
+            : [...getArc(radius, radius + front, left, right), ...getArc(radius, radius + back, right, left)]);
+    }
+    return tables;
 }
 
 /** A closed SVG path with rounded corners */
@@ -593,6 +732,11 @@ export function toPath(points: Point[], cornerRadius: number) {
         const next = points[(i + 1) % points.length];
         return `${i ? 'L' : 'M'}${toward(p, previous)}Q${p.x.toFixed(1)} ${p.y.toFixed(1)} ${toward(p, next)}`;
     }).join('') + 'z';
+}
+
+export function getTablePaths(section: SeatingPlanSection, zone: ZoneShape) {
+    // Many corners on a circle, which is already round
+    return getTableOutlines(section, zone).map(outline => toPath(outline, zone.radius === null ? 6 : 2));
 }
 
 /** Where a line from the middle of a rectangle around (0, 0) leaves that rectangle */

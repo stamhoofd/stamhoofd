@@ -1,7 +1,7 @@
-import { SeatingMasterplanZone, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import { isFullCircle, SeatingMasterplanZone, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 
-import { curveAround, getCircleCenter, getCurve, getLocalSeats, getRotationToward, getRowEnds, getSeatGrid, getSeatsExtent, getZoneBox, keepSeatSize, mirrorZone, placeZone, setCurve, setSkew } from './geometry.ts';
+import { curveAround, getCircleCenter, getCurve, getLocalSeats, getRotationToward, getRowEnds, getSeatGrid, getSeatsExtent, getTableOutlines, getZoneBox, getZoneExtent, keepSeatSize, mirrorZone, placeZone, resizeZone, setCurve, setSkew } from './geometry.ts';
 
 const createSection = () => SeatingPlanSection.create({
     rows: ['A', 'B'].map(label => SeatingPlanRow.create({ label, seats: ['1', '2', '3'].map(seat => SeatingPlanSeat.create({ label: seat })) })),
@@ -128,4 +128,109 @@ test('an aisle that is narrower than the space between two seats does not change
     const { width } = getSeatGrid(section, zone);
     section.rows.push(SeatingPlanRow.create({ label: '', seats: [SeatingPlanSeat.create({ type: SeatType.Space, blockWidth: 0.5 })] }));
     expect(getSeatGrid(section, zone).width).toBeCloseTo(width);
+});
+
+test.each([10, 90, 180, 185, 270, 355, 360])('a curve of %i degrees has a box around all its rows, and keeps its size when it is resized to that box', (degrees) => {
+    const zone = SeatingMasterplanZone.create({ sectionId: '', width: 600, height: 150 });
+    setCurve(zone, degrees);
+    expect(getCurve(zone)).toBeCloseTo(degrees);
+    const box = getZoneBox(zone);
+    // The outline is made of short straight lines
+    const { left, right, top, bottom } = getZoneExtent(zone);
+    expect(Math.abs(right - left - box.width)).toBeLessThan(6);
+    expect(Math.abs(bottom - top - box.height)).toBeLessThan(6);
+
+    const row = () => SeatingPlanRow.create({ seats: Array.from({ length: 20 }, () => SeatingPlanSeat.create({ label: '1' })) });
+    resizeZone(zone, SeatingPlanSection.create({ rows: [row(), row()] }), box);
+    expect(getCurve(zone)).toBeCloseTo(degrees, 0);
+    expect(getZoneBox(zone)).toMatchObject({ width: expect.closeTo(box.width, 0), height: expect.closeTo(box.height, 0) });
+});
+
+/** One row around a whole circle */
+function createCircle(count: number, properties: Partial<SeatingMasterplanZone> = {}) {
+    const section = SeatingPlanSection.create({
+        rows: [SeatingPlanRow.create({ seats: Array.from({ length: count }, (_, i) => SeatingPlanSeat.create({ label: String(i + 1) })) })],
+    });
+    const zone = SeatingMasterplanZone.create({ sectionId: '', width: 300, height: 27, ...properties });
+    setCurve(zone, 360);
+    return { section, zone };
+}
+
+test('the first and last seat of a full circle are as far apart as the others', () => {
+    const { section, zone } = createCircle(8);
+    const seats = getLocalSeats(section, zone);
+    const distances = seats.map((s, i) => Math.hypot(s.x - seats[(i + 1) % 8].x, s.y - seats[(i + 1) % 8].y));
+    for (const distance of distances) {
+        expect(distance).toBeCloseTo(distances[0]);
+    }
+});
+
+test('a full circle stays a circle when it gets another size or one more seat', () => {
+    const { section, zone } = createCircle(8);
+    const { width } = getZoneBox(zone);
+    resizeZone(zone, section, { width: 2 * width, height: 2 * width });
+    expect(isFullCircle(zone)).toBe(true);
+    expect(getZoneBox(zone)).toMatchObject({ width: expect.closeTo(2 * width, 0), height: expect.closeTo(2 * width, 0) });
+
+    const after = section.clone();
+    after.rows[0].seats.push(SeatingPlanSeat.create({ label: '9' }));
+    const before = getZoneBox(zone).width;
+    keepSeatSize(zone, section, after);
+    expect(isFullCircle(zone)).toBe(true);
+    expect(getZoneBox(zone).width).toBeGreaterThan(before);
+});
+
+test('a full circle that became as small as possible can get its old size again', () => {
+    const { section, zone } = createCircle(8);
+    const before = { box: getZoneBox(zone), grid: getSeatGrid(section, zone) };
+    resizeZone(zone, section, { width: 1, height: 1 });
+    expect(getSeatGrid(section, zone).width).toBeCloseTo(5);
+    resizeZone(zone, section, before.box);
+    expect(getZoneBox(zone).width).toBeCloseTo(before.box.width);
+    expect(getSeatGrid(section, zone).width).toBeCloseTo(before.grid.width);
+});
+
+test('resizing never makes rows that are not a full circle go around the whole circle', () => {
+    const row = (count: number) => SeatingPlanRow.create({ seats: Array.from({ length: count }, () => SeatingPlanSeat.create({ label: '1' })) });
+    for (const [degrees, count, factor] of [[270, 80, 0.1], [350, 80, 0.1], [350, 6, 0.8]]) {
+        const section = SeatingPlanSection.create({ rows: [row(count), row(count), row(count)] });
+        const zone = SeatingMasterplanZone.create({ sectionId: '', width: 600, height: 150 });
+        setCurve(zone, degrees);
+        const { width, height } = getZoneBox(zone);
+        resizeZone(zone, section, { width: factor * width, height });
+        expect(getCurve(zone)).toBeLessThan(360);
+        expect(isFullCircle(zone)).toBe(false);
+    }
+});
+
+test('two rows at a table look at each other, with the table between them', () => {
+    const zone = SeatingMasterplanZone.create({ sectionId: '', width: 100, height: 105, hasTable: true });
+    const section = createSection();
+    const seats = getLocalSeats(section, zone);
+    expect(seats.map(s => s.angle)).toEqual([Math.PI, Math.PI, Math.PI, 0, 0, 0]);
+    const [table, ...others] = getTableOutlines(section, zone);
+    expect(others).toEqual([]);
+    expect(Math.min(...table.map(p => p.y))).toBeGreaterThan(seats[0].y + seats[0].height / 2);
+    expect(Math.max(...table.map(p => p.y))).toBeLessThan(seats[3].y - seats[3].height / 2);
+
+    // Also when the zone is too low for deep seats
+    const low = zone.clone();
+    low.width = 300;
+    const depth = getSeatGrid(section, low).depth;
+    const ys = getTableOutlines(section, low)[0].map(p => p.y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(depth / 3);
+
+    zone.hasTable = false;
+    expect(getTableOutlines(section, zone)).toEqual([]);
+    expect(getLocalSeats(section, zone).every(s => s.angle === 0)).toBe(true);
+});
+
+test('a round table stands in the middle of its seats, without touching them', () => {
+    const { section, zone } = createCircle(8, { hasTable: true });
+    const [table] = getTableOutlines(section, zone);
+    const center = { x: 0, y: -zone.radius! };
+    const radius = Math.max(...table.map(p => Math.hypot(p.x - center.x, p.y - center.y)));
+    for (const { x, y, height } of getLocalSeats(section, zone)) {
+        expect(Math.hypot(x - center.x, y - center.y) - height / 2).toBeGreaterThan(radius);
+    }
 });
