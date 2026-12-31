@@ -1,7 +1,12 @@
 import { column, Database } from '@stamhoofd/node-database';
 import { ArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import { QueryableModel } from '@stamhoofd/node-sql';
-import { Discount, DiscountCode, PrivateDiscountCode } from '@stamhoofd/structures';
+import {
+    Discount,
+    DiscountCode,
+    PrivateDiscountCode,
+    SeatCategoryReference,
+} from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 
 export class WebshopDiscountCode extends QueryableModel {
@@ -45,6 +50,12 @@ export class WebshopDiscountCode extends QueryableModel {
     @column({ type: 'json', decoder: new ArrayDecoder(StringDecoder), nullable: true })
     unlockedProductIds: string[] | null = null;
 
+    /**
+     * Categories of seats that can be ordered by using this code. Null for codes from before this existed.
+     */
+    @column({ type: 'json', decoder: new ArrayDecoder(SeatCategoryReference), nullable: true })
+    unlockedSeatCategories: SeatCategoryReference[] | null = null;
+
     @column({ type: 'integer' })
     usageCount = 0;
 
@@ -80,13 +91,18 @@ export class WebshopDiscountCode extends QueryableModel {
     }
 
     getStructure(): DiscountCode {
-        return DiscountCode.create({ ...this, unlockedProductIds: this.unlockedProductIds ?? [] });
+        return DiscountCode.create({
+            ...this,
+            unlockedProductIds: this.unlockedProductIds ?? [],
+            unlockedSeatCategories: this.unlockedSeatCategories ?? [],
+        });
     }
 
     getPrivateStructure(): PrivateDiscountCode {
         return PrivateDiscountCode.create({
             ...this,
             unlockedProductIds: this.unlockedProductIds ?? [],
+            unlockedSeatCategories: this.unlockedSeatCategories ?? [],
         });
     }
 

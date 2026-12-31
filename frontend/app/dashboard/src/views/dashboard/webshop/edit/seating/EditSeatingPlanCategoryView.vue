@@ -29,7 +29,7 @@
                     {{ $t('%UQ') }}
                 </h3>
                 <p class="style-description-small">
-                    {{ $t('%UR') }}
+                    {{ $t('Enkel een beheerder kan deze plaatsen selecteren bij het toevoegen van een bestelling, of iemand met een kortingscode die ze bestelbaar maakt.') }}
                 </p>
             </STListItem>
         </STList>

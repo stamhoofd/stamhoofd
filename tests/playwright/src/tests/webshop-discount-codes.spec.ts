@@ -10,7 +10,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User, Webshop } from '@stamhoofd/models';
 import { Order, OrderFactory, Organization, OrganizationFactory, Payment, UserFactory, WebshopDiscountCode } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Customer, Discount, OrderData, PaymentMethod, PaymentStatus, Permissions, Product, ProductPrice, ProductType, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Customer, Discount, OrderData, PaymentMethod, PaymentStatus, Permissions, Product, ProductPrice, ProductType, RichText, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { readFile } from 'node:fs/promises';
@@ -544,5 +544,59 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         await expect(importView).not.toBeVisible();
         const codes = await WebshopDiscountCode.where({ webshopId: webshop.id });
         expect(new Map(codes.map(c => [c.code, c.unlockedProductIds]))).toEqual(new Map([['A', [webshop.products[1].id, webshop.products[2].id]], ['B', []]]));
+    });
+
+    test('a code makes reserved seats available', async ({ page, browser }) => {
+        const organization = await createWebshopOrganization('UnlockSeats');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Unlock seats ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            orderMode: WebshopOrderMode.Cart,
+            withSeatingPlan: true,
+        });
+        const plan = webshop.meta.seatingPlans[0];
+        plan.categories = [SeatingPlanCategory.create({ id: '1', name: 'Gewone plaatsen' }), SeatingPlanCategory.create({ id: '2', name: 'Rolstoelgebruikers', adminOnly: true })];
+        for (const [index, seat] of plan.sections[0].rows.flatMap(r => r.seats).entries()) {
+            seat.category = index < 3 ? '2' : '1';
+        }
+        await webshop.save();
+
+        // An administrator creates the code
+        const adminContext = await browser.newContext();
+        const adminPage = await adminContext.newPage();
+        await loginAs({ page: adminPage, user: await createAdmin(organization) });
+        await openDiscountCodes(adminPage, organization, webshop.meta.name);
+        await new TableHelper(adminPage).clickAction('Nieuw');
+        const editor = adminPage.getByTestId('save-view').filter({ hasText: 'Kortingscode toevoegen' });
+        await editor.getByPlaceholder('Bv. BLACK-FRIDAY').fill('ROLSTOEL');
+        await adminPage.getByTestId('edit-unlocked-seats-button').click();
+        await adminPage.getByTestId('choose-item').filter({ hasText: 'Rolstoelgebruikers' }).locator('label').last().click();
+        await adminPage.getByTestId('save-button').last().click();
+        await expect(adminPage.getByTestId('choose-item')).toHaveCount(0);
+        await editor.getByTestId('save-button').click();
+        await expect.poll(async () => (await WebshopDiscountCode.where({ webshopId: webshop.id })).map(c => c.unlockedSeatCategories?.map(r => [r.seatingPlanId, r.categoryId]))).toEqual([[[plan.id, '2']]]);
+        await adminContext.close();
+
+        const url = WorkerData.urls.webshopUri(webshop.uri);
+        const openSeats = async () => {
+            await page.getByText('Product 1').first().click();
+            await page.getByTestId('cart-item-view').getByTestId('save-button').click();
+            await expect(page.getByTestId('choose-seats-view')).toBeVisible();
+            await expect(page.getByTestId('seat-button').first()).toBeVisible();
+        };
+        await page.goto(url);
+        await openSeats();
+        await expect(page.locator('.seat.occupied')).toHaveCount(3);
+
+        // The link keeps the products on the screen: the cart is still empty
+        await page.goto(url + '/code/ROLSTOEL');
+        await expect(page.locator('.toast-view').filter({ hasText: $t('%Xd') })).toBeVisible();
+        await openSeats();
+        await expect(page.locator('.seat.occupied')).toHaveCount(0);
+        await page.getByTestId('seat-button').first().click();
+        await expect(page.locator('.seat.selected')).toHaveCount(1);
+        await page.getByTestId('confirm-seats-button').click();
+        await expect(page.getByTestId('cart-added-toast').first()).toBeVisible();
     });
 });

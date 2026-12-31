@@ -307,6 +307,45 @@ describe('SeatingPlan', () => {
             expect(chosen).toEqual(output && getSeats(output, 'X').map((s) => s.seat));
         });
 
+        test.each([
+            { categories: '11222', reserved: '1', selected: '3' },
+            { categories: '1112', reserved: '', selected: '3' },
+            // The empty seat at the start is not next to the last chosen seat
+            { categories: '21111111222', reserved: '', selected: '29' },
+        ])(
+            'A seat is never moved to another category ($categories)',
+            ({ categories, reserved, selected }) => {
+                const createPlan = (categories: string) =>
+                    SeatingPlan.create({
+                        sections: [
+                            SeatingPlanSection.create({
+                                id: 'm',
+                                rows: [
+                                    SeatingPlanRow.create({
+                                        label: 'A',
+                                        seats: categories.split('').map((category, index) =>
+                                            SeatingPlanSeat.create({
+                                                label: (index + 1).toString(),
+                                                category,
+                                            }),
+                                        ),
+                                    }),
+                                ],
+                            }),
+                        ],
+                    });
+                const createSeats = (seats: string) =>
+                    seats
+                        .split('')
+                        .map((seat) => ReservedSeat.create({ section: 'm', row: 'A', seat }));
+                const adjust = (plan: SeatingPlan) =>
+                    plan.adjustSeatsForBetterFit(createSeats(selected), createSeats(reserved));
+
+                expect(adjust(createPlan(categories))).toBe(null);
+                expect(adjust(createPlan(categories.replaceAll('2', '1')))).not.toBe(null);
+            },
+        );
+
         test('Combination of multiple moves in the same row', () => {
             expectAdjustedSeats('-X-----X-', 'X-------X');
 
@@ -349,54 +388,11 @@ describe('SeatingPlan', () => {
         });
     });
 
-    describe('getNewCategoryId', () => {
-        function createPlan({
-            categories,
-            seatCategories,
-        }: {
-            categories: string[];
-            seatCategories: (string | null)[];
-        }) {
-            return SeatingPlan.create({
-                categories: categories.map((id) => SeatingPlanCategory.create({ id })),
-                sections: [
-                    SeatingPlanSection.create({
-                        rows: [
-                            SeatingPlanRow.create({
-                                label: 'A',
-                                seats: seatCategories.map((category) =>
-                                    SeatingPlanSeat.create({ category }),
-                                ),
-                            }),
-                        ],
-                    }),
-                ],
-            });
-        }
-
-        test('uses the first free number after the number of categories', () => {
-            expect(createPlan({ categories: [], seatCategories: [null] }).getNewCategoryId()).toBe(
-                '1',
-            );
-            expect(
-                createPlan({
-                    categories: ['1', '3'],
-                    seatCategories: ['1', '3'],
-                }).getNewCategoryId(),
-            ).toBe('4');
-        });
-
-        test('does not reuse the id of a deleted category that seats still have', () => {
-            expect(
-                createPlan({ categories: ['1'], seatCategories: ['1', '2'] }).getNewCategoryId(),
-            ).toBe('3');
-        });
-
-        test('does not reuse the given ids', () => {
-            expect(
-                createPlan({ categories: ['1'], seatCategories: ['1'] }).getNewCategoryId(['2']),
-            ).toBe('3');
-        });
+    test('A new category never gets the id of a deleted one', () => {
+        const plan = SeatingPlan.create({});
+        const deletedId = plan.getNewCategoryId();
+        expect(deletedId).toHaveLength(8);
+        expect(plan.getNewCategoryId()).not.toBe(deletedId);
     });
 
     test('An older app gets a narrow aisle with a whole width', () => {

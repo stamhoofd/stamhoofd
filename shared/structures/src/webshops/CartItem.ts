@@ -1334,16 +1334,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
 
             // Remove invalid seats
             const invalidSeats = this.seats.filter((s) => {
-                const valid = seatingPlan.isValidSeat(s, reservedSeats, this.reservedSeats);
-
-                if (valid) {
-                    return false;
-                } else {
-                    if (!admin && seatingPlan.isAdminSeat(s)) {
-                        return false;
-                    }
+                if (!seatingPlan.isValidSeat(s, reservedSeats, this.reservedSeats)) {
                     return true;
                 }
+                return !admin && seatingPlan.isAdminSeat(s);
             });
 
             if (invalidSeats.length) {

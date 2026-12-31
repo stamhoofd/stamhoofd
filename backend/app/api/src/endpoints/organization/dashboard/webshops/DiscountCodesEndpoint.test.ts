@@ -17,6 +17,7 @@ import {
     LimitedFilteredRequest,
     Permissions,
     PrivateDiscountCode,
+    SeatCategoryReference,
     SortItemDirection,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
@@ -388,6 +389,25 @@ describe('Endpoint.WebshopDiscountCodes', () => {
 
         const model = await WebshopDiscountCode.getByID(created.body[0].id);
         expect(model?.unlockedProductIds).toEqual(['b']);
+    });
+
+    test('stores the seats a discount code unlocks', async () => {
+        const [first, second] = ['1', '2'].map((categoryId) =>
+            SeatCategoryReference.create({ seatingPlanId: 'plan', categoryId }),
+        );
+        const code = PrivateDiscountCode.create({ code: 'SEATS', unlockedSeatCategories: [first] });
+        const body: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+        body.addPut(code);
+        const id = (await patch(body)).body[0].id;
+        const patchCode = async (changes: Partial<PrivateDiscountCode>) => {
+            const patchBody: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+            patchBody.addPatch(PrivateDiscountCode.patch({ id, ...(changes as any) }));
+            return (await patch(patchBody)).body[0].unlockedSeatCategories;
+        };
+
+        expect(await patchCode({ description: 'Row A' })).toEqual([first]);
+        expect(await patchCode({ unlockedSeatCategories: [second] })).toEqual([second]);
+        expect(await patchCode({ unlockedSeatCategories: [] })).toEqual([]);
     });
 
     test('rejects PUTs that would push a webshop past the discount code cap, while allowing patches', async () => {

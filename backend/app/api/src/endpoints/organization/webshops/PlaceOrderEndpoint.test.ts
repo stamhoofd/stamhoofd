@@ -41,7 +41,9 @@ import {
     Product,
     ProductPrice,
     ProductType,
+    SeatCategoryReference,
     SeatingPlan,
+    SeatingPlanCategory,
     SeatingPlanRow,
     SeatingPlanSeat,
     SeatingPlanSection,
@@ -687,6 +689,82 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             const savedProduct = saved.products.find((p) => p.id === personProduct.id)!;
             expect(savedProduct.hidden).toBe(true);
             expect(savedProduct.usedStock).toBe(personProduct.usedStock + 1);
+        });
+
+        test('Seats for administrators can only be ordered with a code that unlocks them', async () => {
+            webshop.meta.authType = WebshopAuthType.Required;
+            const plan = webshop.meta.seatingPlans.find((p) => p.id === seatingPlan.id)!;
+            plan.categories = [
+                SeatingPlanCategory.create({ id: '1' }),
+                SeatingPlanCategory.create({ id: '2', name: 'Wheelchairs', adminOnly: true }),
+            ];
+            plan.sections[0].rows[0].seats[3].category = '2';
+            await webshop.save();
+
+            const user = await new UserFactory({ organization }).create();
+            const token = await SessionService.createSession(user);
+            const discountCode = new WebshopDiscountCode();
+            discountCode.organizationId = organization.id;
+            discountCode.webshopId = webshop.id;
+            discountCode.code = 'SEATS';
+            discountCode.email = user.email;
+            discountCode.unlockedSeatCategories = [
+                SeatCategoryReference.create({ seatingPlanId: plan.id, categoryId: '2' }),
+            ];
+            await discountCode.save();
+
+            const placeOrder = async (seat: string, discountCodes: DiscountCode[]) => {
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    OrderData.create({
+                        paymentMethod: PaymentMethod.PointOfSale,
+                        checkoutMethod: onSiteMethod,
+                        timeSlot: slot4,
+                        cart: Cart.create({
+                            items: [
+                                CartItem.create({
+                                    product: seatProduct,
+                                    productPrice: seatProductPrice,
+                                    amount: 1,
+                                    seats: [
+                                        CartReservedSeat.create({
+                                            section: plan.sections[0].id,
+                                            row: 'A',
+                                            seat,
+                                        }),
+                                    ],
+                                }),
+                            ],
+                        }),
+                        discountCodes,
+                        customer,
+                    }),
+                );
+                r.headers.authorization = 'Bearer ' + token.accessToken;
+                return (await testServer.test(endpoint, r)).body.order;
+            };
+            const code = discountCode.getStructure();
+            await expect(placeOrder('4', [])).rejects.toThrow(
+                STExpect.errorWithCode('seats_unavailable'),
+            );
+
+            const order = await placeOrder('4', [code]);
+            expect(order.data.discountCodes.map((c) => c.code)).toEqual(['SEATS']);
+            await expect(placeOrder('4', [code])).rejects.toThrow(
+                STExpect.errorWithCode('seats_unavailable'),
+            );
+
+            // An ordinary seat doesn't need the code
+            expect((await placeOrder('1', [code])).data.discountCodes).toEqual([]);
+            await discountCode.refresh();
+            expect(discountCode.usageCount).toBe(1);
+
+            // The category stays closed for everyone else
+            const saved = (await Webshop.getByID(webshop.id))!;
+            const savedPlan = saved.meta.seatingPlans.find((p) => p.id === plan.id)!;
+            expect(savedPlan.categories[1].adminOnly).toBe(true);
         });
 
         test('A code is only used up when the order needs it', async () => {

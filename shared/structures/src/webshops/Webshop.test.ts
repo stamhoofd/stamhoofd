@@ -189,7 +189,7 @@ describe('asksAmount', () => {
     });
 });
 
-describe('withUnlockedProducts', () => {
+describe('withUnlocked', () => {
     it('only shows the products of the codes, in a copy', () => {
         const hidden = ['A', 'B'].map((name) => Product.create({ name, hidden: true }));
         const webshop = createWebshop({ orderMode: WebshopOrderMode.Cart, products: hidden });
@@ -198,11 +198,11 @@ describe('withUnlockedProducts', () => {
             unlockedProductIds: [hidden[0].id, 'removed'],
         });
 
-        const unlocked = webshop.withUnlockedProducts([code]);
+        const unlocked = webshop.withUnlocked([code]);
         expect(unlocked.products.map((p) => p.hidden)).toEqual([false, true]);
         expect(webshop.products.map((p) => p.hidden)).toEqual([true, true]);
 
         // Nothing to unlock: no copy, so lists don't have to be calculated again
-        expect(webshop.withUnlockedProducts([DiscountCode.create({ code: 'B' })])).toBe(webshop);
+        expect(webshop.withUnlocked([DiscountCode.create({ code: 'B' })])).toBe(webshop);
     });
 });

@@ -17,6 +17,7 @@ import type { Organization } from '../Organization.js';
 import { Category } from './Category.js';
 import type { DiscountCode } from './DiscountCode.js';
 import { OrderedAmount } from './OrderLimit.js';
+import type { SeatingPlan, SeatingPlanCategory } from '../SeatingPlan.js';
 import { Product } from './Product.js';
 import {
     WebshopMetaData,
@@ -342,19 +343,38 @@ export class Webshop extends AutoEncoder {
     }
 
     /**
-     * The webshop as someone with these codes can use it: the hidden products they unlock are visible.
+     * The webshop as someone with these codes can use it: the hidden products and the seats they unlock can be ordered.
      * Returns a copy, because the products of this webshop can be the ones of the model that gets saved.
      */
-    withUnlockedProducts(discountCodes: DiscountCode[]): this {
-        const ids = new Set(discountCodes.flatMap((c) => c.unlockedProductIds));
-        if (!this.products.some((p) => p.hidden && ids.has(p.id))) {
+    withUnlocked(discountCodes: DiscountCode[]): this {
+        const unlocksProduct = (p: Product) =>
+            p.hidden && discountCodes.some((c) => c.unlockedProductIds.includes(p.id));
+        const unlocksCategory = (plan: SeatingPlan, category: SeatingPlanCategory) =>
+            category.adminOnly &&
+            discountCodes.some((c) => c.unlocksSeatCategory(plan.id, category.id));
+        const unlocksSeats = (plan: SeatingPlan) =>
+            plan.categories.some((c) => unlocksCategory(plan, c));
+
+        const { seatingPlans } = this.meta;
+        if (!this.products.some(unlocksProduct) && !seatingPlans.some(unlocksSeats)) {
             return this;
         }
 
         const webshop = (this as Webshop).patch({}) as this;
         webshop.products = this.products.map((p) =>
-            p.hidden && ids.has(p.id) ? p.patch({ hidden: false }) : p,
+            unlocksProduct(p) ? p.patch({ hidden: false }) : p,
         );
+        webshop.meta = this.meta.patch({});
+        webshop.meta.seatingPlans = seatingPlans.map((plan) => {
+            if (!unlocksSeats(plan)) {
+                return plan;
+            }
+            const unlocked = plan.patch({});
+            unlocked.categories = plan.categories.map((c) =>
+                unlocksCategory(plan, c) ? c.patch({ adminOnly: false }) : c,
+            );
+            return unlocked;
+        });
         return webshop;
     }
 

@@ -1,5 +1,14 @@
 import { TranslatedString } from '../TranslatedString.js';
-import { CartReservedSeat } from '../SeatingPlan.js';
+import { STExpect } from '@stamhoofd/test-utils';
+import {
+    CartReservedSeat,
+    ReservedSeat,
+    SeatingPlan,
+    SeatingPlanCategory,
+    SeatingPlanRow,
+    SeatingPlanSeat,
+    SeatingPlanSection,
+} from '../SeatingPlan.js';
 import { RecordTextAnswer } from '../members/records/RecordAnswer.js';
 import { RecordCategory } from '../members/records/RecordCategory.js';
 import { RecordSettings, RecordType } from '../members/records/RecordSettings.js';
@@ -7,6 +16,7 @@ import { Cart } from './Cart.js';
 import { Customer } from './Customer.js';
 import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
+import { DiscountCode, SeatCategoryReference } from './DiscountCode.js';
 import { CartItem, CartItemOption } from './CartItem.js';
 import { Option, OptionMenu, Product, ProductPrice, ProductType } from './Product.js';
 import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
@@ -904,6 +914,78 @@ describe('Structure.CartItem', () => {
 
             expect(product.ticketRecords).toHaveLength(1);
             expect(item.getTicketAnswers(webshop)).toEqual([]);
+        });
+    });
+
+    describe('Seats only for administrators', () => {
+        const wheelchair = SeatingPlanCategory.create({ id: '2', adminOnly: true });
+        const plan = SeatingPlan.create({
+            requireOptimalReservation: false,
+            categories: [SeatingPlanCategory.create({ id: '1' }), wheelchair],
+            sections: [
+                SeatingPlanSection.create({
+                    rows: [
+                        SeatingPlanRow.create({
+                            label: 'A',
+                            seats: ['1', '1', '2', '2'].map((category, index) =>
+                                SeatingPlanSeat.create({ label: `${index + 1}`, category }),
+                            ),
+                        }),
+                    ],
+                }),
+            ],
+        });
+        // The ids of categories are the same in every seating plan
+        const otherPlan = SeatingPlan.create({ categories: [wheelchair] });
+        const getSeat = (seat: string) => ({ section: plan.sections[0].id, row: 'A', seat });
+        const product = Product.create({
+            seatingPlanId: plan.id,
+            reservedSeats: [ReservedSeat.create(getSeat('4'))],
+        });
+        const webshop = Webshop.create({
+            products: [product],
+            meta: WebshopMetaData.create({ seatingPlans: [plan, otherPlan] }),
+        });
+        const getCode = (seatingPlanId: string) =>
+            DiscountCode.create({
+                code: 'SEATS',
+                unlockedSeatCategories: [
+                    SeatCategoryReference.create({ seatingPlanId, categoryId: '2' }),
+                ],
+            });
+        const choose = (seat: string, options: { webshop?: Webshop; admin?: boolean } = {}) => {
+            const item = CartItem.create({
+                product,
+                productPrice: product.prices[0],
+                seats: [CartReservedSeat.create(getSeat(seat))],
+            });
+            item.validate(options.webshop ?? webshop, Cart.create({}), {
+                refresh: true,
+                admin: options.admin ?? false,
+                validateSeats: true,
+            });
+        };
+        const unavailable = STExpect.errorWithCode('seats_unavailable');
+
+        it('can only be chosen by an administrator, when they are free', () => {
+            expect(() => choose('1')).not.toThrow();
+            expect(() => choose('3')).toThrow(unavailable);
+            expect(() => choose('4')).toThrow(unavailable);
+            expect(() => choose('3', { admin: true })).not.toThrow();
+            expect(() => choose('4', { admin: true })).toThrow(unavailable);
+        });
+
+        it('can be chosen with a code that unlocks their category', () => {
+            const unlocked = webshop.withUnlocked([getCode(plan.id)]);
+            expect(() => choose('3', { webshop: unlocked })).not.toThrow();
+            expect(() => choose('4', { webshop: unlocked })).toThrow(unavailable);
+            expect(product.getRemainingSeats(webshop, false)).toBe(2);
+            expect(product.getRemainingSeats(unlocked, false)).toBe(3);
+
+            const other = webshop.withUnlocked([getCode(otherPlan.id)]);
+            expect(() => choose('3', { webshop: other })).toThrow(unavailable);
+            // The original webshop is not changed
+            expect(plan.categories[1].adminOnly).toBe(true);
         });
     });
 });
