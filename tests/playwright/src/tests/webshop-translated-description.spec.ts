@@ -96,6 +96,7 @@ test.describe('Translated webshop description', () => {
         // And back to a text without a language
         await openDescription();
         await chooseLanguages('Geen vertaling');
+        await page.getByTestId('centered-message-button').filter({ hasText: 'Verwijderen' }).click();
         await expect(editors).toHaveText(['Dag iedereen']);
         await save(page);
         await openDescription();
