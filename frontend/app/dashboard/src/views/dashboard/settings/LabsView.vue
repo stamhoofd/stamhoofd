@@ -192,6 +192,15 @@
                     @update:model-value="setFeatureFlag(seatingMasterplanFeatureFlag, $event)"
                 />
 
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes('belcotax-api')"
+                    data-testid="belcotax-api-feature-checkbox"
+                    :title="$t('Belcotax')"
+                    :description="$t('Fiscale attesten automatisch doorsturen naar FOD Financiën (in test)')"
+                    :model-value="getFeatureFlag('belcotax-api')"
+                    @update:model-value="setFeatureFlag('belcotax-api', $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />

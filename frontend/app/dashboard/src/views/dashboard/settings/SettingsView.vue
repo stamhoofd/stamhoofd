@@ -224,6 +224,21 @@
                     </template>
                 </STListItem>
 
+                <STListItem v-if="showBelcotax" :selectable="true" class="left-center" data-testid="open-belcotax-settings" @click="$navigate(Routes.Belcotax)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/company.svg">
+                    </template>
+                    <h2 class="style-title-list">
+                        {{ $t('Belcotax') }}
+                    </h2>
+                    <p class="style-description-small">
+                        {{ $t('Fiscale attesten automatisch doorsturen naar FOD Financiën') }}
+                    </p>
+                    <template #right>
+                        <span class="icon arrow-right-small gray" />
+                    </template>
+                </STListItem>
+
                 <STListItem v-if="uitpasAvailable" :selectable="true" class="left-center" @click="$navigate(Routes.Uitpas)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/uitpas.svg">
@@ -311,7 +326,10 @@
 
 <script lang="ts" setup>
 
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useDocumentTemplatesObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentTemplatesObjectFetcher.ts';
+import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useMembersPackage } from '@stamhoofd/components/hooks/useMembersPackage.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -329,9 +347,10 @@ import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import type { LoginMethodConfig } from '@stamhoofd/structures';
-import { DataPermissionsSettings, DetailedPayableBalance, EmailTemplate, EmailTemplateType, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, LoginMethod, LoginProviderType, Organization, OrganizationMetaData } from '@stamhoofd/structures';
-import { computed } from 'vue';
 import useUitpasAvailable from '../../../composables/useUitpasAvailable.ts';
+import { CountFilteredRequest, DataPermissionsSettings, DetailedPayableBalance, EmailTemplate, EmailTemplateType, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, LoginMethod, LoginProviderType, Organization, OrganizationMetaData } from '@stamhoofd/structures';
+import { BelcotaxFeatureFlag } from '@stamhoofd/structures/belcotax/BelcotaxConnection.js';
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue';
 
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization.ts';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
@@ -358,6 +377,7 @@ enum Routes {
     DataPermissions = 'toestemming-gegevensverzameling',
     Invoices = 'uitgaande-facturen',
     Mailchimp = 'mailchimp',
+    Belcotax = 'belcotax',
 }
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -366,8 +386,52 @@ const platform = usePlatform();
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const uitpasAvailable = useUitpasAvailable();
+const belcotaxFeature = useFeatureFlagComputed(BelcotaxFeatureFlag);
+const documentTemplatesFetcher = useDocumentTemplatesObjectFetcher();
+const hasBelcotaxTemplate = ref(false);
+const showBelcotax = computed(() => belcotaxFeature.value && hasBelcotaxTemplate.value);
+
+/**
+ * Only fiscal certificates from income year 2026 go through the Belcotax API (drafts included, so the
+ * connection can be made before publishing)
+ */
+async function loadHasBelcotaxTemplate() {
+    const count = await documentTemplatesFetcher.fetchCount(new CountFilteredRequest({
+        filter: {
+            type: 'fiscal',
+            year: { $gte: 2026 },
+            deletedAt: null,
+        },
+    }));
+    hasBelcotaxTemplate.value = count > 0;
+}
+
+function updateHasBelcotaxTemplate() {
+    if (belcotaxFeature.value) {
+        loadHasBelcotaxTemplate().catch(reportCaughtException('browser.dashboard.settings_view'));
+    }
+}
+
+watch(belcotaxFeature, updateHasBelcotaxTemplate, { immediate: true });
+
+// The settings are kept alive below the other tabs, where a certificate can be added or deleted
+let deactivated = false;
+onDeactivated(() => {
+    deactivated = true;
+});
+onActivated(() => {
+    if (deactivated) {
+        deactivated = false;
+        updateHasBelcotaxTemplate();
+    }
+});
 
 defineRoutes([
+    {
+        url: Routes.Belcotax,
+        present: 'popup',
+        component: async () => (await import('./BelcotaxSettingsView.vue')).default,
+    },
     {
         url: Routes.Mailchimp,
         present: 'popup',
