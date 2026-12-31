@@ -12,7 +12,7 @@
                 <input v-model="title" class="input" type="text" autocomplete="off" :placeholder="webshop.meta.name">
             </STInputBox>
 
-            <TWYSIWYGTextInput v-model="description" :title="$t(`%6o`)" :color="color || defaultColor" :placeholder="$t(`%Rc`)" error-fields="meta.description" :error-box="errors.errorBox" class="max" />
+            <TWYSIWYGTextInput v-model="description" :title="$t(`%6o`)" :color="color || defaultColor" :placeholder="$t(`%Rc`)" error-fields="meta.description" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
 
             <template v-if="showCrowdfunding">
                 <hr>

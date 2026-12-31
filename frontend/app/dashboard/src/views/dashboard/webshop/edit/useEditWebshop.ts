@@ -50,6 +50,7 @@ export function useEditWebshop({ validate, afterSave, shouldDismiss, getProps }:
         }
 
         saving.value = true;
+        errors.errorBox = null;
         const props = getProps();
 
         try {

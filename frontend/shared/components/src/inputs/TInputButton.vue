@@ -13,10 +13,43 @@ import type { TranslateableValue } from './hooks/useListedLanguages';
 import { Formatter } from '@stamhoofd/utility';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
+import { useContext } from '#hooks/useContext.ts';
+import { getTranslationSourceLanguage, getTranslationTargetLanguages } from './hooks/getTranslationSourceLanguage';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
 
 const value = defineModel<T>({ required: true });
+const props = withDefaults(defineProps<{
+    translating?: boolean;
+}>(), {
+    translating: false,
+});
+const emit = defineEmits<{ translate: [] }>();
 const { hasLanguages } = useSwitchLanguage();
+const context = useContext();
+
+/**
+ * Only rich text can be translated automatically, and only by platform admins, like an email
+ */
+function getTranslateItems() {
+    const v: TranslateableValue = value.value;
+    if (!(v instanceof TranslatedRichText) || v.isEmpty || !context.value?.auth?.hasPlatformFullAccess()) {
+        return [];
+    }
+
+    const source = getTranslationSourceLanguage(v);
+    if (source !== null && getTranslationTargetLanguages(source).length === 0) {
+        return [];
+    }
+    return [new ContextMenuItem({
+        name: $t('%Znv'),
+        icon: 'wand',
+        disabled: props.translating || source === null,
+        description: source !== null ? undefined : $t('Kies eerst de taal van de huidige tekst'),
+        action: () => {
+            emit('translate');
+        },
+    })];
+}
 
 function untranslated(): TranslateableValue {
     const v: TranslateableValue = value.value;
@@ -60,6 +93,7 @@ async function confirmRemoval(languages: Language[]) {
 
 async function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
+        getTranslateItems(),
         [
             new ContextMenuItem({
                 name: $t('%14n'),

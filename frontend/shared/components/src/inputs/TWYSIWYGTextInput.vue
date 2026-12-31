@@ -21,7 +21,7 @@
         </div>
 
         <template #right>
-            <TInputButton v-model="value" />
+            <TInputButton v-model="value" :translating="translating" @translate="translateToOtherLanguages" />
         </template>
     </STInputBox>
 </template>
@@ -31,20 +31,26 @@ import type { TranslatedString } from '@stamhoofd/structures';
 import { RichText } from '@stamhoofd/structures';
 import { TranslatedRichText, TranslatedRichTextPatch } from '@stamhoofd/structures/TranslatedRichText.js';
 import type { Language } from '@stamhoofd/types/Language';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { useValidation } from '../errors/useValidation';
+import type { Validator } from '../errors/Validator';
 import { useListedLanguages } from './hooks/useListedLanguages';
+import { useTranslateRichText } from './hooks/useTranslateRichText';
 import STInputBox from './STInputBox.vue';
 import TInputButton from './TInputButton.vue';
 import WYSIWYGTextInput from './WYSIWYGTextInput.vue';
 
 const value = defineModel<TranslatedRichText>({ required: true });
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         title: string;
         placeholder?: string | TranslatedString;
         headingStartLevel?: number;
         color?: string | null;
         editorClass?: string;
+        /** Blocks saving while a translation is running */
+        validator: Validator | null;
     }>(), {
         title: '',
         placeholder: '',
@@ -55,6 +61,18 @@ withDefaults(
 );
 
 const listedLanguages = useListedLanguages(value);
+const { translating, translateToOtherLanguages } = useTranslateRichText(value, { headingStartLevel: props.headingStartLevel });
+
+if (props.validator) {
+    useValidation(props.validator, () => {
+        if (translating.value) {
+            // The view closes after a save, and the translation would be lost
+            new Toast($t('Wacht tot de automatische vertaling klaar is voor je opslaat.'), 'info').show();
+            return false;
+        }
+        return true;
+    });
+}
 
 function getForLanguage(lang: Language | null): RichText {
     if (lang === null) {

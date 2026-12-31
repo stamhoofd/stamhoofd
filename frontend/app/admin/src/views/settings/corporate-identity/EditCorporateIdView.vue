@@ -95,11 +95,11 @@
 
         <hr>
 
-        <TWYSIWYGTextInput v-model="footerText" :title="$t(`%M`)" editor-class="gray subtle-links" :placeholder="$t(`%Hi`)" error-fields="footerText" :error-box="errors.errorBox" class="max" />
+        <TWYSIWYGTextInput v-model="footerText" :title="$t(`%M`)" editor-class="gray subtle-links" :placeholder="$t(`%Hi`)" error-fields="footerText" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
 
         <hr>
 
-        <TWYSIWYGTextInput v-model="shopFooterText" :title="$t(`%1Z`)" editor-class="gray subtle-links" :placeholder="$t(`%Hi`)" error-fields="shopFooterText" :error-box="errors.errorBox" class="max" />
+        <TWYSIWYGTextInput v-model="shopFooterText" :title="$t(`%1Z`)" editor-class="gray subtle-links" :placeholder="$t(`%Hi`)" error-fields="shopFooterText" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
     </SaveView>
 </template>
 
@@ -213,6 +213,7 @@ async function save() {
     }
 
     saving.value = true;
+    errors.errorBox = null;
 
     try {
         if (!await errors.validator.validate()) {

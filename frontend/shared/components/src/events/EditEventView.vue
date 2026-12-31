@@ -26,7 +26,7 @@
             {{ type.description }}
         </p>
 
-        <TWYSIWYGTextInput v-model="description" :title="$t('%6o')" :placeholder="$t('%7Q')" error-fields="meta.description" :error-box="errors.errorBox" class="max" />
+        <TWYSIWYGTextInput v-model="description" :title="$t('%6o')" :placeholder="$t('%7Q')" error-fields="meta.description" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
 
         <hr>
         <h2>{{ $t('%7R') }}</h2>
