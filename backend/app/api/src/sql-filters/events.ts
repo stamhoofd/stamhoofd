@@ -1,4 +1,5 @@
 import type { SQLFilterDefinitions } from '@stamhoofd/node-sql';
+import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import {
     baseSQLFilterCompilers,
     createColumnFilter,
@@ -6,6 +7,12 @@ import {
     SQL,
     SQLValueType,
 } from '@stamhoofd/node-sql';
+
+/**
+ * The name in the language of the request. Has to be the same expression for filtering and sorting, because the next
+ * page is requested with a filter on the last name.
+ */
+export const eventNameExpression = new SQLTranslatedString(SQL.column('name'), '$.value');
 
 export const eventFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
@@ -20,7 +27,16 @@ export const eventFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'name',
         createColumnFilter({
-            expression: SQL.column('name'),
+            expression: eventNameExpression,
+            type: SQLValueType.String,
+            nullable: false,
+        }),
+    ],
+    [
+        // The name in all languages
+        'searchIndex',
+        createColumnFilter({
+            expression: SQL.column('searchIndex'),
             type: SQLValueType.String,
             nullable: false,
         }),

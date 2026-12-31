@@ -61,7 +61,7 @@ function getCount(builder: RelationFilterBuilder<string | number | boolean | Dat
         type,
         settings: GroupSettings.create({ name: new TranslatedString('Kapoenen'), registeredMembers: 12 }),
     });
-    const object = type === GroupType.EventRegistration ? Event.create({ name: 'Kamp', group }) : group;
+    const object = type === GroupType.EventRegistration ? Event.create({ name: TranslatedString.create('Kamp'), group }) : group;
     return builder.relationFetcher.resultsToOptions([object])[0].count;
 }
 

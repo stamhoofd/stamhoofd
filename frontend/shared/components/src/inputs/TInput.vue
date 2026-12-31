@@ -7,6 +7,10 @@
                 type="text"
                 autocomplete="off"
                 data-1p-ignore
+                :enterkeyhint="enterkeyhint"
+                autocapitalize="sentences"
+                autocorrect="on"
+                :spellcheck="true"
                 :placeholder="typeof placeholder === 'string' ? placeholder : (language ? placeholder.get(language) : placeholder.toString()) ?? ''"
                 :model-value="getForLanguage(language)"
                 :suffix="language ? language.toUpperCase() : ''"
@@ -42,10 +46,12 @@ withDefaults(
         title: string;
         placeholder?: string | TranslatedString;
         autofocus?: boolean;
+        enterkeyhint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
     }>(), {
         title: '',
         placeholder: '',
         autofocus: false,
+        enterkeyhint: undefined,
     },
 );
 

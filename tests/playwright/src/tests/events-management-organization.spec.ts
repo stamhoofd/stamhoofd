@@ -601,7 +601,7 @@ test.describe('Duplicate event', () => {
         await pages.dashboard.login({ organizationUri: scenario.organizationUri, email: scenario.email, password });
         await pages.dashboard.openTab(DashboardTab.Events);
         await expect(page.locator('#settings-view')).toBeVisible();
-        await eventRow(page, scenario.event.name).click();
+        await eventRow(page, scenario.event.name.toString()).click();
     }
 
     /**
@@ -611,12 +611,12 @@ test.describe('Duplicate event', () => {
         const popup = page.locator('div.popup.focused').last();
         await expect(popup.getByTestId('save-view')).toBeVisible();
 
-        const duplicateName = `${scenario.event.name} copy`;
+        const duplicateName = `${scenario.event.name.toString()} copy`;
         await popup.locator('input[placeholder="Naam"]').first().fill(duplicateName);
         await popup.getByTestId('save-button').click();
         await expect(page.locator('.st-view:visible h1').filter({ hasText: duplicateName }).first()).toBeVisible();
 
-        const duplicateEvent = await Event.select().where('name', duplicateName).first(true);
+        const duplicateEvent = await Event.select().where('searchIndex', duplicateName).first(true);
         const duplicateGroup = (await Group.getByID(duplicateEvent.groupId!))!;
         return { duplicateEvent, duplicateGroup };
     }
@@ -874,6 +874,30 @@ test.describe('Event languages', () => {
         await page.getByTestId('save-view').getByTestId('save-button').click();
         await expect(page.getByTestId('save-view')).toHaveCount(0);
     }
+
+    test('a language can be added to and removed from the name', async ({ page, pages }) => {
+        const event = await openNewEvent(page, pages, { name: 'Zomerkamp' });
+        const box = page.getByTestId('save-view').locator('.st-input-box').filter({ hasText: 'Naam' }).first();
+        const names = box.locator('.style-input-list input');
+        const storedName = async () => (await Event.getByID(event.id))!.name.translations;
+
+        await openGeneralSettings(page);
+        await expect(names).toHaveCount(1);
+        await chooseLanguages(page, box, 'Nederlands', 'Frans', 'Engels');
+        await expect(names).toHaveCount(3);
+        await names.nth(1).pressSequentially("Camp d'été");
+        await names.nth(2).pressSequentially('Summer camp');
+        await save(page);
+        expect(await storedName()).toEqual({ nl: 'Zomerkamp', fr: "Camp d'été", en: 'Summer camp' });
+
+        // Two languages are left, so the name stays translated
+        await openGeneralSettings(page);
+        await expect(names).toHaveCount(3);
+        await chooseLanguages(page, box, 'Frans');
+        await expect(names).toHaveCount(2);
+        await save(page);
+        expect(await storedName()).toEqual({ nl: 'Zomerkamp', en: 'Summer camp' });
+    });
 
     test('a language can be added to and removed from the description', async ({ page, pages }) => {
         const event = await openNewEvent(page, pages, {

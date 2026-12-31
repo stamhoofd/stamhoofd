@@ -12,8 +12,10 @@ import {
     PermissionsResourceKey,
     ResourcePermissions,
     SortItemDirection,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { Language } from '@stamhoofd/types/Language';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -180,5 +182,35 @@ describe('Endpoint.GetEventNotificationsEndpoint', () => {
             query = body.next;
         }
         expect(found).toEqual(ids);
+    });
+
+    test('Searches the name of the event in every language', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const suffix = Math.random().toString(36).slice(2);
+        const event = await new EventFactory({
+            organization,
+            name: new TranslatedString({
+                [Language.Dutch]: `Zomerkamp${suffix}`,
+                [Language.English]: `Summercamp${suffix}`,
+            }),
+        }).create();
+        const notification = await new EventNotificationFactory({
+            organization,
+            events: [event],
+        }).create();
+        const user = await new UserFactory({ globalPermissions: reviewerPermissions }).create();
+        const token = await SessionService.createSession(user);
+
+        // One of both is never the language of the request
+        for (const search of [`Zomerkamp${suffix}`, `Summercamp${suffix}`]) {
+            const request = Request.get({
+                path: baseUrl,
+                host: '',
+                query: new LimitedFilteredRequest({ search, limit: 10 }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+            const { body } = await testServer.test(endpoint, request);
+            expect(body.results.map((n) => n.id)).toEqual([notification.id]);
+        }
     });
 });
