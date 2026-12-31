@@ -30,6 +30,7 @@ import {
     Token as TokenStruct,
 } from '@stamhoofd/structures';
 
+import { AuthRateLimiter } from '../../helpers/AuthRateLimiter.js';
 import { Context } from '../../helpers/Context.js';
 import { RecoveryCodeHelper } from '../../helpers/RecoveryCodeHelper.js';
 import { TOTPHelper } from '../../helpers/TOTPHelper.js';
@@ -79,7 +80,8 @@ export const passwordLoginIPLimiter = new RateLimiter({
  * organization would multiply the guesses against an account that can sign in on every
  * organization. See {@link USER_EMAIL_PATTERN} for why lowercasing is enough.
  */
-export const passwordLoginUsernameLimiter = new RateLimiter({
+export const passwordLoginUsernameLimiter = new AuthRateLimiter({
+    scope: 'password-login-username',
     limits: [
         {
             limit: 10,
@@ -95,11 +97,6 @@ export const passwordLoginUsernameLimiter = new RateLimiter({
         },
     ],
 });
-
-/**
- * The amount of password checks that are running per account key.
- */
-const pendingPasswordLogins = new Map<string, number>();
 
 export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected bodyDecoder = CreateTokenStruct;
@@ -208,33 +205,12 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                     }
                 }
 
-                const accountKey = request.body.username.toLowerCase();
-
-                // Attempts that are still verifying a password count towards the limit too,
-                // otherwise parallel guesses all pass the check before the first failure is
-                // counted
-                const pending = pendingPasswordLogins.get(accountKey) ?? 0;
-                passwordLoginUsernameLimiter.check(accountKey, pending + 1);
-                pendingPasswordLogins.set(accountKey, pending + 1);
-
-                let user: User | undefined;
-                try {
-                    user = await User.login(
-                        organization?.id ?? null,
-                        request.body.username,
-                        request.body.password,
-                    );
-                } finally {
-                    const remaining = (pendingPasswordLogins.get(accountKey) ?? 1) - 1;
-                    if (remaining > 0) {
-                        pendingPasswordLogins.set(accountKey, remaining);
-                    } else {
-                        pendingPasswordLogins.delete(accountKey);
-                    }
-                }
+                const { username, password } = request.body;
+                const user = await passwordLoginUsernameLimiter.verify(username.toLowerCase(), () =>
+                    User.login(organization?.id ?? null, username, password),
+                );
 
                 if (!user) {
-                    passwordLoginUsernameLimiter.track(accountKey);
                     throw new SimpleError(errBody);
                 }
 
