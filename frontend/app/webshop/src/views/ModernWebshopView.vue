@@ -100,7 +100,7 @@ import WebshopProducts from './components/WebshopProducts.vue';
 import { getCartComponent } from './checkout/getCartComponent';
 import { getOrderComponent } from './orders/getOrderComponent';
 import { productHasChoices } from './products/productList';
-import { getVisibleCategories, getVisibleProducts } from './products/visibleProducts';
+import { getUnavailableItems, getVisibleCategories, getVisibleProducts } from './products/visibleProducts';
 
 const present = usePresent();
 const show = useShow();
@@ -347,8 +347,9 @@ const products = computed(() => getVisibleProducts(webshop.value));
 
 // The codes of a signed in customer, or of a link, can still show hidden products
 const checkingCodes = ref(checkoutManager.dependsOnCustomer || UrlHelper.shared.getParts()[0] === 'code');
+const productsCanChange = computed(() => checkingCodes.value && webshopManager.hasHiddenProducts);
 // The only product is preselected, or gets its form on the page: not when others can still appear next to it
-const waitsForCodes = computed(() => checkingCodes.value && !closed.value && products.value.length <= 1 && webshopManager.hasHiddenProducts);
+const waitsForCodes = computed(() => productsCanChange.value && !closed.value && products.value.length <= 1);
 
 const hasDescription = computed(() => !webshop.value.meta.description.isEmpty);
 
@@ -477,17 +478,23 @@ function isChoiceAvailable() {
 }
 
 /**
- * Single: call this before the chosen product is dropped from the cart or replaced by the only one that is left. Otherwise the
- * customer could order that one without noticing, e.g. when a code can no longer be used.
+ * Single: drops the chosen product when it can't be ordered any more, e.g. because its code is used up, and tells the customer.
+ * Otherwise they could order the only product that is left without noticing.
  */
-function warnWhenChoiceIsGone() {
-    if (webshopManager.preview || closed.value || orderMode.value !== WebshopOrderMode.Single) {
+function dropUnavailableChoice() {
+    if (webshopManager.preview || closed.value || productsCanChange.value || orderMode.value !== WebshopOrderMode.Single) {
         return;
     }
-    if (cart.value.items.some(i => !products.value.some(p => p.id === i.product.id))) {
-        // The cart can also be left over from an order that used the code
-        Toast.warning($t('Wat je gekozen had, kan je niet meer bestellen. Heb je al besteld? Kijk dan in je e-mails.')).show();
+    const items = getUnavailableItems(webshop.value, cart.value);
+    if (items.length === 0) {
+        return;
     }
+    for (const item of items) {
+        cart.value.removeItem(item);
+    }
+    checkoutManager.saveCart();
+    // The cart can also be left over from an order that used the code
+    Toast.warning($t('Wat je gekozen had, kan je niet meer bestellen. Heb je al besteld? Kijk dan in je e-mails.')).show();
 }
 
 const embeddedCartItem = ref(null) as Ref<CartItem | null>;
@@ -501,16 +508,12 @@ onDeactivated(() => {
     isActive.value = false;
 });
 // Also when the checkout is replaced (e.g. cleared after an order), so the form keeps editing the item in the cart
-watch([embeddedProduct, checkout, isActive, openingCheckout], ([product]) => {
+watch([embeddedProduct, products, checkout, isActive, openingCheckout], ([product]) => {
     if (!isActive.value || openingCheckout.value) {
         return;
     }
-    if (!product) {
-        embeddedCartItem.value = null;
-        return;
-    }
-    warnWhenChoiceIsGone();
-    embeddedCartItem.value = getLiveCartItem(product);
+    dropUnavailableChoice();
+    embeddedCartItem.value = product ? getLiveCartItem(product) : null;
 }, { immediate: true });
 const categories = computed(() => getVisibleCategories(webshop.value));
 
@@ -565,7 +568,11 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 }
 
 function validateCart() {
-    warnWhenChoiceIsGone();
+    if (productsCanChange.value && orderMode.value === WebshopOrderMode.Single) {
+        // The chosen product can still become visible: validated once the codes are loaded
+        return;
+    }
+    dropUnavailableChoice();
     try {
         if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
@@ -633,11 +640,14 @@ onMounted(() => {
     }
     const checked = Promise.all(checks).catch(reportCaughtException('browser.webshop.modern_webshop_view')).finally(() => {
         checkingCodes.value = false;
+        if (!resolvingPayment) {
+            validateCart();
+        }
     });
     // Whether the product is a step of the checkout is only known once the products are. The product itself can be hidden
     // again, when its code can no longer be used.
     const whenReady = (open: () => void) => {
-        if (checkingCodes.value && orderMode.value === WebshopOrderMode.Single && webshopManager.hasHiddenProducts) {
+        if (productsCanChange.value && orderMode.value === WebshopOrderMode.Single) {
             checked.then(open).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
         } else {
             open();

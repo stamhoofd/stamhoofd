@@ -10,7 +10,8 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User, Webshop } from '@stamhoofd/models';
 import { Order, OrderFactory, Organization, OrganizationFactory, Payment, UserFactory, WebshopDiscountCode } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Customer, Discount, OrderData, PaymentMethod, PaymentStatus, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Customer, Discount, OrderData, PaymentMethod, PaymentStatus, Permissions, Product, ProductPrice, ProductType, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopAuthType, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { readFile } from 'node:fs/promises';
 import XLSX from 'xlsx';
@@ -447,6 +448,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         await setUsedUp(true);
         await flow.confirmPayment();
         await expect(unavailable).toBeVisible({ timeout: 15000 });
+        await expect(toast).toHaveCount(1);
         await expect(payment).toHaveCount(0);
         expect(await Order.select().where('webshopId', webshop.id).count()).toBe(0);
 
@@ -478,6 +480,40 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         await expect(unavailable).toHaveCount(0);
         await page.locator('.centered-message button').first().click();
         await expect(unavailable).toBeVisible({ timeout: 15000 });
+    });
+
+    test('a chosen hidden ticket is dropped with a message when the customer removes its code', async ({ page }) => {
+        const organization = await createWebshopOrganization('UnlockRemove');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Unlock remove ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            orderMode: WebshopOrderMode.Single,
+            paymentMethods: [PaymentMethod.PointOfSale],
+            buildProducts: () => [
+                Product.create({ name: 'Openbaar', description: RichText.create({ text: 'Voor iedereen' }), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 5_0000 })] }),
+                Product.create({ name: 'Eerste jaar', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 5_0000 })], hidden: true }),
+            ],
+        });
+        // With both descriptions, the public ticket gets an order button instead of a form on the page
+        webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Kom langs', html: '<p>Kom langs</p>' }));
+        await webshop.save();
+        const code = await createDiscountCode(webshop, { code: 'GOLD', email: null });
+        code.unlockedProductIds = [webshop.products[1].id];
+        await code.save();
+
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/code/GOLD');
+        await page.getByTestId('single-product-row').filter({ hasText: 'Eerste jaar' }).click();
+        await page.getByTestId('single-order-button').click();
+        await new WebshopOrderFlow(page, { orderMode: WebshopOrderMode.Single }).fillCustomer();
+        const payment = page.getByTestId('payment-step');
+        await expect(payment).toBeVisible({ timeout: 15000 });
+
+        await page.locator('.discount-box button').filter({ visible: true }).click();
+        await page.goBack();
+        await page.goBack();
+        await expect(page.locator('.toast-view').filter({ hasText: 'Wat je gekozen had, kan je niet meer bestellen.' })).toHaveCount(1);
+        expect(await page.evaluate(id => (JSON.parse(localStorage.getItem(id + '-checkout')!).data.cart.items as unknown[]).length, webshop.id)).toBe(0);
     });
 
     test('imports which hidden tickets a code shows', async ({ page }) => {

@@ -15,6 +15,7 @@ import { validateUitpasNumbers } from '@stamhoofd/components/views/validateUitpa
 
 import { patchObject } from '@stamhoofd/common-encoding';
 import type { CheckoutManager } from '../../classes/CheckoutManager';
+import { getUnavailableItems } from '../products/visibleProducts';
 
 export enum CheckoutStepType {
     Method = 'Method',
@@ -457,7 +458,12 @@ export class CheckoutStepsManager {
 
         // Back to the cart, or to the webshop itself when there is no cart
         if (!webshop.shouldEnableCart || !(await CheckoutStepsManager.popToUrl(navigate.navigationController, 'cart', { force: true }))) {
+            // Single: then the webshop itself tells that the chosen product is gone
+            const choiceIsGone = webshop.orderMode === WebshopOrderMode.Single && getUnavailableItems(webshop, this.$checkoutManager.cart).length > 0;
             await navigate.navigationController!.popToRoot({ force: true });
+            if (choiceIsGone) {
+                return;
+            }
         }
         Toast.fromError(error).show();
     }
