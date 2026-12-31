@@ -1,10 +1,10 @@
-import { CartItem, CartReservedSeat, Product, ProductType, SeatingMasterplan, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TicketPublic, Webshop, WebshopMetaData } from '@stamhoofd/structures';
+import { CartItem, CartReservedSeat, Product, ProductType, SeatingMasterplan, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TicketPublic, TranslatedString, Webshop, WebshopMetaData } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 
 import ShowSeatsView from './ShowSeatsView.vue';
 
-const crew = SeatingPlanCategory.create({ id: 'crew', name: 'Medewerkers', adminOnly: true });
+const crew = SeatingPlanCategory.create({ id: 'crew', name: TranslatedString.create('Medewerkers'), adminOnly: true });
 const section = SeatingPlanSection.create({
     rows: [SeatingPlanRow.create({ label: 'A', seats: [SeatingPlanSeat.create({ label: '1' }), SeatingPlanSeat.create({ label: '2', category: crew.id })] })],
 });

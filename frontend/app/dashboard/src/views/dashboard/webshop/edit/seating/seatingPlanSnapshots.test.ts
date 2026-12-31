@@ -127,7 +127,7 @@ async function expectSnapshot(name: string, theme: 'light' | 'dark' = 'light') {
 /** The name of the file and what is in it. Every test reads the file again, because the views can change the plan. */
 const halls = await Promise.all(Object.entries(files).map(async ([path, url]) => {
     const { masterplan, sections } = await readPlan(url);
-    return { name: path.split('/').pop()!.replace('.plan', ''), url, zones: masterplan ? sections.map(s => s.name) : [] };
+    return { name: path.split('/').pop()!.replace('.plan', ''), url, zones: masterplan ? sections.map(s => s.name.toString()) : [] };
 }));
 
 describe.each(halls)('$name', ({ name, url, zones }) => {

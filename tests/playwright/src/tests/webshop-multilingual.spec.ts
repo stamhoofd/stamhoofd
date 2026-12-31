@@ -9,7 +9,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { Option, OptionMenu, Permissions, RichText, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { Option, OptionMenu, Permissions, ProductType, RichText, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatMarkings, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
@@ -64,9 +64,10 @@ test.describe('Multilingual webshop', () => {
             await page.getByTestId('context-menu-item').filter({ hasText: language }).click();
             await expect(page.getByTestId('context-menu-item')).toHaveCount(0);
         }
-        await expect(field.locator('input')).toHaveCount(2);
-        await expect(field.locator('input').first()).toHaveValue(name);
-        await field.locator('input').nth(1).fill(french);
+        const inputs = field.locator('input, textarea');
+        await expect(inputs).toHaveCount(2);
+        await expect(inputs.first()).toHaveValue(name);
+        await inputs.nth(1).fill(french);
     }
 
     function getView(page: Page, heading: string) {
@@ -155,6 +156,76 @@ test.describe('Multilingual webshop', () => {
         await expect(item.getByText('Fromage', { exact: true })).toBeVisible();
         // Not translated yet
         await expect(item.getByText('Tomaat', { exact: true })).toBeVisible();
+    });
+
+    test('the zones, seat categories and texts of a seating plan are translated', async ({ page, browser }) => {
+        organization.privateMeta.featureFlags = ['seating-masterplan'];
+        await organization.save();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const createZone = (name: string, category: string, rows = ['A', 'B', 'C']) => SeatingPlanSection.create({
+            name: TranslatedString.create(name),
+            rows: rows.map(label => SeatingPlanRow.create({ label, seats: Array.from({ length: 12 }, (_, i) => SeatingPlanSeat.create({ label: `${i + 1}`, category, markings: label === 'A' && i === 0 ? [SeatMarkings.DisabledPerson] : [] })) })),
+        });
+        const sections = [createZone('Parterre', 'front'), createZone('Balkon', 'back'), createZone('Balkon', 'back', ['D', 'E'])];
+        const plan = SeatingPlan.create({
+            name: 'Grote zaal',
+            wheelchairPolicy: TranslatedString.create('Max. 1 begeleider'),
+            sections,
+            categories: [
+                SeatingPlanCategory.create({ id: 'front', name: TranslatedString.create('Voorste rijen'), price: 5_00_00 }),
+                SeatingPlanCategory.create({ id: 'back', name: TranslatedString.create('Gewone plaatsen') }),
+            ],
+            masterplan: SeatingMasterplan.create({
+                zones: sections.map((section, index) => SeatingMasterplanZone.create({ sectionId: section.id, width: 480, height: 140, y: 220 + index * 260 })),
+                elements: [SeatingMasterplanElement.create({ width: 320, height: 100, label: TranslatedString.create('Podium'), landmark: true })],
+            }),
+        });
+        webshop.meta.defaultLanguage = Multilingual;
+        webshop.meta.seatingPlans = [plan];
+        webshop.products[0].type = ProductType.Ticket;
+        webshop.products[0].seatingPlanId = plan.id;
+        await webshop.save();
+
+        await openWebshop(page);
+        await page.getByTestId('edit-seating-plans-button').click();
+        await page.locator('.st-list-item').filter({ hasText: 'Grote zaal' }).click();
+        const planView = page.locator('.edit-seating-plan-view');
+
+        // Two blocks of one zone: the editor tells when they are not one zone in every language
+        await planView.getByTestId('open-zone-button').filter({ hasText: 'Balkon' }).first().click();
+        const hint = page.getByTestId('same-name-hint');
+        await expect(hint).toContainText('Zones met dezelfde naam');
+        await translate(page.getByTestId('zone-name-input'), 'Balkon', 'Balcon');
+        await page.getByTestId('zone-name-input').locator('input').first().focus();
+        await expect(hint).toContainText('maar in sommige talen dezelfde naam');
+        await page.getByTestId('masterplan-zone-row').filter({ hasText: 'Balkon' }).last().click();
+        await translate(page.getByTestId('zone-name-input'), 'Balkon', 'Balcon');
+        await page.getByTestId('zone-name-input').locator('input').first().focus();
+        await expect(hint).toContainText('Zones met dezelfde naam');
+        await page.locator('.seating-masterplan-editor .menu').getByText('Podium', { exact: true }).last().click();
+        await translate(page.getByTestId('element-label-input'), 'Podium', 'Scène');
+        await page.getByTestId('masterplan-done-button').click();
+        await expect(page.getByTestId('masterplan-stage')).toHaveCount(0);
+
+        await planView.getByRole('heading', { name: 'Voorste rijen', exact: true }).click();
+        const categoryView = getView(page, 'Categorie bewerken');
+        await translate(getNameField(categoryView), 'Voorste rijen', 'Premiers rangs');
+        await categoryView.getByTestId('save-button').click();
+        await expect(categoryView).toHaveCount(0);
+        await translate(planView.getByTestId('accessibility-policy-dp'), 'Max. 1 begeleider', 'Max. 1 accompagnateur');
+        await planView.getByTestId('save-button').click();
+        await expect(planView).toHaveCount(0);
+
+        const saved = (await Webshop.getByID(webshop.id))!.meta.seatingPlans[0];
+        expect(saved.sections.map(s => s.name.translations)).toEqual(['Parterre', { nl: 'Balkon', fr: 'Balcon' }, { nl: 'Balkon', fr: 'Balcon' }]);
+        expect(saved.masterplan!.elements[0].label.translations).toEqual({ nl: 'Podium', fr: 'Scène' });
+        expect(saved.wheelchairPolicy.translations).toEqual({ nl: 'Max. 1 begeleider', fr: 'Max. 1 accompagnateur' });
+
+        const visitor = await visit(browser, 'fr-BE');
+        await visitor.getByTestId('product-box').click();
+        await visitor.getByTestId('cart-item-view').getByTestId('save-button').click();
+        await expect(visitor.getByTestId('seat-category-legend')).toContainText('Premiers rangs');
+        await expect(visitor.getByRole('tab', { name: 'Balcon' })).toBeVisible();
     });
 
     test('an article can not be translated when the webshop has one language', async ({ page }) => {

@@ -1,11 +1,11 @@
-import { SeatingMasterplan, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
+import { SeatingMasterplan, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TranslatedString } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 
 import { buildScene, seatKey } from './scene.ts';
 
 function getRotation(blocks: { rotation: number; seats: number }[]) {
     const sections = blocks.map(({ seats }) => SeatingPlanSection.create({
-        name: 'Premium',
+        name: TranslatedString.create('Premium'),
         rows: [SeatingPlanRow.create({ label: 'A', seats: Array.from({ length: seats }, (_, i) => SeatingPlanSeat.create({ label: String(i + 1) })) })],
     }));
     const zones = blocks.map(({ rotation }, i) => SeatingMasterplanZone.create({ sectionId: sections[i].id, rotation }));

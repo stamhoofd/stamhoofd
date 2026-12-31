@@ -14,6 +14,7 @@ import { Image } from './files/Image.js';
 import { upgradePriceFrom2To4DecimalPlaces } from './upgradePriceFrom2To4DecimalPlaces.js';
 import type { Product } from './webshops/Product.js';
 import type { Webshop, WebshopPreview } from './webshops/Webshop.js';
+import { TranslatedString } from './TranslatedString.js';
 
 export class SeatingSizeConfiguration {
     seatWidth = 30;
@@ -201,7 +202,8 @@ export class SeatingPlanSection extends AutoEncoder {
      * Name of the section (optional if only section)
      */
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: new ArrayDecoder(SeatingPlanRow) })
     rows: SeatingPlanRow[] = [];
@@ -298,7 +300,8 @@ export class SeatingPlanCategory extends AutoEncoder {
      * Name of the category
      */
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     /**
      * Price added (can be negative) is always in cents, to avoid floating point errors
@@ -530,7 +533,8 @@ export class SeatingMasterplanElement extends AutoEncoder {
     locked = false;
 
     @field({ decoder: StringDecoder })
-    label = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    label = TranslatedString.create();
 
     @field({ decoder: new EnumDecoder(SeatingMasterplanLabelVisibility) })
     labelVisibility = SeatingMasterplanLabelVisibility.Always;
@@ -618,13 +622,15 @@ export class SeatingPlan extends AutoEncoder {
      * What customers have to confirm when they choose a place for a wheelchair. Empty for the default text.
      */
     @field({ decoder: StringDecoder, version: 434 })
-    wheelchairPolicy = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    wheelchairPolicy = TranslatedString.create();
 
     /**
      * The same for a seat for people that have trouble walking
      */
     @field({ decoder: StringDecoder, version: 434 })
-    limitedMobilityPolicy = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    limitedMobilityPolicy = TranslatedString.create();
 
     /**
      * The kinds of accessible seats in this hall
@@ -739,8 +745,8 @@ export class SeatingPlan extends AutoEncoder {
         const s = this.getSeat(seat);
         if (s) {
             const c = this.categories.find((c) => c.id === s.category);
-            if (c && c.name) {
-                return c.name;
+            if (c && c.name.length > 0) {
+                return c.name.toString();
             }
         }
         return null;
@@ -1043,7 +1049,7 @@ export class ReservedSeat extends AutoEncoder {
         return [
             {
                 title: $t('%1V'),
-                value: section.name,
+                value: section.name.toString(),
             },
             ...row,
             {

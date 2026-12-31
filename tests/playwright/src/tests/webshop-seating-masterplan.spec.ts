@@ -107,7 +107,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await page.getByTestId('add-zone').click();
             await drag(page, [250, 560], [650, 760]);
             // The name is selected, so it can be typed at once
-            await expect(page.locator('.seating-masterplan-editor .panel .input.name')).toBeFocused();
+            await expect(field(page, 'zone-name-input')).toBeFocused();
             await page.keyboard.type('Stalls');
             await page.getByTestId('edit-seats-button').click();
             await page.getByTestId('figure-wider').click();
@@ -206,19 +206,19 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
         await test.step('Save', async () => {
             await page.getByTestId('masterplan-done-button').click();
             await expect(page.getByTestId('masterplan-stage')).toHaveCount(0);
-            await page.getByTestId('accessibility-policy-dp').fill('Only for wheelchair users');
+            await page.getByTestId('accessibility-policy-dp').locator('textarea').fill('Only for wheelchair users');
             await planEditor(page).getByTestId('save-button').click();
             await expect(planEditor(page)).toHaveCount(0);
 
             const plan = await getSavedPlan(webshop, 'Town hall');
-            expect(plan.sections.map(s => s.name)).toEqual(['Stalls']);
+            expect(plan.sections.map(s => s.name.toString())).toEqual(['Stalls']);
             expect(plan.sections[0].rows.map(r => r.label + ' ' + r.seats.map(s => s.label).join(' '))).toEqual(['A 10 11 12 99', 'B 20 21 22 23 24', 'C 30 31 32 33 34 35']);
             expect(plan.sections[0].rows[0].seats[0].markings).toEqual([SeatMarkings.DisabledPerson]);
             expect(plan.completeMasterplan?.zones.map(z => z.sectionId)).toEqual([plan.sections[0].id]);
             expect(plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Icon)).toMatchObject({ icon: 'emergency-exit', svg: expect.stringContaining('<path'), scales: true, showDirection: true });
-            expect(plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Text)).toMatchObject({ label: 'Bar', fixed: true });
+            expect(plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Text)).toMatchObject({ label: TranslatedString.create('Bar'), fixed: true });
             const lights = plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.ShowLights)!;
-            expect(lights).toMatchObject({ color: '#ffc94d', label: '' });
+            expect(lights).toMatchObject({ color: '#ffc94d', label: TranslatedString.create('') });
             // Drawn as wide as the zone, and 300 pixels high
             expect(lights.width / plan.masterplan!.zones[0].width).toBeCloseTo(1, 1);
             expect(lights.height / lights.width).toBeCloseTo(300 / 400, 1);
@@ -336,7 +336,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
         const addTable = async (name: string, figure: string, count: number, from: [number, number], to: [number, number]) => {
             await page.getByTestId('add-zone').click();
             await drag(page, from, to);
-            await expect(page.locator('.seating-masterplan-editor .panel .input.name')).toBeFocused();
+            await expect(field(page, 'zone-name-input')).toBeFocused();
             await page.keyboard.type(name);
             await page.getByTestId('edit-seats-button').click();
             await page.getByTestId('figure-' + figure).click();
@@ -349,7 +349,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await expect(page.getByTestId('first-row-input')).toHaveCount(0);
             await nextStep();
         };
-        const getNumbers = (plan: SeatingPlan) => plan.sections.map(s => [s.name, ...s.rows.map(r => r.label + ':' + r.seats.map(seat => seat.label).join(' '))]);
+        const getNumbers = (plan: SeatingPlan) => plan.sections.map(s => [s.name.toString(), ...s.rows.map(r => r.label + ':' + r.seats.map(seat => seat.label).join(' '))]);
 
         await openSeatingPlans(page, webshop);
         await page.getByTestId('add-seating-plan-button').click();

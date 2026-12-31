@@ -8,9 +8,7 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sk`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%Sk`)" />
 
         <PriceInputBox v-model="price" error-fields="price" :error-box="errors.errorBox" :title="$t(`%TQ`)" :min="null" :placeholder="$t(`%2f`)" :validator="errors.validator" />
 
@@ -48,11 +46,12 @@ import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import ColorInput from '@stamhoofd/components/inputs/ColorInput.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import type { TranslatedString } from '@stamhoofd/structures';
 import { SeatingPlan, SeatingPlanCategory } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
@@ -80,7 +79,7 @@ const patchedCategory = computed(() => {
 
 const name = computed({
     get: () => patchedCategory.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addCategoryPatch(SeatingPlanCategory.patch({ name }));
     },
 });
@@ -114,7 +113,7 @@ function addCategoryPatch(patch: AutoEncoderPatchType<SeatingPlanCategory>) {
 
 async function save() {
     errors.errorBox = null;
-    if (!name.value.trim()) {
+    if (!name.value.hasMinimumLength(1)) {
         // Customers see the name next to its color
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
@@ -135,7 +134,7 @@ const isSingle = computed(() => patchedSeatingPlan.value.categories.length <= 1)
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze categorie verwijderen?'),
+        title: name.value.length > 0 ? $t('%Zn2', { name: name.value.toString() }) : $t('Deze categorie verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%Zm5'),
         availabilityDelay: 2_000,

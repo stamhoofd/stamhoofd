@@ -50,7 +50,7 @@ function getProblemWithoutRowLabels(section: SeatingPlanSection, seatingPlan: Se
 /** Why customers could not choose a seat in this zone without mistakes */
 export function getZoneProblem(section: SeatingPlanSection, seatingPlan: SeatingPlan): string | null {
     // A single zone is the whole hall
-    if (!section.name.trim() && seatingPlan.sections.length > 1) {
+    if (!section.name.hasMinimumLength(1) && seatingPlan.sections.length > 1) {
         return $t('%abY');
     }
     if (hasNoRowLabels(section.rows)) {
@@ -76,12 +76,12 @@ export function getZoneProblem(section: SeatingPlanSection, seatingPlan: Seating
     }
 
     // Customers and tickets only know the name of the zone, so two zones with the same name share their numbers
-    for (const other of seatingPlan.sections.filter(s => s.id !== section.id && s.name === section.name)) {
+    for (const other of seatingPlan.sections.filter(s => s.id !== section.id && s.name.isEqualInSomeLanguage(section.name))) {
         for (const r of rows) {
             const taken = other.rows.filter(o => Formatter.slug(o.label) === Formatter.slug(r.label)).flatMap(o => getSeats(o).map(s => Formatter.slug(s.label)));
             const seat = getSeats(r).find(s => taken.includes(Formatter.slug(s.label)));
             if (seat) {
-                return $t('%agM', { row: r.label, seat: seat.label, name: section.name });
+                return $t('%agM', { row: r.label, seat: seat.label, name: other.name.toString() });
             }
         }
     }

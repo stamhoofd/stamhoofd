@@ -1652,7 +1652,7 @@ function openContextMenu(event: MouseEvent | TouchEvent, seat: SeatingPlanSeat) 
                             }
 
                             return new ContextMenuItem({
-                                name: category.name || $t('%CL'),
+                                name: category.name.toString() || $t('%CL'),
                                 selected: allMatching || oneMatching,
                                 action: () => {
                                     for (const seat of selectedSeats.value) {

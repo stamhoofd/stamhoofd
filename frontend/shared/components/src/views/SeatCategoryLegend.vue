@@ -53,7 +53,7 @@ const categories = computed(() => {
     const usedIds = new Set(props.seatingPlan.sections.flatMap(s => s.rows).flatMap(r => r.seats).filter(s => s.isValidSeat).map(s => s.category));
     const rows = categories
         .filter(c => usedIds.has(c.id) && (props.admin || !c.adminOnly))
-        .map(c => ({ id: c.id, name: c.name || $t('%CL'), price: props.getExtraCost(c.price), color: props.seatingPlan.getCategoryColor(c.id) }));
+        .map(c => ({ id: c.id, name: c.name.toString() || $t('%CL'), price: props.getExtraCost(c.price), color: props.seatingPlan.getCategoryColor(c.id) }));
 
     // Seats keep the id of a deleted category: they have no color and no extra price
     const hasOtherSeats = [...usedIds].some(id => !categories.some(c => c.id === id));
