@@ -7,7 +7,7 @@
                 {{ $t('%Mv') }}
             </h1>
 
-            <p v-if="enableMemberModule">
+            <p v-if="enableMemberModule && registerDomain">
                 {{ $t('%Mw', {mailDomain, registerDomain}) }}
             </p>
             <p v-else>
@@ -35,6 +35,6 @@ import { computed } from 'vue';
 const organization = useRequiredOrganization();
 const dismiss = useDismiss();
 const enableMemberModule = computed(() => organization.value.meta.modules.useMembers);
-const registerDomain = computed(() => organization.value.registerDomain ?? '?');
+const registerDomain = computed(() => organization.value.registerDomain);
 const mailDomain = computed(() => organization.value.privateMeta?.mailDomain ?? '?');
 </script>

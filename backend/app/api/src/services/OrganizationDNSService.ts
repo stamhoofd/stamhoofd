@@ -10,7 +10,7 @@ import {
     SESv2Client,
 } from '@aws-sdk/client-sesv2';
 import { reportException } from '@stamhoofd/common-errors';
-import type { Organization } from '@stamhoofd/models';
+import { Organization } from '@stamhoofd/models';
 import { validateDNSRecords } from '@stamhoofd/models/helpers/DNSValidator.js';
 import { DNSRecordStatus, EmailTemplateType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -19,7 +19,41 @@ import { OrganizationEmailService } from './OrganizationEmailService.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 export class OrganizationDNSService {
+    /**
+     * Organizations can share a mail domain, but a register domain can only point to one organization.
+     */
+    static async isRegisterDomainUsedByOther(organization: Organization, registerDomain: string) {
+        const existing = await Organization.getByRegisterDomain(registerDomain);
+        return existing !== undefined && existing.id !== organization.id;
+    }
+
+    private static async clearUsedPendingRegisterDomain(organization: Organization) {
+        const { pendingRegisterDomain, mailFromDomain } = organization.privateMeta;
+        if (
+            pendingRegisterDomain === null ||
+            !(await this.isRegisterDomainUsedByOther(organization, pendingRegisterDomain))
+        ) {
+            return;
+        }
+
+        organization.privateMeta.pendingRegisterDomain = null;
+
+        // The mail domain can still need the same record
+        if (mailFromDomain !== pendingRegisterDomain) {
+            organization.privateMeta.dnsRecords = organization.privateMeta.dnsRecords.filter(
+                (r) => r.name !== pendingRegisterDomain + '.',
+            );
+        }
+
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Cleared pending register domain because another organization uses it',
+        });
+    }
+
     static async updateDNSRecords(organization: Organization) {
+        await this.clearUsedPendingRegisterDomain(organization);
+
         // Check initial status
         let isValidRecords = true;
         for (const record of organization.privateMeta.dnsRecords) {
