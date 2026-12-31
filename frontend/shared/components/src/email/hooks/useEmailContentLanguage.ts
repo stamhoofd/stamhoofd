@@ -474,7 +474,8 @@ export function useEmailContentLanguage(options: {
                     throw invalidTranslationError(`Missing translation for ${language}`);
                 }
                 const translatedContent = await deriveContent(
-                    typeof subject === 'string' ? subject : content.subject,
+                    // Without a subject to translate, the language keeps its own
+                    typeof subject === 'string' ? subject : contentFor(language).subject,
                     json ?? content.json,
                 );
                 if (language === options.patched().language) {

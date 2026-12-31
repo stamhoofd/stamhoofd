@@ -537,6 +537,25 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         editor.destroy();
     });
 
+    test('keeps the subject of the other languages when there is none to translate', async () => {
+        vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+        const { email, hook } = createHook(Email.create({
+            subject: 'Onderwerp',
+            json: { type: 'doc' },
+            language: Language.Dutch,
+            translations: new Map([[Language.French, buildContent({ subject: '' })]]),
+        }), request => Promise.resolve(TranslateResponse.create({
+            translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['body', { type: 'doc', content: [] }]])])),
+        })));
+        await hook.switchTo(Language.French);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.subject).toBe('Onderwerp');
+        expect(email.value.json).toEqual({ type: 'doc', content: [] });
+        vi.restoreAllMocks();
+    });
+
     test('changes nothing when a translation is missing', async () => {
         const error = vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
         const body = { type: 'doc', content: [{ type: 'paragraph' }] };

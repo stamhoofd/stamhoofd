@@ -183,3 +183,20 @@ test('waits with sending until the translations are made', async () => {
     submit();
     await expect.poll(() => titles).toEqual([warning]);
 });
+
+test('does not switch or translate languages while the email is being sent', async () => {
+    TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+    const translations = new Map([[Language.French, EmailContent.create({ subject: 'Sujet', json: { type: 'doc' } })]]);
+    let cancel = () => {};
+    CenteredMessage.addListener(listenerOwner, (message) => {
+        cancel = () => void message.buttons.find(button => button.type === 'secundary')?.action?.();
+    });
+    const isDisabled = () => document.querySelector<HTMLButtonElement>('.icon.translate')!.closest('button')!.disabled;
+    await sendMessage({ translations });
+
+    await expect.poll(isDisabled).toBe(true);
+    await expect.poll(() => {
+        cancel();
+        return isDisabled();
+    }).toBe(false);
+});
