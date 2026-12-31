@@ -163,6 +163,46 @@ describe('Endpoint.Translate', () => {
         );
     });
 
+    test('removes text that is empty in the translation, because the editor can not load it', async () => {
+        const bold = [{ type: 'bold' }];
+        const getDocument = (...texts: [string, string, string]) => ({
+            type: 'doc',
+            content: [
+                {
+                    type: 'paragraph',
+                    content: [
+                        { type: 'text', text: texts[0] },
+                        { type: 'text', text: texts[1], marks: bold },
+                        { type: 'text', text: texts[2] },
+                    ],
+                },
+            ],
+        });
+        mocker.respondWith(() => ({
+            translations: { body: getDocument('Inscrivez-vous ', 'maintenant', '') },
+        }));
+
+        const response = await translate(
+            TranslateRequest.create({
+                inputs: new Map([['body', getDocument('Schrijf je ', 'nu', ' in')]]),
+                targetLanguages: [Language.French],
+            }),
+        );
+
+        expect(response.body.translations.get(Language.French)!.get('body')).toEqual({
+            type: 'doc',
+            content: [
+                {
+                    type: 'paragraph',
+                    content: [
+                        { type: 'text', text: 'Inscrivez-vous ' },
+                        { type: 'text', text: 'maintenant', marks: bold },
+                    ],
+                },
+            ],
+        });
+    });
+
     test('fails when the model output does not match the inputs', async () => {
         mocker.respondWith(() => ({ translations: { name: { type: 'doc' } } }));
 

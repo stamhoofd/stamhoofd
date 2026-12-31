@@ -171,7 +171,21 @@ export class TranslationService {
         if (!isTipTapDocument(translated) || translated.type !== original.type) {
             throw this.invalidOutputError(`Missing or invalid document translation for "${key}"`);
         }
-        return translated as TipTapDocument;
+        return this.removeEmptyTexts(translated);
+    }
+
+    /**
+     * A text can become empty when the target language doesn't need it. The editor can't load a document
+     * with an empty text node, and would show nothing at all.
+     */
+    private static removeEmptyTexts(node: TipTapDocument): TipTapDocument {
+        if (!Array.isArray(node.content)) {
+            return node;
+        }
+        const content = (node.content as TipTapDocument[])
+            .filter((child) => !(child?.type === 'text' && child.text === ''))
+            .map((child) => (isTipTapDocument(child) ? this.removeEmptyTexts(child) : child));
+        return { ...node, content };
     }
 
     private static invalidOutputError(message: string): SimpleError {
