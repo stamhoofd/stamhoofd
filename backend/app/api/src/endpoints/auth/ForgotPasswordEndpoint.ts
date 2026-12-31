@@ -101,7 +101,7 @@ export class ForgotPasswordEndpoint extends Endpoint<Params, Query, Body, Respon
         });
 
         if (!user) {
-            if (!canSendAuthEmail(request.body.email)) {
+            if (!(await canSendAuthEmail(request.body.email))) {
                 return new Response(undefined);
             }
 

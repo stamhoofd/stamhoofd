@@ -39,7 +39,7 @@ export class VerificationCodeService {
         i18n: I18n,
         withCode = true,
     ) {
-        if (!canSendAuthEmail(code.email)) {
+        if (!(await canSendAuthEmail(code.email))) {
             return;
         }
 

@@ -338,7 +338,7 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 // This MUST run before verification so that, once the limit is hit, even a
                 // correct code is rejected — otherwise a lucky/leaked code would still let
                 // an attacker through after unlimited guesses.
-                mfaVerificationRateLimiter.track(user.id);
+                await mfaVerificationRateLimiter.track(user.id);
 
                 let verified = false;
                 if (request.body.method === MFAMethodType.TOTP) {

@@ -64,14 +64,18 @@ export class RateLimitWindow {
         }
     }
 
-    private assertWithinLimit(count: number, amount: number, category?: string) {
+    /**
+     * Check a count without modifying it. For externally tracked windows, pass
+     * their elapsed time in milliseconds as `age` to calculate the retry delay.
+     */
+    assertWithinLimit(count: number, amount: number, category?: string, age = this.age) {
         const limit = this.getLimit(category);
 
         if (count > limit) {
-            const retryAfter = Math.ceil((this.duration - this.age) / 1000);
+            const retryAfter = Math.ceil((this.duration - age) / 1000);
             throw new SimpleError({
                 code: 'rate_limit',
-                message: `Rate limit exceeded (${count} ${amount > 1 ? '(' + amount + ' added)' : ''} requests in ${Math.round(this.age / 1000)}s). Retry after ${retryAfter}s. Check your code and try to reduce the number of (parallel) requests you make. Add waiting periods if needed. Limit ${limit} ${category ?? ''}`,
+                message: `Rate limit exceeded (${count} ${amount > 1 ? '(' + amount + ' added)' : ''} requests in ${Math.round(age / 1000)}s). Retry after ${retryAfter}s. Check your code and try to reduce the number of (parallel) requests you make. Add waiting periods if needed. Limit ${limit} ${category ?? ''}`,
                 human: $t('%a4s', { retryAfter }),
                 statusCode: 429,
                 meta: { retryAfter },

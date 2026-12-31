@@ -8,7 +8,6 @@ import {
     MFAToken,
     Organization,
     Platform,
-    RateLimiter,
     WebauthnCredential,
 } from '@stamhoofd/models';
 import type { User as UserStruct } from '@stamhoofd/structures';
@@ -30,6 +29,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/serv
 import { PasswordForgotService } from '../services/PasswordForgotService.js';
 import { SessionService } from '../services/SessionService.js';
 import { RecoveryCodeHelper } from './RecoveryCodeHelper.js';
+import { AuthRateLimiter } from './AuthRateLimiter.js';
 import { WebauthnHelper } from './WebauthnHelper.js';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
@@ -41,7 +41,8 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * mint unlimited login MFA tokens, so we also cap the total number of failed verification
  * attempts per user across all of their tokens.
  */
-export const mfaVerificationRateLimiter = new RateLimiter({
+export const mfaVerificationRateLimiter = new AuthRateLimiter({
+    scope: 'mfa-verification',
     limits: [
         {
             limit: 10,
@@ -65,11 +66,10 @@ export const INACTIVE_ADMIN_ENROLLMENT_DAYS = 45;
 
 /**
  * The confirmation email is triggered by a login attempt, so cap how often one account can
- * send it: whoever knows the password could otherwise flood the mailbox. Like every rate
- * limiter here this counts per process and in a window shared by all keys, so it thins out
- * a flood rather than enforcing an exact number of emails.
+ * send it across all API processes: whoever knows the password could otherwise flood the mailbox.
  */
-const enrollmentConfirmationRateLimiter = new RateLimiter({
+const enrollmentConfirmationRateLimiter = new AuthRateLimiter({
+    scope: 'mfa-enrollment',
     limits: [
         {
             limit: 3,
@@ -221,10 +221,7 @@ export class TwoFactorHelper {
         organization: Organization | null,
         i18n: I18n,
     ): Promise<void> {
-        try {
-            enrollmentConfirmationRateLimiter.track(user.id);
-        } catch {
-            // Sent often enough already.
+        if (!(await enrollmentConfirmationRateLimiter.canSend(user.id))) {
             return;
         }
 

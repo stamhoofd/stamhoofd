@@ -144,7 +144,7 @@ export class SignupEndpoint extends Endpoint<Params, Query, Body, ResponseBody> 
 
                 // We don't await this block to avoid user enumeration attack using request response time
                 (async () => {
-                    if (!canSendAuthEmail(user.email)) {
+                    if (!(await canSendAuthEmail(user.email))) {
                         return;
                     }
 
