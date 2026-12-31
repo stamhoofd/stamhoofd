@@ -10,9 +10,10 @@ import {
     Payment,
     UserFactory,
     Webshop,
+    WebshopDiscountCode,
     WebshopFactory,
 } from '@stamhoofd/models';
-import type { OrderResponse } from '@stamhoofd/structures';
+import type { DiscountCode, OrderResponse } from '@stamhoofd/structures';
 import { OrderLimit, OrderLimitSelection } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
@@ -21,6 +22,8 @@ import {
     CartItem,
     CartItemOption,
     Customer,
+    Discount,
+    GeneralDiscount,
     MollieOnboarding,
     MollieStatus,
     Option,
@@ -612,6 +615,157 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
             await placeOrder(token, 2);
         });
 
+        test('A hidden product can only be ordered with a code that unlocks it, by its own customer', async () => {
+            webshop.meta.authType = WebshopAuthType.Required;
+            webshop.products.find((p) => p.id === personProduct.id)!.hidden = true;
+            await webshop.save();
+
+            const user = await new UserFactory({ organization }).create();
+            const discountCode = new WebshopDiscountCode();
+            discountCode.organizationId = organization.id;
+            discountCode.webshopId = webshop.id;
+            discountCode.code = 'YEAR1';
+            discountCode.email = user.email;
+            discountCode.unlockedProductIds = [personProduct.id];
+            await discountCode.save();
+
+            const placeOrder = async (user: User, discountCodes: DiscountCode[]) => {
+                const token = await SessionService.createSession(user);
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    OrderData.create({
+                        paymentMethod: PaymentMethod.PointOfSale,
+                        checkoutMethod: onSiteMethod,
+                        timeSlot: slot4,
+                        cart: Cart.create({
+                            items: [
+                                CartItem.create({
+                                    product: personProduct,
+                                    productPrice: personProductPrice,
+                                    amount: 1,
+                                }),
+                            ],
+                        }),
+                        discountCodes,
+                        customer,
+                    }),
+                );
+                r.headers.authorization = 'Bearer ' + token.accessToken;
+                return (await testServer.test(endpoint, r)).body.order;
+            };
+
+            const other = await new UserFactory({ organization }).create();
+            const code = discountCode.getStructure();
+            await expect(placeOrder(user, [])).rejects.toThrow(
+                STExpect.errorWithCode('product_unavailable'),
+            );
+            await expect(placeOrder(other, [code])).rejects.toThrow(
+                STExpect.errorWithCode('invalid_code'),
+            );
+
+            // The products in the code of the request are not trusted
+            const openCode = new WebshopDiscountCode();
+            openCode.organizationId = organization.id;
+            openCode.webshopId = webshop.id;
+            openCode.code = 'OPEN';
+            await openCode.save();
+            const changedCode = openCode.getStructure();
+            changedCode.unlockedProductIds = [personProduct.id];
+            await expect(placeOrder(user, [changedCode])).rejects.toThrow(
+                STExpect.errorWithCode('product_unavailable'),
+            );
+
+            const order = await placeOrder(user, [code]);
+            expect(order.data.discountCodes.map((c) => c.code)).toEqual(['YEAR1']);
+            await discountCode.refresh();
+            expect(discountCode.usageCount).toBe(1);
+
+            // Unlocking it for one customer doesn't show it to everyone
+            const saved = (await Webshop.getByID(webshop.id))!;
+            const savedProduct = saved.products.find((p) => p.id === personProduct.id)!;
+            expect(savedProduct.hidden).toBe(true);
+            expect(savedProduct.usedStock).toBe(personProduct.usedStock + 1);
+        });
+
+        test('A code is only used up when the order needs it', async () => {
+            webshop.meta.authType = WebshopAuthType.Required;
+            const hiddenProduct = webshop.products.find((p) => p.id === personProduct.id)!;
+            hiddenProduct.prices[0].price = 10_0000;
+            hiddenProduct.hidden = true;
+            await webshop.save();
+
+            const user = await new UserFactory({ organization }).create();
+            const token = await SessionService.createSession(user);
+            const createCode = async (
+                code: string,
+                email: string | null,
+                discounts: Discount[],
+                unlockedProductIds = ['other-product'],
+            ) => {
+                const model = new WebshopDiscountCode();
+                model.organizationId = organization.id;
+                model.webshopId = webshop.id;
+                model.code = code;
+                model.email = email;
+                model.discounts = discounts;
+                model.unlockedProductIds = unlockedProductIds;
+                model.maximumUsage = 1;
+                await model.save();
+                return model;
+            };
+            const discount = Discount.create({
+                orderDiscount: GeneralDiscount.create({ percentageDiscount: 10_00 }),
+            });
+            const codes = [
+                await createCode('UNUSED', user.email, []),
+                await createCode('DISCOUNT', user.email, [discount]),
+                await createCode('ENTERED', null, []),
+                // Without a discount or product: only used to know who ordered with it
+                await createCode('NOTHING', null, [], []),
+                // One of both is enough
+                await createCode('FIRST', user.email, [], [personProduct.id]),
+                await createCode('SECOND', user.email, [], [personProduct.id]),
+            ];
+
+            const r = Request.buildJson(
+                'POST',
+                `/webshop/${webshop.id}/order`,
+                organization.getApiHost(),
+                OrderData.create({
+                    paymentMethod: PaymentMethod.PointOfSale,
+                    checkoutMethod: onSiteMethod,
+                    timeSlot: slot4,
+                    cart: Cart.create({
+                        items: [
+                            CartItem.create({
+                                product: personProduct,
+                                productPrice: personProductPrice,
+                                amount: 1,
+                            }),
+                        ],
+                    }),
+                    discountCodes: codes.map((c) => c.getStructure()),
+                    customer,
+                }),
+            );
+            r.headers.authorization = 'Bearer ' + token.accessToken;
+            const { order } = (await testServer.test(endpoint, r)).body;
+
+            const used = order.data.discountCodes.map((c) => c.code);
+            expect(used).toHaveLength(3);
+            expect(used).toEqual(expect.arrayContaining(['DISCOUNT', 'NOTHING']));
+            expect(used.some((c) => ['FIRST', 'SECOND'].includes(c))).toBe(true);
+            expect(order.data.percentageDiscount).toBe(10_00);
+            for (const code of codes) {
+                await code.refresh();
+            }
+            expect(codes.map((c) => c.usageCount)).toEqual(
+                codes.map((c) => (used.includes(c.code) ? 1 : 0)),
+            );
+        });
+
         test('Products that cannot be combined are refused in the same order', async () => {
             product.incompatibleProductIds = [personProduct.id];
             await saveChanges();
@@ -1033,6 +1187,41 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
             const orderModel = (await Order.getByID(orderStruct.id))!;
             expect(orderModel.validAt).toBeNull();
+        });
+
+        test('A code can be used again after a failed payment', async () => {
+            const code = new WebshopDiscountCode();
+            code.organizationId = organization.id;
+            code.webshopId = webshop.id;
+            code.code = 'ONCE';
+            code.maximumUsage = 1;
+            await code.save();
+
+            const placeOrder = async () => {
+                const data = buildOrderData();
+                data.discountCodes = [code.getStructure()];
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/order`,
+                    organization.getApiHost(),
+                    data,
+                );
+                return await testServer.test(endpoint, r);
+            };
+            await placeOrder();
+            await code.refresh();
+            expect(code.usageCount).toBe(1);
+            await expect(placeOrder()).rejects.toThrow(STExpect.errorWithCode('invalid_code'));
+
+            await mollieMocker.failPayment();
+            await code.refresh();
+            expect(code.usageCount).toBe(0);
+            await placeOrder();
+
+            // Never below zero
+            await WebshopDiscountCode.addUsage(code.id, -5);
+            await code.refresh();
+            expect(code.usageCount).toBe(0);
         });
     });
 

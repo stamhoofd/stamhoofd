@@ -303,7 +303,7 @@
                     {{ $t('%Ti') }}
                 </h3>
                 <p v-if="hidden" class="style-description-small">
-                    {{ $t('%Tj') }}
+                    {{ isTicket ? $t('Dit ticket is onzichtbaar op de webshop. Je kan het enkel bestellen als beheerder, of met een kortingscode die het zichtbaar maakt.') : $t('Dit artikel is onzichtbaar op de webshop. Je kan het enkel bestellen als beheerder, of met een kortingscode die het zichtbaar maakt.') }}
                 </p>
             </STListItem>
 

@@ -1,6 +1,7 @@
 import { subscribeToExceptions } from '@stamhoofd/common-errors';
 import { describe, expect, it, vi } from 'vitest';
 
+import { DiscountCode } from './DiscountCode.js';
 import { OrderLimit, OrderLimitSelection } from './OrderLimit.js';
 import { Product, ProductPrice } from './Product.js';
 import { PrivateWebshop, Webshop, WebshopPreview } from './Webshop.js';
@@ -185,5 +186,23 @@ describe('asksAmount', () => {
 
         // Administrators can order more than the maximum
         expect(webshop.asksAmount(once, { admin: true })).toBe(true);
+    });
+});
+
+describe('withUnlockedProducts', () => {
+    it('only shows the products of the codes, in a copy', () => {
+        const hidden = ['A', 'B'].map((name) => Product.create({ name, hidden: true }));
+        const webshop = createWebshop({ orderMode: WebshopOrderMode.Cart, products: hidden });
+        const code = DiscountCode.create({
+            code: 'A',
+            unlockedProductIds: [hidden[0].id, 'removed'],
+        });
+
+        const unlocked = webshop.withUnlockedProducts([code]);
+        expect(unlocked.products.map((p) => p.hidden)).toEqual([false, true]);
+        expect(webshop.products.map((p) => p.hidden)).toEqual([true, true]);
+
+        // Nothing to unlock: no copy, so lists don't have to be calculated again
+        expect(webshop.withUnlockedProducts([DiscountCode.create({ code: 'B' })])).toBe(webshop);
     });
 });

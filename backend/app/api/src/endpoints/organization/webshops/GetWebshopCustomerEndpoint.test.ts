@@ -18,6 +18,7 @@ import {
 } from '@stamhoofd/structures';
 import { OrderLimit } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { STExpect } from '@stamhoofd/test-utils';
+import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetWebshopCustomerEndpoint } from './GetWebshopCustomerEndpoint.js';
@@ -136,5 +137,61 @@ describe('Endpoint.GetWebshopCustomer', () => {
         );
         const { body } = await testServer.test(endpoint, r);
         expect(body.discountCodes.map((c) => c.code)).toEqual(['VALID']);
+    });
+
+    describe('reserved discount codes', () => {
+        async function setupCodes(authType: WebshopAuthType) {
+            const organization = await new OrganizationFactory({}).create();
+            const webshop = await new WebshopFactory({
+                organizationId: organization.id,
+                meta: WebshopMetaData.create({ authType }),
+            }).create();
+            const domain = `${uuidv4()}.example.com`;
+            const user = await new UserFactory({ organization, email: 'jose@' + domain }).create();
+            const token = await SessionService.createSession(user);
+
+            const createCode = async (code: string, options: Partial<WebshopDiscountCode>) => {
+                const model = new WebshopDiscountCode();
+                model.organizationId = organization.id;
+                model.webshopId = webshop.id;
+                model.code = code;
+                Object.assign(model, options);
+                await model.save();
+            };
+            await createCode('OWN', { email: 'Jose@' + domain, unlockedProductIds: ['a'] });
+            await createCode('USED', { email: user.email, maximumUsage: 1, usageCount: 1 });
+            await createCode('ACCENT', { email: 'josé@' + domain });
+            await createCode('OTHER', { email: 'other@' + domain });
+            await createCode('OPEN', {});
+
+            return async (codes: string[]) => {
+                const r = Request.buildJson(
+                    'POST',
+                    `/webshop/${webshop.id}/customer`,
+                    organization.getApiHost(),
+                    codes,
+                );
+                r.headers.authorization = 'Bearer ' + token.accessToken;
+                return (await testServer.test(endpoint, r)).body.discountCodes;
+            };
+        }
+
+        test('a webshop that requires a login adds their own codes and refuses those of others', async () => {
+            const check = await setupCodes(WebshopAuthType.Required);
+
+            const own = await check([]);
+            expect(own.map((c) => c.code)).toEqual(['OWN']);
+            expect(own[0].unlockedProductIds).toEqual(['a']);
+
+            const all = await check(['OPEN', 'OTHER', 'OWN']);
+            expect(all.map((c) => c.code).sort()).toEqual(['OPEN', 'OWN']);
+        });
+
+        test('other webshops do not look at the email address', async () => {
+            const check = await setupCodes(WebshopAuthType.Disabled);
+            expect(await check([])).toEqual([]);
+            const codes = await check(['OTHER']);
+            expect(codes.map((c) => c.code)).toEqual(['OTHER']);
+        });
     });
 });

@@ -3,7 +3,7 @@ import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-enc
 import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { reportException } from '@stamhoofd/common-errors';
 import type { DiscountCode } from '@stamhoofd/structures';
-import { Checkout, Version } from '@stamhoofd/structures';
+import { Checkout, Version, WebshopAuthType } from '@stamhoofd/structures';
 import { WebshopCustomer } from '@stamhoofd/structures/webshops/WebshopCustomer.js';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -26,8 +26,12 @@ export class CheckoutManager {
     /** These requests run one after the other: each one starts from the codes the previous one returned */
     private customerRequest: Promise<unknown> = Promise.resolve();
 
+    /** Reserved codes the customer removed, which are not applied automatically again */
+    private removedCodes = new Set<string>();
+
     constructor($webshopManager: WebshopManager) {
         this.$webshopManager = $webshopManager;
+        $webshopManager.setDiscountCodes(this.checkout.discountCodes);
     }
 
     saveCart() {
@@ -45,15 +49,20 @@ export class CheckoutManager {
         return this.checkout.cart;
     }
 
+    get dependsOnCustomer() {
+        const { webshop, preview, $context } = this.$webshopManager;
+        const isKnownCustomer = webshop.meta.authType === WebshopAuthType.Required && $context.isComplete() && !preview;
+        return this.checkout.discountCodes.length > 0 || isKnownCustomer;
+    }
+
     /**
-     * Checks what depends on the customer: the codes they entered, and what they ordered earlier.
+     * Checks what depends on the customer: the codes they entered, the codes that are reserved for them, and what they
+     * ordered earlier.
      *
      * @returns whether something can be changed: the cart has to be validated again
      */
     async updateCustomer(): Promise<boolean> {
-        const { webshop, preview, $context } = this.$webshopManager;
-        const countsEarlierOrders = webshop.meta.countsEarlierOrders && $context.isComplete() && !preview;
-        if (this.checkout.discountCodes.length === 0 && !countsEarlierOrders) {
+        if (!this.dependsOnCustomer) {
             return false;
         }
         try {
@@ -69,8 +78,14 @@ export class CheckoutManager {
      * @returns whether the code is valid
      */
     async applyCode(code: string) {
+        this.removedCodes.delete(code);
         await this.loadCustomer(code);
         return !!this.checkout.discountCodes.find(c => c.code === code);
+    }
+
+    removeCode(discountCode: DiscountCode) {
+        this.removedCodes.add(discountCode.code);
+        this.setDiscountCodes(this.checkout.discountCodes.filter(c => c.id !== discountCode.id));
     }
 
     private async loadCustomer(addedCode?: string) {
@@ -86,7 +101,7 @@ export class CheckoutManager {
             if (!this.$webshopManager.preview) {
                 this.$webshopManager.setOrderedAmounts(customer.orderedAmounts);
             }
-            this.setDiscountCodes(customer.discountCodes);
+            this.setDiscountCodes(customer.discountCodes.filter(c => !this.removedCodes.has(c.code)));
         };
         const request = this.customerRequest.then(load);
         this.customerRequest = request.catch(() => {});
@@ -105,11 +120,8 @@ export class CheckoutManager {
 
     private setDiscountCodes(discountCodes: DiscountCode[]) {
         this.checkout.discountCodes = discountCodes;
+        this.$webshopManager.setDiscountCodes(discountCodes);
         this.saveCheckout();
-    }
-
-    removeCode(discountCode: DiscountCode) {
-        this.setDiscountCodes(this.checkout.discountCodes.filter(c => c.id !== discountCode.id));
     }
 
     loadCheckout() {
@@ -150,6 +162,7 @@ export class CheckoutManager {
 
     clear() {
         this.cart.clear();
+        this.removedCodes.clear();
         this.setDiscountCodes([]);
     }
 }

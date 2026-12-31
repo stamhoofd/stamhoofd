@@ -4,7 +4,7 @@ import { setFavicon } from '@stamhoofd/components/helpers/favicon.ts';
 import { forceWebshopOpenForPreview } from '@stamhoofd/components/webshops/webshopPreview.ts';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { Platform } from '@stamhoofd/structures';
+import type { DiscountCode, Platform } from '@stamhoofd/structures';
 import { DarkMode, Webshop } from '@stamhoofd/structures';
 import type { OrderedAmount } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { toRaw } from 'vue';
@@ -13,7 +13,15 @@ import { toRaw } from 'vue';
  * Convenient access to the organization of the current session
  */
 export class WebshopManager {
+    /**
+     * Includes the hidden products that are unlocked by the discount codes of the visitor
+     */
     webshop!: Webshop;
+
+    /** The webshop as we got it, without unlocked products */
+    private originalWebshop!: Webshop;
+    private discountCodes: DiscountCode[] = [];
+
     $context: SessionContext;
     platform: Platform;
 
@@ -28,7 +36,7 @@ export class WebshopManager {
     preview: boolean;
 
     constructor($context: SessionContext, platform: Platform, webshop: Webshop, { preview = false }: { preview?: boolean } = {}) {
-        this.webshop = preview ? forceWebshopOpenForPreview(webshop) : webshop;
+        this.setWebshop(preview ? forceWebshopOpenForPreview(webshop) : webshop);
         this.$context = $context;
         this.platform = platform;
         this.preview = preview;
@@ -37,11 +45,31 @@ export class WebshopManager {
         setFavicon(this.organization, this.webshop);
     }
 
+    private setWebshop(webshop: Webshop) {
+        this.originalWebshop = webshop;
+        this.webshop = webshop.withUnlockedProducts(this.discountCodes);
+    }
+
+    /**
+     * Whether codes can change which products are visible: also when all hidden products are unlocked now
+     */
+    get hasHiddenProducts() {
+        return this.originalWebshop.products.some(p => p.hidden);
+    }
+
+    /**
+     * Shows the hidden products that these codes unlock
+     */
+    setDiscountCodes(discountCodes: DiscountCode[]) {
+        this.discountCodes = discountCodes;
+        this.webshop = toRaw(this.originalWebshop).withUnlockedProducts(discountCodes);
+    }
+
     /**
      * Preview: the webshop with the settings in the dashboard that are not saved yet
      */
     setPreviewWebshop(webshop: Webshop) {
-        this.webshop = forceWebshopOpenForPreview(webshop);
+        this.setWebshop(forceWebshopOpenForPreview(webshop));
         this.applyTheme();
     }
 
@@ -89,8 +117,8 @@ export class WebshopManager {
             decoder: Webshop as Decoder<Webshop>,
         });
         // The webshop comes without it (see CheckoutManager.updateCustomer)
-        response.data.orderedAmounts = toRaw(this.webshop).orderedAmounts;
-        this.webshop = response.data;
+        response.data.orderedAmounts = toRaw(this.originalWebshop).orderedAmounts;
+        this.setWebshop(response.data);
     }
 
     /**
@@ -99,8 +127,8 @@ export class WebshopManager {
     setOrderedAmounts(orderedAmounts: OrderedAmount[]) {
         // Never changed in place: the product lists only recalculate when the webshop is replaced
         // The copy would contain reactive products otherwise, which makes long lists slow
-        const webshop = toRaw(this.webshop).patch({});
+        const webshop = toRaw(this.originalWebshop).patch({});
         webshop.orderedAmounts = orderedAmounts;
-        this.webshop = webshop;
+        this.setWebshop(webshop);
     }
 }

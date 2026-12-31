@@ -12,20 +12,20 @@ beforeEach(() => {
     localStorage.clear();
 });
 
-function setup() {
-    const product = Product.create({ name: 'Concert' });
+function setup({ hidden = false } = {}) {
+    const product = Product.create({ name: 'Concert', hidden });
     const webshop = Webshop.create({
         products: [product],
         meta: WebshopMetaData.create({ authType: WebshopAuthType.Required, orderLimits: [OrderLimit.create({ maximum: 2 })] }),
     });
-    const requests: { codes: string[]; respond: (codes: string[], ordered?: number) => void; fail: () => void }[] = [];
+    const requests: { codes: string[]; respond: (codes: (string | DiscountCode)[], ordered?: number) => void; fail: () => void }[] = [];
     const request = vi.fn(({ body }: { body: string[] }) => new Promise<Response>((resolve, reject) => {
         requests.push({
             codes: body,
             respond: (codes, ordered = 0) => resolve({
                 data: WebshopCustomer.create({
                     orderedAmounts: [OrderedAmount.create({ productId: product.id, amount: ordered })],
-                    discountCodes: codes.map(code => DiscountCode.create({ id: code, code })),
+                    discountCodes: codes.map(code => typeof code === 'string' ? DiscountCode.create({ id: code, code }) : code),
                 }),
             }),
             fail: () => reject(new Error('No connection')),
@@ -105,4 +105,50 @@ test('the products stay raw after the ordered amounts are loaded, to keep long l
     expect(webshop.orderedAmounts.map(a => a.amount)).toEqual([2]);
     expect(isReactive(webshop.products)).toBe(false);
     expect(isReactive(webshop.meta)).toBe(false);
+});
+
+test('a code that is applied automatically does not come back after removing it', async () => {
+    const { manager, webshopManager, requests, getCodes } = setup();
+    const load = async (codes: string[]) => {
+        const count = requests.length + 1;
+        const update = manager.updateCustomer();
+        await waitForRequests(requests, count);
+        requests[count - 1].respond(codes);
+        await update;
+    };
+    await load(['STUDENT']);
+    expect(getCodes()).toEqual(['STUDENT']);
+
+    manager.removeCode(manager.checkout.discountCodes[0]);
+    await load(['STUDENT']);
+    expect(getCodes()).toEqual([]);
+    expect(toRaw(webshopManager.webshop).orderedAmounts).toHaveLength(1);
+
+    // Unless the customer enters it again
+    const apply = manager.applyCode('STUDENT');
+    await waitForRequests(requests, 3);
+    requests[2].respond(['STUDENT']);
+    expect(await apply).toBe(true);
+});
+
+test('a product that is unlocked now can be hidden again', async () => {
+    const { manager, webshopManager, requests } = setup({ hidden: true });
+    const isVisible = () => webshopManager.webshop.products.some(p => !p.hidden);
+    const productId = webshopManager.webshop.products[0].id;
+    expect(isVisible()).toBe(false);
+
+    const load = async (codes: DiscountCode[]) => {
+        const count = requests.length + 1;
+        const update = manager.updateCustomer();
+        await waitForRequests(requests, count);
+        requests[count - 1].respond(codes);
+        await update;
+    };
+    await load([DiscountCode.create({ code: 'STUDENT', unlockedProductIds: [productId] })]);
+    expect(isVisible()).toBe(true);
+    expect(webshopManager.hasHiddenProducts).toBe(true);
+
+    // The code is used up
+    await load([]);
+    expect(isVisible()).toBe(false);
 });

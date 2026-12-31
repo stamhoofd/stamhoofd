@@ -14,7 +14,7 @@ export class WebshopCustomer extends AutoEncoder {
     orderedAmounts: OrderedAmount[] = [];
 
     /**
-     * The discount codes they can use
+     * The discount codes they can use: the ones they entered, and the ones that are reserved for them
      */
     @field({ decoder: new ArrayDecoder(DiscountCode) })
     discountCodes: DiscountCode[] = [];

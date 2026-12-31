@@ -31,11 +31,12 @@
                     <p v-else-if="almostClosed" class="info-box">
                         {{ $t('%Xl') }} {{ webshop.meta.availableUntil ? formatTime(webshop.meta.availableUntil) : '?' }}
                     </p>
-                    <p v-if="products.length === 0" class="info-box">
+                    <p v-if="products.length === 0 && !checkingCodes" class="info-box">
                         {{ $t('%Xm') }}
                     </p>
                 </div>
 
+                <LoadingBox v-if="waitsForCodes" />
                 <template v-if="!showPreview">
                     <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" />
                     <WebshopProducts v-else-if="canOrder" ref="productsPart" :webshop="webshop" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
@@ -54,7 +55,7 @@
         <template v-if="showPreview" #preview>
             <!-- Only next to the content (wide) the ordering part gets a title: below the content it follows the title of the webshop -->
             <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" :title="previewWide ? (webshop.meta.orderTitle || embeddedCartItem.product.name) : ''" />
-            <WebshopProducts v-else ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
+            <WebshopProducts v-else-if="!waitsForCodes" ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
             <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
             <WebshopPlatformFooter />
             <OrderHint v-if="showColumnOrderHint" :text="orderHintText" :target="orderHintTarget" :whole-target="true" :get-form-start="getFormStart" />
@@ -72,6 +73,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { injectCustomCode } from '@stamhoofd/components/helpers/injectCustomCode.ts';
 import { MetaKey, useMetaInfo } from '@stamhoofd/components/helpers/useMetaInfo.ts';
 import { getProductListTitle } from '@stamhoofd/components/helpers/webshopWording.ts';
+import LoadingBox from '@stamhoofd/components/containers/LoadingBox.vue';
 import PreviewOutlet from '@stamhoofd/components/layout/PreviewOutlet.vue';
 import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
 import LegalFooter from '@stamhoofd/components/navigation/LegalFooter.vue';
@@ -86,7 +88,7 @@ import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import type { Payment, Product } from '@stamhoofd/structures';
 import { Cart, CartItem, PaymentStatus, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import { computed, onDeactivated, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onMounted, ref, toRaw, useTemplateRef, watch } from 'vue';
 import { useCheckoutManager } from '../composables/useCheckoutManager';
 import { useWebshopManager } from '../composables/useWebshopManager';
 import type { CheckoutStep } from './checkout/CheckoutStepsManager';
@@ -173,17 +175,17 @@ useMetaInfo({
     ],
 });
 
-let openingCheckout = false;
+const openingCheckout = ref(false);
 
 /**
  * @param reload Reload the webshop first, e.g. so the seats step starts from the latest taken seats
  */
 async function openCheckout(animated = true, reload = false) {
     // A second click while the webshop is loading would open the same step twice
-    if (openingCheckout) {
+    if (openingCheckout.value) {
         return;
     }
-    openingCheckout = true;
+    openingCheckout.value = true;
     try {
         if (!reload) {
             // An earlier order can be canceled in the meantime
@@ -208,7 +210,7 @@ async function openCheckout(animated = true, reload = false) {
         console.error(e);
         Toast.fromError(e).show();
     } finally {
-        openingCheckout = false;
+        openingCheckout.value = false;
     }
 }
 
@@ -343,6 +345,11 @@ const almostClosed = computed(() => webshop.value.isClosed(6 * 60 * 60 * 1000) &
 const showOpenAt = computed(() => closed.value && webshop.value.opensInTheFuture());
 const products = computed(() => getVisibleProducts(webshop.value));
 
+// The codes of a signed in customer, or of a link, can still show hidden products
+const checkingCodes = ref(checkoutManager.dependsOnCustomer || UrlHelper.shared.getParts()[0] === 'code');
+// The only product is preselected, or gets its form on the page: not when others can still appear next to it
+const waitsForCodes = computed(() => checkingCodes.value && !closed.value && products.value.length <= 1 && webshopManager.hasHiddenProducts);
+
 const hasDescription = computed(() => !webshop.value.meta.description.isEmpty);
 
 // Next to the content, above the products. The embedded form defaults to the name of the product instead
@@ -354,7 +361,7 @@ const orderListTitle = computed(() => webshop.value.meta.orderTitle || getProduc
  * a product photo, or a product description below the webshop description, belongs in a separate step.
  */
 const embeddedProduct = computed(() => {
-    if (closed.value || orderMode.value !== WebshopOrderMode.Single || products.value.length !== 1) {
+    if (waitsForCodes.value || closed.value || orderMode.value !== WebshopOrderMode.Single || products.value.length !== 1) {
         return null;
     }
     const product = products.value[0];
@@ -373,7 +380,7 @@ const embeddedProduct = computed(() => {
 
 // Single mode with one product, without the form on the page: an order button opens the product as the first checkout step
 const orderButtonProduct = computed(() => {
-    if (embeddedProduct.value || orderMode.value !== WebshopOrderMode.Single || products.value.length !== 1) {
+    if (waitsForCodes.value || embeddedProduct.value || orderMode.value !== WebshopOrderMode.Single || products.value.length !== 1) {
         return null;
     }
     return products.value[0];
@@ -403,7 +410,7 @@ function hasProductStep(product: Product) {
     return products.value.length === 1 || productHasChoices(product, webshop.value);
 }
 
-const canOrder = computed(() => (!closed.value || showOpenAt.value) && products.value.length > 0);
+const canOrder = computed(() => (!closed.value || showOpenAt.value) && products.value.length > 0 && !waitsForCodes.value);
 
 // Only in the split layout: the stacked layout shows the products or the form below the content
 const showPreview = computed(() => {
@@ -462,9 +469,32 @@ function getFormStart() {
 // The same text as the button the hint leads to
 const orderHintText = computed(() => embeddedForm.value?.orderButtonText ?? productsPart.value?.orderButtonText ?? '');
 
+// Single: what was chosen before this page loaded, because the page can put another product in the cart
+const chosenProductId = orderMode.value === WebshopOrderMode.Single ? cart.value.items[0]?.product.id : undefined;
+
+function isChoiceAvailable() {
+    if (!chosenProductId || products.value.some(p => p.id === chosenProductId)) {
+        return true;
+    }
+    Toast.warning($t('Wat je gekozen had, is niet meer beschikbaar.')).show();
+    return false;
+}
+
 const embeddedCartItem = ref(null) as Ref<CartItem | null>;
+// Not while a step of the checkout is open, or about to open: when a code can no longer be used, the only product that is left would replace
+// the one that was chosen
+const isActive = ref(true);
+onActivated(() => {
+    isActive.value = true;
+});
+onDeactivated(() => {
+    isActive.value = false;
+});
 // Also when the checkout is replaced (e.g. cleared after an order), so the form keeps editing the item in the cart
-watch([embeddedProduct, checkout], ([product]) => {
+watch([embeddedProduct, checkout, isActive, openingCheckout], ([product]) => {
+    if (!isActive.value || openingCheckout.value) {
+        return;
+    }
     embeddedCartItem.value = product ? getLiveCartItem(product) : null;
 }, { immediate: true });
 const categories = computed(() => getVisibleCategories(webshop.value));
@@ -559,6 +589,11 @@ async function applyCodeFromLink(code: string) {
 
     try {
         if (await checkoutManager.applyCode(code)) {
+            // The cart doesn't show a code that only unlocks products: the visitor needs the list of products
+            const discountCode = checkout.value.discountCodes.find(c => c.code === code);
+            if (cartEnabled.value && !discountCode?.onlyUnlocks) {
+                openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+            }
             new Toast($t('%Xd'), 'success primary').setHide(10 * 1000).show();
         } else {
             new Toast($t('%Xe') + ' ' + code, 'red error').setHide(10 * 1000).show();
@@ -574,19 +609,26 @@ onMounted(() => {
     UrlHelper.shared.clear();
 
     const resolvingPayment = path.length === 1 && path[0] === 'payment' && !!params.get('id');
-    if (!resolvingPayment) {
-        // Not yet while its order still counts for the stock and the maximum: only when its payment failed, or when the customer tries again
-        check().catch(reportCaughtException('browser.webshop.modern_webshop_view'));
-    }
-
+    // Not yet while its order still counts for the stock, the maximum and the codes: only when its payment failed, or when the
+    // customer tries again
+    const checks: Promise<unknown>[] = resolvingPayment ? [] : [check()];
     if (path.length === 2 && path[0] === 'code') {
-        if (cartEnabled.value) {
-            openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+        checks.push(applyCodeFromLink(path[1]));
+    }
+    const checked = Promise.all(checks).catch(reportCaughtException('browser.webshop.modern_webshop_view')).finally(() => {
+        checkingCodes.value = false;
+    });
+    // Whether the product is a step of the checkout is only known once the products are. The product itself can be hidden
+    // again, when its code can no longer be used.
+    const whenReady = (open: () => void) => {
+        if (checkingCodes.value && orderMode.value === WebshopOrderMode.Single && webshopManager.hasHiddenProducts) {
+            checked.then(open).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+        } else {
+            open();
         }
+    };
 
-        const code = path[1];
-        applyCodeFromLink(code).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
-    } else if (path.length === 2 && path[0] === 'order') {
+    if (path.length === 2 && path[0] === 'order') {
         const orderId = path[1];
         show({
             animated: false,
@@ -643,6 +685,9 @@ onMounted(() => {
 
                             new CenteredMessage($t('%Je'), $t('%Jf')).addCloseButton(undefined, async () => {
                                 await checked;
+                                if (!isChoiceAvailable()) {
+                                    return;
+                                }
                                 await resumeStep('/checkout/payment');
                             }).show();
                         }
@@ -660,14 +705,27 @@ onMounted(() => {
         if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
             return;
         }
-        resumeStep('/' + path.join('/'), false).catch((e) => {
-            reportBrowserException('browser.webshop.modern_webshop_view', e);
-            console.error(e);
+        whenReady(() => {
+            if (!isChoiceAvailable()) {
+                return;
+            }
+            resumeStep('/' + path.join('/'), false).catch((e) => {
+                reportBrowserException('browser.webshop.modern_webshop_view', e);
+                console.error(e);
+            });
         });
     } else if (path.length === 1 && path[0] === 'cart' && cartEnabled.value) {
         openCart(false).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
-    } else if (path.length === 1 && path[0] === CheckoutStepsManager.productUrl && stepProduct.value && !closed.value) {
-        openSingleProduct(stepProduct.value, false);
+    } else if (path.length === 0 || path[0] === 'code' || path[0] === CheckoutStepsManager.productUrl) {
+        whenReady(() => {
+            // Also when no step opens: the form on the page can be of another product now
+            if (closed.value || !isChoiceAvailable()) {
+                return;
+            }
+            if (path[0] === CheckoutStepsManager.productUrl && stepProduct.value) {
+                openSingleProduct(stepProduct.value, false);
+            }
+        });
     }
 });
 

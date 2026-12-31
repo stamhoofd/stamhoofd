@@ -130,6 +130,7 @@ function save() {
             description: props.discountCode.description,
             maximumUsage: props.discountCode.maximumUsage,
             discounts,
+            unlockedProductIds: [...props.discountCode.unlockedProductIds] as any,
         }));
     }
 

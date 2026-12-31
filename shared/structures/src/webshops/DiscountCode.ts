@@ -26,6 +26,12 @@ export class DiscountCode extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(Discount) })
     discounts: Discount[] = [];
 
+    /**
+     * Hidden products that become visible, and can be ordered, by using this code
+     */
+    @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
+    unlockedProductIds: string[] = [];
+
     @field({ decoder: IntegerDecoder })
     usageCount = 0;
 
@@ -44,6 +50,13 @@ export class DiscountCode extends AutoEncoder {
 
     @field({ decoder: DateDecoder, version: 240 })
     updatedAt: Date = new Date();
+
+    /**
+     * Without a discount, so there is nothing to show in a cart
+     */
+    get onlyUnlocks() {
+        return this.discounts.length === 0 && this.unlockedProductIds.length > 0;
+    }
 }
 
 /**
@@ -51,8 +64,10 @@ export class DiscountCode extends AutoEncoder {
  */
 export class PrivateDiscountCode extends DiscountCode {
     /**
-     * Only used to email the code to someone and to match rows on import. Not unique, and not
-     * checked against the email of the person placing the order.
+     * Used to email the code to someone and to match rows on import. Not unique.
+     *
+     * In a webshop that requires customers to sign in, only the account with this email can use the code, and it is applied
+     * automatically. In other webshops it is not checked against the email of the person placing the order.
      */
     @field({ decoder: EmailDecoder, nullable: true, version: 421 })
     email: string | null = null;

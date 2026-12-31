@@ -414,6 +414,7 @@ export class CheckoutStepsManager {
      * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the webshop itself.
      */
     async handleCartError(error: SimpleError | SimpleErrors, navigate: NavigationActions) {
+        // A code can be used up or removed in the meantime, and the webshop only shows the products of the valid codes
         await Promise.all([this.$webshopManager.reload(), this.$checkoutManager.updateCustomer()]);
         const webshop = this.$webshopManager.webshop;
 

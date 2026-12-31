@@ -373,6 +373,23 @@ describe('Endpoint.WebshopDiscountCodes', () => {
         );
     });
 
+    test('stores the hidden products a discount code unlocks', async () => {
+        const code = PrivateDiscountCode.create({ code: 'YEAR1', unlockedProductIds: ['a', 'b'] });
+        const body: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+        body.addPut(code);
+        const created = await patch(body);
+        expect(created.body[0].unlockedProductIds).toEqual(['a', 'b']);
+
+        const patchBody: PatchableArrayAutoEncoder<PrivateDiscountCode> = new PatchableArray();
+        const codePatch = PrivateDiscountCode.patch({ id: created.body[0].id });
+        codePatch.unlockedProductIds.addDelete('a');
+        patchBody.addPatch(codePatch);
+        await patch(patchBody);
+
+        const model = await WebshopDiscountCode.getByID(created.body[0].id);
+        expect(model?.unlockedProductIds).toEqual(['b']);
+    });
+
     test('rejects PUTs that would push a webshop past the discount code cap, while allowing patches', async () => {
         await createManyDiscountCodes(DiscountCode.maxPerWebshop);
         const existing = (await WebshopDiscountCode.where({ webshopId: webshop.id }))[0];

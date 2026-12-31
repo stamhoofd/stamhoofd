@@ -147,11 +147,17 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             queue: 'webshop-stock',
             id: request.params.id,
             handler: async () => {
+                const usedCodes = request.body.discountCodes.map((c) => c.code);
+                const uniqueCodes = Formatter.uniqueArray(usedCodes);
+
                 // At the same time, so the other customers in the queue don't have to wait for it
-                const [webshopWithoutOrganization, orderedAmounts] = await Promise.all([
-                    Webshop.getByID(request.params.id),
-                    WebshopCustomerService.getOrderedAmounts(request.params.id, Context.user),
-                ]);
+                const [webshopWithoutOrganization, orderedAmounts, activeCodes] = await Promise.all(
+                    [
+                        Webshop.getByID(request.params.id),
+                        WebshopCustomerService.getOrderedAmounts(request.params.id, Context.user),
+                        WebshopDiscountCode.getActiveCodes(request.params.id, uniqueCodes),
+                    ],
+                );
                 if (
                     !webshopWithoutOrganization ||
                     webshopWithoutOrganization.organizationId !== organization.id
@@ -199,13 +205,11 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     }
                 }
 
-                const webshopStruct = WebshopStruct.create(webshop);
+                let webshopStruct = WebshopStruct.create(webshop);
                 webshopStruct.orderedAmounts = webshop.meta.countsEarlierOrders
                     ? orderedAmounts
                     : [];
 
-                const usedCodes = request.body.discountCodes.map((c) => c.code);
-                const uniqueCodes = Formatter.uniqueArray(usedCodes);
                 if (uniqueCodes.length !== usedCodes.length) {
                     // Duplicate code usage is not allowed
                     throw new SimpleError({
@@ -215,11 +219,11 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         field: 'cart.discountCodes',
                     });
                 }
+                let reservedCodeIds: string[] = [];
                 if (uniqueCodes.length > 0) {
-                    // Fetch new and update them
-                    const codeModels = await WebshopDiscountCode.getActiveCodes(
-                        webshop.id,
-                        uniqueCodes,
+                    // Update them
+                    const codeModels = activeCodes.filter((c) =>
+                        WebshopCustomerService.canUseDiscountCode(webshop, c, Context.user),
                     );
 
                     if (codeModels.length !== uniqueCodes.length) {
@@ -231,6 +235,10 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         });
                     }
                     request.body.discountCodes = codeModels.map((c) => c.getStructure());
+                    reservedCodeIds = codeModels
+                        .filter((c) => WebshopCustomerService.isReserved(webshop, c))
+                        .map((c) => c.id);
+                    webshopStruct = webshopStruct.withUnlockedProducts(request.body.discountCodes);
                 }
 
                 clearOrderReservations(request.body);
@@ -242,6 +250,12 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     Context.user?.getStructure(),
                 );
                 request.body.update(webshopStruct);
+                WebshopCustomerService.removeUnusedCodes(
+                    webshop,
+                    webshopStruct,
+                    request.body,
+                    reservedCodeIds,
+                );
 
                 request.body.cart = await UitpasService.validateCart(
                     organization.id,
