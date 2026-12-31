@@ -106,7 +106,7 @@ const props = defineProps<{
 }>();
 
 const platform = usePlatform();
-const title = computed(() => props.event.name);
+const title = computed(() => props.event.name.toString());
 const memberManager = useMemberManager();
 const attendance = useMemberEventAttendance(props.event);
 const groupOrganization = ref<Organization | null>(null) as Ref<Organization | null>;

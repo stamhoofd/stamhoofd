@@ -33,6 +33,7 @@ import { PaymentMethod } from '../PaymentMethod.js';
 import { PermissionsByRole } from '../PermissionsByRole.js';
 import { Policy } from '../Policy.js';
 import { RichText } from '../RichText.js';
+import { TranslatedRichText } from '../TranslatedRichText.js';
 import { SeatingPlan } from '../SeatingPlan.js';
 import { SponsorConfig } from '../SponsorConfig.js';
 import { upgradePriceFrom2To4DecimalPlaces } from '../upgradePriceFrom2To4DecimalPlaces.js';
@@ -581,12 +582,16 @@ export class WebshopMetaData extends AutoEncoder {
     @field({
         decoder: RichText,
         version: 181,
-        upgrade: (data) => RichText.create({ text: data }),
-        downgrade: (data) => data.text,
-        upgradePatch: (data) => RichText.patch({ text: data }),
-        downgradePatch: (data) => data.text,
+        // Older data without a description already has the default value of the class here
+        upgrade: (data: string | TranslatedRichText) =>
+            typeof data === 'string' ? RichText.create({ text: data }) : data,
+        downgrade: (data: RichText) => data.text,
+        upgradePatch: (data: string | undefined) =>
+            data === undefined ? undefined : RichText.create({ text: data }),
+        downgradePatch: (data: RichText | AutoEncoderPatchType<RichText> | undefined) => data?.text,
     })
-    description = RichText.create({});
+    @field(TranslatedRichText.field({ ...NextVersion }))
+    description = TranslatedRichText.create();
 
     /**
      * Serves as a hint in the UI for better suggestions and UX.

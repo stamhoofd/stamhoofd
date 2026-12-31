@@ -1,4 +1,4 @@
-import { Email, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, Event as EventStruct, Organization, Platform } from '@stamhoofd/structures';
+import { Email, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, Event as EventStruct, Organization, Platform, TranslatedString } from '@stamhoofd/structures';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -116,7 +116,7 @@ function typeSubject(input: HTMLInputElement, value: string) {
 
 // The editor may not normalize it, because the draft would then look changed
 const INVITATION_DOCUMENT = createInvitationContent(
-    EventStruct.create({ name: 'Repetitie', typeId: '', startDate: new Date('2027-01-12T18:30:00Z'), endDate: new Date('2027-01-12T21:00:00Z') }),
+    EventStruct.create({ name: TranslatedString.create('Repetitie'), typeId: '', startDate: new Date('2027-01-12T18:30:00Z'), endDate: new Date('2027-01-12T21:00:00Z') }),
     'https://example.com/activiteit',
     'Demokoor',
 );

@@ -7,7 +7,7 @@ import LoadingButton from '#navigation/LoadingButton.vue';
 import SaveView from '#navigation/SaveView.vue';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { Event, EventLocation, EventMeta, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformEventType, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Event, EventLocation, EventMeta, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPrivateMetaData, Permissions, Platform, PlatformConfig, PlatformEventType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
 import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
@@ -41,7 +41,7 @@ function setup({ event: eventData = {}, props, flags = [attendanceFeatureFlag, e
         meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert] }),
         privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flags }),
     });
-    const event = Event.create({ name: 'Voorjaarsconcert', organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
+    const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22), ...eventData });
     const context = new SessionContext(organization, Platform.create({ config: PlatformConfig.create({ eventTypes: [camp] }) }));
     context.user = UserWithMembers.create({
         email: 'dirigent@example.com',

@@ -107,7 +107,7 @@ describe('Event types of an organization', () => {
         body.addPut(
             Event.create({
                 organizationId: organization.id,
-                name: 'Nieuwe activiteit',
+                name: new TranslatedString('Nieuwe activiteit'),
                 typeId,
                 startDate: new Date(Date.now() + day),
                 endDate: new Date(Date.now() + 2 * day),
@@ -178,7 +178,8 @@ describe('Event types of an organization', () => {
             user,
             organization,
         );
-        expect(edited).toMatchObject({ name: 'Andere naam', typeId: eventTypes[0].id });
+        expect(edited.name.toString()).toBe('Andere naam');
+        expect(edited.typeId).toBe(eventTypes[0].id);
         await expect(
             edit(Event.patch({ id: other.id, typeId: eventTypes[0].id }), user, organization),
         ).rejects.toThrow('Invalid typeId');
@@ -327,7 +328,7 @@ describe('Event types of an organization', () => {
             user,
             organization,
         );
-        expect(edited.name).toBe('Aangepast');
+        expect(edited.name.toString()).toBe('Aangepast');
         await expect(
             edit(Event.patch({ id: other.id, name: 'Aangepast' }), user, organization),
         ).rejects.toThrow();
@@ -351,7 +352,7 @@ describe('Event types of an organization', () => {
             user,
             organization,
         );
-        expect(edited.name).toBe('Aangepast');
+        expect(edited.name.toString()).toBe('Aangepast');
 
         await expect(
             edit(Event.patch({ id: other.id, name: 'Aangepast' }), user, organization),
@@ -392,7 +393,7 @@ describe('Event types of an organization', () => {
             user,
             organization,
         );
-        expect(edited.name).toBe('Aangepast');
+        expect(edited.name.toString()).toBe('Aangepast');
 
         // Not for an event of before: that would give access to who registered back then
         const old = await new EventFactory({

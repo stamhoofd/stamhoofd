@@ -1,5 +1,6 @@
 /* eslint-disable vue/one-component-per-file */
 import { Platform, PlatformConfig, RichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { RichTextPolicy } from '@stamhoofd/utility/RichTextPolicy.js';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -289,7 +290,7 @@ describe('RichTextHtmlDirective', () => {
         const context = {
             platform: Platform.create({
                 config: PlatformConfig.create({
-                    footerText: RichText.create({ html: maliciousHtml }),
+                    footerText: TranslatedRichText.create(RichText.create({ html: maliciousHtml })),
                 }),
             }),
             user: null,

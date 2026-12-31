@@ -39,30 +39,17 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { RichText } from '@stamhoofd/structures';
 import { DataValidator } from '@stamhoofd/utility';
-import Placeholder from '@tiptap/extension-placeholder';
-import Typography from '@tiptap/extension-typography';
-import StarterKit from '@tiptap/starter-kit';
 import { Editor, EditorContent } from '@tiptap/vue-3';
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { Ref } from 'vue';
 
 import { ColorHelper } from '../ColorHelper';
-import { RichTextLink } from '../editor/EditorRichTextLink';
-import { WarningBox } from '../editor/EditorWarningBox';
 import { keepCaretVisible } from '../editor/keepCaretVisible';
+import { buildRichTextExtensions, getEditorContent } from '../editor/richTextEditor';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-
-function escapeHtml(unsafe: string): string {
-    return unsafe
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
 
 const model = defineModel<RichText>({ required: true });
 
@@ -71,16 +58,30 @@ const props = withDefaults(defineProps<{
     headingStartLevel?: number;
     color?: string | null;
     editorClass?: string;
+    label?: string;
 }>(), {
     placeholder: '',
     headingStartLevel: 2,
     color: null,
     editorClass: '',
+    label: undefined,
 });
 
 const showLinkEditor = ref(false);
 const editLink = ref('');
 const editor = ref<Editor>(buildEditor()) as Ref<Editor>;
+
+/**
+ * What the editor shows, to tell a change from outside (e.g. the answer of a save) from what was typed here
+ */
+let shownValue = { html: model.value.html, text: model.value.text };
+watch(() => ({ html: model.value.html, text: model.value.text }), (value) => {
+    if (value.html === shownValue.html && value.text === shownValue.text) {
+        return;
+    }
+    shownValue = value;
+    editor.value.commands.setContent(getEditorContent(model.value), { emitUpdate: false });
+});
 
 const rootEl = useTemplateRef<HTMLElement>('rootEl');
 const linkInput = useTemplateRef<HTMLInputElement>('linkInput');
@@ -114,31 +115,12 @@ onBeforeUnmount(() => {
 });
 
 function buildEditor() {
-    let content = model.value.html;
-
-    if (!content && model.value.text) {
-        // Special conversion operation
-        const splitted = model.value.text.split('\n');
-        for (const split of splitted) (
-            content += `<p>${escapeHtml(split)}</p>`
-        );
-    }
     return new Editor({
-        content,
-        extensions: [
-            StarterKit.configure({
-                heading: {
-                    levels: [props.headingStartLevel as any, props.headingStartLevel + 1 as any],
-                },
-                link: false,
-            }),
-            RichTextLink,
-            Placeholder.configure({
-                placeholder: props.placeholder,
-            }),
-            WarningBox.configure({}),
-            Typography.configure({}),
-        ],
+        content: getEditorContent(model.value),
+        extensions: buildRichTextExtensions({
+            headingStartLevel: props.headingStartLevel,
+            placeholder: props.placeholder,
+        }),
         onSelectionUpdate: ({ editor: e }) => {
             if (showLinkEditor.value) {
                 if (e.isActive('link')) {
@@ -151,12 +133,14 @@ function buildEditor() {
             }
         },
         onUpdate: ({ editor: e }) => {
-            model.value = RichText.create({ html: e.getHTML(), text: e.getText() });
+            shownValue = { html: e.getHTML(), text: e.getText() };
+            model.value = RichText.create(shownValue);
         },
         editorProps: {
-            attributes: {
+            attributes: () => ({
                 class: props.editorClass,
-            },
+                ...(props.label ? { 'aria-label': props.label } : {}),
+            }),
             handleScrollToSelection: keepCaretVisible,
         },
     });

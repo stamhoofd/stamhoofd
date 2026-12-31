@@ -1942,7 +1942,7 @@ describe('AttendanceService', () => {
                 endDate: new Date(Date.now() - 301 * day),
             }).create();
             first.startDate = new Date(Date.now() - 400 * day);
-            first.name = 'Kampweekend';
+            first.name = new TranslatedString('Kampweekend');
             await first.save();
 
             const cases: [StamhoofdFilter, string][] = [

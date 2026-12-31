@@ -53,7 +53,7 @@ export function useEventGroupsRelationFetcher() {
             fetcher,
             filter: periodId ? getPeriodFilter(periodId) : undefined,
             subFilter,
-            getName: event => event.name,
+            getName: event => event.name.toString(),
             getValue: event => getGroup(event).id,
             valueFilterKey: 'groupId',
             getImage: event => event.meta.coverPhoto,

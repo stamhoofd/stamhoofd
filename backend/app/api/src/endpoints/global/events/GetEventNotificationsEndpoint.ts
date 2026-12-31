@@ -106,7 +106,7 @@ export class GetEventNotificationsEndpoint extends Endpoint<Params, Query, Body,
             searchFilter = {
                 events: {
                     $elemMatch: {
-                        name: {
+                        searchIndex: {
                             $contains: q.search,
                         },
                     },

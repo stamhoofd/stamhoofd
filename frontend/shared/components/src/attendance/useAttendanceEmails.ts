@@ -103,7 +103,7 @@ export function useAttendanceEmails() {
             action: async () => {
                 await open({
                     recipientFilterOptions: getAttendanceRecipientOptions(recipients, filter, recipientsName),
-                    defaultSubject: $t('Kom je? {activity}', { activity: event.name }),
+                    defaultSubject: $t('Kom je? {activity}', { activity: event.name.toString() }),
                     defaultContent: createInvitationContent(event, link, senderName),
                 });
                 return true;

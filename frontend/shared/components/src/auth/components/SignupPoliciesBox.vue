@@ -21,6 +21,7 @@
 import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { PlatformPolicy, RichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { ErrorBox } from '../../errors/ErrorBox';
@@ -52,9 +53,9 @@ const policies = computed(() => {
                 name: $t('%v3'),
                 url,
                 checkbox: true,
-                richText: RichText.create({
+                richText: TranslatedRichText.create(RichText.create({
                     html: $t('%v4') + ' <a href="' + Formatter.escapeHtml(url) + '" target="_blank">' + $t('%Jh') + '</a>.',
-                }),
+                })),
             }),
         ];
     }

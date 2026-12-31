@@ -38,6 +38,7 @@ import {
     WebshopPreview,
     WebshopPrivateMetaData,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -3103,6 +3104,11 @@ describe('Endpoint.PatchOrganization', () => {
     });
 
     test('A webshop description patched via the organization is stored sanitized', async () => {
+        const unsafe = () =>
+            RichText.create({
+                html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                text: 'Welkom klik',
+            });
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({
             organization,
@@ -3116,9 +3122,9 @@ describe('Endpoint.PatchOrganization', () => {
             WebshopPreview.patch({
                 id: webshop.id,
                 meta: WebshopMetaData.patch({
-                    description: RichText.create({
-                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
-                        text: 'Welkom klik',
+                    description: TranslatedRichText.create({
+                        [Language.Dutch]: unsafe(),
+                        [Language.French]: unsafe(),
                     }),
                 }),
             }),
@@ -3131,8 +3137,13 @@ describe('Endpoint.PatchOrganization', () => {
         });
 
         const stored = await WebshopModel.getByID(webshop.id);
-        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
-        expect(stored!.meta.description.text).toBe('Welkom klik');
+        expect(stored!.meta.description.getIfExists(Language.Dutch)?.html).toBe(
+            '<p>Welkom</p><p>klik</p>',
+        );
+        expect(stored!.meta.description.getIfExists(Language.French)?.html).toBe(
+            '<p>Welkom</p><p>klik</p>',
+        );
+        expect(stored!.meta.description.getIfExists(Language.French)?.text).toBe('Welkom klik');
     });
 
     test('A webshop patch without a description leaves a stored description untouched', async () => {
@@ -3146,7 +3157,9 @@ describe('Endpoint.PatchOrganization', () => {
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
             meta: WebshopMetaData.patch({
-                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                description: TranslatedRichText.create(
+                    RichText.create({ html: legacyHtml, text: 'Oud' }),
+                ),
             }),
         }).create();
 

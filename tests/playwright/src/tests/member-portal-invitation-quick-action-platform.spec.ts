@@ -36,7 +36,7 @@ test.describe('Member portal - invitation quick action @member-portal-invitation
 
         await pages.memberPortal.goto();
 
-        const quickAction = page.getByTestId('quick-action').filter({ hasText: event.name });
+        const quickAction = page.getByTestId('quick-action').filter({ hasText: event.name.toString() });
         await expect(quickAction).toHaveCount(1);
         await expect(quickAction).toContainText('Uitnodiging');
     });

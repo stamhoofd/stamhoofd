@@ -29,7 +29,7 @@ import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
-import { sanitizeRichText } from '../../../helpers/RichTextSanitizer.js';
+import { sanitizeTranslatedRichText } from '../../../helpers/RichTextSanitizer.js';
 import { AuditLogService } from '../../../services/AuditLogService.js';
 import { GroupService } from '../../../services/GroupService.js';
 import { PatchOrganizationRegistrationPeriodsEndpoint } from '../../organization/dashboard/registration-periods/PatchOrganizationRegistrationPeriodsEndpoint.js';
@@ -338,7 +338,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             event.startDate = put.startDate;
             event.typeId = put.typeId;
             const eventOrganization = await Context.auth.checkEventAccess(event, { create: true });
-            sanitizeRichText(event.meta.description);
+            sanitizeTranslatedRichText(event.meta.description);
             event.id = put.id;
             event.name = put.name;
             event.endDate = put.endDate;
@@ -421,7 +421,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
         event.meta = patchObject(event.meta, patch.meta);
         if (patch.meta?.description !== undefined) {
-            sanitizeRichText(event.meta.description);
+            sanitizeTranslatedRichText(event.meta.description);
         }
 
         if (patch.organizationId !== undefined) {
@@ -447,7 +447,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             event.meta.organizationCache = null;
         }
 
-        event.name = patch.name ?? event.name;
+        event.name = patchObject(event.name, patch.name);
         event.startDate = patch.startDate ?? event.startDate;
         event.endDate = patch.endDate ?? event.endDate;
 
@@ -640,7 +640,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             return;
         }
         const patch = ResourcePermissions.create({
-            resourceName: event.name,
+            resourceName: event.name.toString(),
             level: PermissionLevel.Full,
         }).createInsertPatch(PermissionsResourceType.Events, event.id, permissions);
         user.permissions!.organizationPermissions.set(
@@ -697,11 +697,14 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             },
         );
 
-        if (event.name.length < 2) {
+        if (!event.name.hasMinimumLength(2)) {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Name is too short',
-                human: $t('%Db'),
+                human:
+                    event.name.languages.length > 1
+                        ? $t('Vul de naam van je activiteit in elke taal in, met minstens 2 tekens')
+                        : $t('%Db'),
                 field: 'name',
             });
         }

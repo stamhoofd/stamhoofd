@@ -4,7 +4,7 @@ setup();
 
 // other imports
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, User } from '@stamhoofd/models';
 import {
@@ -33,10 +33,13 @@ import {
     Permissions,
     Resolution,
     ResourcePermissions,
+    RichText,
     TranslatedString,
     WaitingListType,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { Language } from '@stamhoofd/types/Language';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { chooseViewAction } from '../helpers/page/chooseViewAction.js';
@@ -598,7 +601,7 @@ test.describe('Duplicate event', () => {
         await pages.dashboard.login({ organizationUri: scenario.organizationUri, email: scenario.email, password });
         await pages.dashboard.openTab(DashboardTab.Events);
         await expect(page.locator('#settings-view')).toBeVisible();
-        await eventRow(page, scenario.event.name).click();
+        await eventRow(page, scenario.event.name.toString()).click();
     }
 
     /**
@@ -608,12 +611,12 @@ test.describe('Duplicate event', () => {
         const popup = page.locator('div.popup.focused').last();
         await expect(popup.getByTestId('save-view')).toBeVisible();
 
-        const duplicateName = `${scenario.event.name} copy`;
+        const duplicateName = `${scenario.event.name.toString()} copy`;
         await popup.locator('input[placeholder="Naam"]').first().fill(duplicateName);
         await popup.getByTestId('save-button').click();
         await expect(page.locator('.st-view:visible h1').filter({ hasText: duplicateName }).first()).toBeVisible();
 
-        const duplicateEvent = await Event.select().where('name', duplicateName).first(true);
+        const duplicateEvent = await Event.select().where('searchIndex', duplicateName).first(true);
         const duplicateGroup = (await Group.getByID(duplicateEvent.groupId!))!;
         return { duplicateEvent, duplicateGroup };
     }
@@ -811,5 +814,121 @@ test.describe('Event cover photo', () => {
         const view = page.locator('.event-overview:visible');
         await expect(view.locator('.style-cover-photo')).toBeVisible();
         await expect(view.locator('h1.larger')).toHaveCSS('font-size', '28px');
+    });
+});
+
+test.describe('Event languages', () => {
+    // The browser is English, and English is available in this test
+    test.use({ locale: 'nl-BE' });
+
+    const password = 'testAbc123456';
+
+    test.afterEach(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    async function openNewEvent(page: Page, pages: Pages, options: { name: string; meta?: EventMeta }) {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+        TestUtils.setPermanentEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
+
+        const runId = `${WorkerData.id}-${Date.now()}`;
+        const organizationUri = `event-languages-${runId}`;
+        const email = `event-languages-${runId}@test.be`;
+        const organization = await new OrganizationFactory({ uri: organizationUri }).create();
+        await new UserFactory({
+            email,
+            password,
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() + 1);
+        const event = await new EventFactory({
+            organization,
+            ...options,
+            startDate,
+            endDate: new Date(startDate.getTime() + 2 * 60 * 60 * 1000),
+        }).create();
+
+        await pages.dashboard.login({ organizationUri, email, password });
+        await pages.dashboard.openTab(DashboardTab.Events);
+        await eventRow(page, options.name).click();
+        return event;
+    }
+
+    async function openGeneralSettings(page: Page) {
+        await page.locator('.event-overview:visible .st-list-item').filter({ has: page.getByRole('heading', { name: 'Algemeen', exact: true }) }).click();
+    }
+
+    async function chooseLanguages(page: Page, box: Locator, ...languages: string[]) {
+        // The menu closes after every choice
+        for (const language of languages) {
+            await box.locator('button.translate').click();
+            await page.getByTestId('context-menu-item').filter({ hasText: language }).click();
+            await expect(page.getByTestId('context-menu-item')).toHaveCount(0);
+        }
+    }
+
+    async function save(page: Page) {
+        await page.getByTestId('save-view').getByTestId('save-button').click();
+        await expect(page.getByTestId('save-view')).toHaveCount(0);
+    }
+
+    test('a language can be added to and removed from the name', async ({ page, pages }) => {
+        const event = await openNewEvent(page, pages, { name: 'Zomerkamp' });
+        const box = page.getByTestId('save-view').locator('.st-input-box').filter({ hasText: 'Naam' }).first();
+        const names = box.locator('.style-input-list input');
+        const storedName = async () => (await Event.getByID(event.id))!.name.translations;
+
+        await openGeneralSettings(page);
+        await expect(names).toHaveCount(1);
+        await chooseLanguages(page, box, 'Nederlands', 'Frans', 'Engels');
+        await expect(names).toHaveCount(3);
+        await names.nth(1).pressSequentially("Camp d'été");
+        await names.nth(2).pressSequentially('Summer camp');
+        await save(page);
+        expect(await storedName()).toEqual({ nl: 'Zomerkamp', fr: "Camp d'été", en: 'Summer camp' });
+
+        // Two languages are left, so the name stays translated
+        await openGeneralSettings(page);
+        await expect(names).toHaveCount(3);
+        await chooseLanguages(page, box, 'Frans');
+        await expect(names).toHaveCount(2);
+        await save(page);
+        expect(await storedName()).toEqual({ nl: 'Zomerkamp', en: 'Summer camp' });
+    });
+
+    test('a language can be added to and removed from the description', async ({ page, pages }) => {
+        const event = await openNewEvent(page, pages, {
+            name: 'Zomerkamp',
+            meta: EventMeta.create({
+                description: TranslatedRichText.create(RichText.create({ html: '<p>Welkom</p>', text: 'Welkom' })),
+            }),
+        });
+        const editors = page.getByTestId('save-view').locator('.t-wysiwyg-text-input .ProseMirror');
+        const box = page.getByTestId('save-view').locator('.st-input-box').filter({ has: page.locator('.t-wysiwyg-text-input') });
+        const storedTexts = async () => {
+            const { description } = (await Event.getByID(event.id))!.meta;
+            return Object.fromEntries(description.languages.map(language => [language, description.getIfExists(language)!.text]));
+        };
+
+        await openGeneralSettings(page);
+        await expect(editors).toHaveText(['Welkom']);
+        await chooseLanguages(page, box, 'Nederlands', 'Frans', 'Engels');
+        await expect(editors).toHaveCount(3);
+        await editors.nth(1).fill('Bienvenue');
+        await editors.nth(2).fill('Welcome');
+        await save(page);
+        expect(await storedTexts()).toEqual({ nl: 'Welkom', fr: 'Bienvenue', en: 'Welcome' });
+
+        // Again without a reload: this uses the answer of the first save
+        await openGeneralSettings(page);
+        await expect(editors).toHaveText(['Welkom', 'Bienvenue', 'Welcome']);
+        await chooseLanguages(page, box, 'Frans');
+        await page.getByTestId('centered-message-button').filter({ hasText: 'Verwijderen' }).click();
+        await expect(editors).toHaveText(['Welkom', 'Welcome']);
+        await save(page);
+        expect(await storedTexts()).toEqual({ nl: 'Welkom', en: 'Welcome' });
     });
 });

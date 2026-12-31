@@ -184,7 +184,7 @@
                                     <template #left>
                                         <img src="@stamhoofd/assets/images/illustrations/cart.svg">
                                     </template>
-                                    <h2 v-if="!webshop || webshop.meta.name === event.name" class="style-title-list">
+                                    <h2 v-if="!webshop || event.name.values.includes(webshop.meta.name)" class="style-title-list">
                                         {{ $t('%1Ag') }}
                                     </h2>
                                     <h2 v-else class="style-title-list">
@@ -288,7 +288,7 @@ const props = defineProps<{
 
 const webshopViewLoaders = useEventWebshopViewLoaders();
 
-const title = computed(() => props.event.name);
+const title = computed(() => props.event.name.toString());
 const $navigate = useNavigate();
 const organization = useOrganization();
 const context = useContext();
@@ -718,7 +718,7 @@ async function createWebshop() {
                 {
                     initialWebshop: PrivateWebshop.create({
                         meta: WebshopMetaData.create({
-                            name: props.event.name,
+                            name: props.event.name.toString(),
                             description: props.event.meta.description,
                             coverPhoto: props.event.meta.coverPhoto,
                             darkMode: DarkMode.Auto,
@@ -1006,7 +1006,7 @@ async function duplicateEvent() {
             settings: GroupSettings.create({
                 ...clonedWaitingList.settings,
                 period: undefined,
-                name: TranslatedString.create($t('%yh') + ' ' + event.name),
+                name: TranslatedString.create($t('%yh') + ' ' + event.name.toString()),
             }),
             createdAt: undefined,
         });
@@ -1099,7 +1099,7 @@ async function duplicateEvent() {
                     ...clonedGroup.settings,
                     eventId: event.id,
                     period: undefined,
-                    name: TranslatedString.create(event.name),
+                    name: event.name,
                     waitingListType: copyWaitingList ? clonedGroup.settings.waitingListType : waitingListTypeWithoutWaitingList(clonedGroup.settings.waitingListType),
                 }),
                 createdAt: undefined,

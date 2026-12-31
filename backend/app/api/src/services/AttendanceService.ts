@@ -963,7 +963,7 @@ export class AttendanceService {
             result.push(
                 MemberAttendance.create({
                     id: event.id,
-                    name: event.name,
+                    name: event.name.toString(),
                     typeId: event.typeId,
                     periodId: getPeriodId(event),
                     startDate: event.startDate,
@@ -1136,7 +1136,7 @@ export class AttendanceService {
             list.push(
                 EventAttendanceResults.create({
                     id: event.id,
-                    name: event.name,
+                    name: event.name.toString(),
                     startDate: event.startDate,
                     endDate: event.endDate,
                     canEdit: await Context.auth.canAccessEvent(event),

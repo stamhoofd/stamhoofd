@@ -1,5 +1,5 @@
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Event, EventMeta, NamedObject } from '@stamhoofd/structures';
+import { Event, EventMeta, NamedObject, TranslatedString } from '@stamhoofd/structures';
 import { EventAttendanceList } from '@stamhoofd/structures/attendance/Attendance.js';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -17,7 +17,7 @@ test('loads the list again when the event is meant for others', async () => {
     });
     expect(load).toHaveBeenCalledTimes(1);
 
-    event.name = 'Repetitie';
+    event.name = TranslatedString.create('Repetitie');
     await nextTick();
     expect(load).toHaveBeenCalledTimes(1);
     event.meta.groups = [NamedObject.create({ id: 'group', name: 'Jeugdkoor' })];
