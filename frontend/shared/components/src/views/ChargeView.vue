@@ -56,6 +56,7 @@
                 <STInputBox :title="$t('%Cj')" error-fields="dueAt" :error-box="errors.errorBox">
                     <DateSelection v-model="dueAt" :required="false" :time="{hours: 0, minutes: 0, seconds: 0}" :placeholder="$t(`%gr`)" />
                 </STInputBox>
+                <DueAtDescription :due-at="dueAt" />
             </div>
         </div>
 
@@ -75,6 +76,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import DateSelection from '#inputs/DateSelection.vue';
+import DueAtDescription from '#payments/components/DueAtDescription.vue';
 import PriceInput from '#inputs/PriceInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
