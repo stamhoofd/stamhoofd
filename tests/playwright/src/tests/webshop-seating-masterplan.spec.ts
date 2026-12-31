@@ -137,6 +137,25 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await expect(seatInputs(page).nth(0)).toHaveValue('10');
         });
 
+        await test.step('Select seats with a rectangle that follows the mouse', async () => {
+            const [from, to] = await Promise.all([0, 5].map(async (index) => {
+                const box = (await seatInputs(page).nth(index).boundingBox())!;
+                return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            }));
+            await page.mouse.move(from.x, from.y);
+            await page.mouse.down();
+            await page.mouse.move(to.x, to.y, { steps: 5 });
+            const rectangle = (await page.getByTestId('seat-selection-rectangle').boundingBox())!;
+            expect(Math.abs(rectangle.x - Math.min(from.x, to.x))).toBeLessThan(2);
+            expect(Math.abs(rectangle.y - Math.min(from.y, to.y))).toBeLessThan(2);
+            expect(Math.abs(rectangle.width - Math.abs(to.x - from.x))).toBeLessThan(3);
+            expect(Math.abs(rectangle.height - Math.abs(to.y - from.y))).toBeLessThan(3);
+            await page.mouse.up();
+            await expect(page.getByTestId('seat-selection-rectangle')).toHaveCount(0);
+            await expect(seatInputs(page).nth(0)).toContainClass('selected');
+            await expect(seatInputs(page).nth(5)).toContainClass('selected');
+        });
+
         await test.step('Change single seats', async () => {
             // Tab goes to the next seat, and skips the letters of the rows
             await seatInputs(page).nth(3).dblclick();
