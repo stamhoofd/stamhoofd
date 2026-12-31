@@ -229,7 +229,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import LogoEditor from '@stamhoofd/components/views/LogoEditor.vue';
 import type { DarkMode, Image, SponsorConfig } from '@stamhoofd/structures';
-import { Cart, CartItem, CartReservedSeat, LanguageHelper, Policy, PrivateWebshop, ProductType, ResolutionRequest, TicketPublic, TranslatedRichText, WebshopCrowdfunding, WebshopLayout, WebshopMetaData, WebshopOrderMode, WebshopType } from '@stamhoofd/structures';
+import { Cart, CartItem, CartReservedSeat, LanguageHelper, Policy, PrivateWebshop, ProductType, ResolutionRequest, TicketPublic, WebshopCrowdfunding, WebshopLayout, WebshopMetaData, WebshopOrderMode, WebshopType } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
 
 import { computed, ref } from 'vue';

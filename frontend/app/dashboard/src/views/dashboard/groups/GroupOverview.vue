@@ -217,7 +217,8 @@ import { useOrganizationManager } from '@stamhoofd/frontend-application/Organiza
 import type { Group, MemberResponsibility, Organization, OrganizationRegistrationPeriod, RegistrationPeriod } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { EmailTemplateType, Event, EventLocation, EventMeta, GroupStatus, GroupType, NamedObject, TranslatedRichText } from '@stamhoofd/structures';
+import { EmailTemplateType, Event, EventLocation, EventMeta, GroupStatus, GroupType, NamedObject } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 
 import { SimpleError } from '@stamhoofd/common-errors';
 

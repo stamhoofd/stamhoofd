@@ -17,8 +17,8 @@ import {
     EventMeta,
     Permissions,
     RichText,
-    TranslatedRichText,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardTab, WorkerData } from '../helpers/index.js';
 

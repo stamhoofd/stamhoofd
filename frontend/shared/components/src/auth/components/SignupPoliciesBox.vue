@@ -20,7 +20,8 @@
 <script setup lang="ts">
 import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { PlatformPolicy, RichText, TranslatedRichText } from '@stamhoofd/structures';
+import { PlatformPolicy, RichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { ErrorBox } from '../../errors/ErrorBox';

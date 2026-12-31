@@ -7,8 +7,8 @@ import {
     Product,
     RichText,
     WebshopMetaData,
-    TranslatedRichText,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { SessionService } from '../../../../services/SessionService.js';

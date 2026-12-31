@@ -37,8 +37,8 @@ import {
     WebshopMetaData,
     WebshopPreview,
     WebshopPrivateMetaData,
-    TranslatedRichText,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { SessionService } from '../../../../services/SessionService.js';
 

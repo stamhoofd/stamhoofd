@@ -1,4 +1,5 @@
-import { RichText, TranslatedRichText } from '@stamhoofd/structures';
+import { RichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
 import { RichTextPolicy, sanitizeRichTextUrl } from '@stamhoofd/utility/RichTextPolicy.js';
 import { STExpect } from '@stamhoofd/test-utils';
@@ -577,6 +578,17 @@ describe('RichTextSanitizer', () => {
             expect(value.getIfExists(Language.Dutch)?.html).toBe('<p>Hallo</p>');
             expect(value.getIfExists(Language.French)?.html).toBe('<p>Bonjour</p>');
             expect(value.getIfExists(Language.English)?.html).toBe('<p>Hello</p>');
+        });
+
+        test('limits the length of every language', () => {
+            const value = TranslatedRichText.create({
+                [Language.Dutch]: RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' }),
+                [Language.French]: RichText.create({
+                    html: `<p>${'a'.repeat(RichTextPolicy.maxLength)}</p>`,
+                    text: 'a',
+                }),
+            });
+            expect(() => sanitizeTranslatedRichText(value)).toThrow('Rich text is too long');
         });
     });
 });

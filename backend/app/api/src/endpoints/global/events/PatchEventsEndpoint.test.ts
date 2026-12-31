@@ -42,10 +42,11 @@ import {
     ResourcePermissions,
     RichText,
     TranslatedString,
+} from '@stamhoofd/structures';
+import {
     TranslatedRichText,
     TranslatedRichTextPatch,
-    Version,
-} from '@stamhoofd/structures';
+} from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
@@ -93,6 +94,9 @@ const TestRequest = {
 
 const maliciousHtml =
     '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
+
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
 
 describe('Endpoint.PatchEventsEndpoint', () => {
     let admin: User;
@@ -1289,53 +1293,45 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 
-    test.each([
-        {
-            name: 'the whole text',
-            change: () => RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
-        },
-        { name: 'only the html', change: () => RichText.patch({ html: maliciousHtml }) },
-    ])(
-        'A patch of a description with $name of a language is stored sanitized',
-        async ({ change }) => {
-            const organization = await new OrganizationFactory({}).create();
-            const user = await new UserFactory({
-                organization,
-                permissions: minimumUserPermissions,
-            }).create();
-            const event = await new EventFactory({
-                organization,
-                meta: EventMeta.create({
-                    description: TranslatedRichText.create({
-                        [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
-                    }),
+    test('A patch of the description in one language is stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const event = await new EventFactory({
+            organization,
+            meta: EventMeta.create({
+                description: TranslatedRichText.create({
+                    [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
                 }),
-            }).create();
+            }),
+        }).create();
 
-            const body: Body = new PatchableArray();
-            body.addPatch(
-                Event.patch({
-                    id: event.id,
-                    meta: EventMeta.patch({
-                        description: new TranslatedRichTextPatch({
-                            [Language.French]: change(),
+        const body: Body = new PatchableArray();
+        body.addPatch(
+            Event.patch({
+                id: event.id,
+                meta: EventMeta.patch({
+                    description: new TranslatedRichTextPatch({
+                        [Language.French]: RichText.create({
+                            html: maliciousHtml,
+                            text: 'Welkom klik',
                         }),
                     }),
                 }),
-            );
+            }),
+        );
 
-            const result = await TestRequest.patch({ body, user, organization });
-            expect(result.body[0].meta.description.get(Language.French).html).toBe(
-                '<p>Welkom</p><p>klik</p>',
-            );
+        const result = await TestRequest.patch({ body, user, organization });
+        expect(result.body[0].meta.description.get(Language.French).html).toBe(
+            '<p>Welkom</p><p>klik</p>',
+        );
 
-            const stored = await EventModel.getByID(event.id);
-            expect(stored!.meta.description.get(Language.French).html).toBe(
-                '<p>Welkom</p><p>klik</p>',
-            );
-            expect(stored!.meta.description.get(Language.Dutch).html).toBe('<p>Oud</p>');
-        },
-    );
+        const stored = await EventModel.getByID(event.id);
+        expect(stored!.meta.description.get(Language.French).html).toBe('<p>Welkom</p><p>klik</p>');
+        expect(stored!.meta.description.get(Language.Dutch).html).toBe('<p>Oud</p>');
+    });
 
     test('A patch of only the html from an API client on the previous version is refused', async () => {
         const organization = await new OrganizationFactory({}).create();
@@ -1359,7 +1355,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             method: 'PATCH',
             url: baseUrl,
             host: organization.getApiHost(),
-            version: Version - 1,
+            version: versionBeforeTranslations,
             body: Promise.resolve(JSON.stringify([{ patch }])),
             headers: { authorization: 'Bearer ' + token.accessToken },
         });

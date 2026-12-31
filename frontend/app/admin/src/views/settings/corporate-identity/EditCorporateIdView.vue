@@ -126,7 +126,8 @@ import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
 import LogoEditor from '@stamhoofd/components/views/LogoEditor.vue';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { Image } from '@stamhoofd/structures';
-import { DarkMode, LanguageHelper, Platform, PlatformConfig, ResolutionFit, ResolutionRequest, TranslatedRichText } from '@stamhoofd/structures';
+import { DarkMode, LanguageHelper, Platform, PlatformConfig, ResolutionFit, ResolutionRequest } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import type { Language } from '@stamhoofd/types/Language';
 import { computed, ref } from 'vue';
 

@@ -49,7 +49,7 @@ import TWYSIWYGTextInput from '@stamhoofd/components/inputs/TWYSIWYGTextInput.vu
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { PlatformPolicy } from '@stamhoofd/structures';
-import { TranslatedRichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { computed, ref } from 'vue';
 
 const errors = useErrors();

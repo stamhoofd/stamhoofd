@@ -1,6 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { RichText } from '@stamhoofd/structures';
-import type { TranslatedRichText } from '@stamhoofd/structures';
+import type { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import type { RichTextTreeAdapter } from '@stamhoofd/utility/RichTextPolicy.js';
 import { copyAllowedRichTextNodes, RichTextPolicy } from '@stamhoofd/utility/RichTextPolicy.js';
 import { defaultTreeAdapter, html, parseFragment, serialize } from 'parse5';

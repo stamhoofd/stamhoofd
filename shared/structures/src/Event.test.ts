@@ -10,9 +10,9 @@ const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
 const french = RichText.create({ html: '<p>Bonjour</p>', text: 'Bonjour' });
 const english = RichText.create({ html: '<p>Hello</p>', text: 'Hello' });
 
-/**
- * The description became translatable with NextVersion, so Version - 1 behaves as an older client.
- */
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
+
 describe('EventMeta description versioning', () => {
     const originalGetLanguage = (globalThis as any).$getLanguage;
 
@@ -25,13 +25,14 @@ describe('EventMeta description versioning', () => {
     }
 
     it('upgrades a RichText description from an older version', () => {
-        const encoded = EventMeta.create({}).encode({ version: Version - 1 }) as Record<
-            string,
-            unknown
-        >;
-        encoded.description = dutch.encode({ version: Version - 1 });
+        const encoded = EventMeta.create({}).encode({
+            version: versionBeforeTranslations,
+        }) as Record<string, unknown>;
+        encoded.description = dutch.encode({ version: versionBeforeTranslations });
 
-        const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(EventMeta);
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
+            EventMeta,
+        );
         expect(decoded.description).toBeInstanceOf(TranslatedRichText);
         expect(decoded.description.isDefault).toBe(true);
         expect(decoded.description.html).toBe('<p>Hallo</p>');
@@ -46,10 +47,13 @@ describe('EventMeta description versioning', () => {
         });
 
         setLanguage(Language.French);
-        const encoded = meta.encode({ version: Version - 1 }) as Record<string, unknown>;
-        const description = new ObjectData(encoded.description, { version: Version - 1 }).decode(
-            RichText,
-        );
+        const encoded = meta.encode({ version: versionBeforeTranslations }) as Record<
+            string,
+            unknown
+        >;
+        const description = new ObjectData(encoded.description, {
+            version: versionBeforeTranslations,
+        }).decode(RichText);
         expect(description.text).toBe('Bonjour');
     });
 
@@ -69,13 +73,12 @@ describe('EventMeta description versioning', () => {
     });
 
     it('upgrades a RichText patch from an older client', () => {
-        const encoded = EventMeta.patch({}).encode({ version: Version - 1 }) as Record<
-            string,
-            unknown
-        >;
-        encoded.description = dutch.encode({ version: Version - 1 });
+        const encoded = EventMeta.patch({}).encode({
+            version: versionBeforeTranslations,
+        }) as Record<string, unknown>;
+        encoded.description = dutch.encode({ version: versionBeforeTranslations });
 
-        const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
             EventMeta.patchType(),
         );
         const patched = EventMeta.create({}).patch(decoded);
@@ -91,13 +94,12 @@ describe('EventMeta description versioning', () => {
             }),
         });
 
-        const encoded = EventMeta.patch({}).encode({ version: Version - 1 }) as Record<
-            string,
-            unknown
-        >;
-        encoded.description = english.encode({ version: Version - 1 });
+        const encoded = EventMeta.patch({}).encode({
+            version: versionBeforeTranslations,
+        }) as Record<string, unknown>;
+        encoded.description = english.encode({ version: versionBeforeTranslations });
 
-        const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
             EventMeta.patchType(),
         );
         const patched = meta.patch(decoded);
@@ -135,9 +137,14 @@ describe('EventMeta description versioning', () => {
             description: new TranslatedRichTextPatch({ [Language.Dutch]: dutch }),
         });
 
-        const encoded = patch.encode({ version: Version - 1 }) as Record<string, unknown>;
+        const encoded = patch.encode({ version: versionBeforeTranslations }) as Record<
+            string,
+            unknown
+        >;
         expect(
-            new ObjectData(encoded.description, { version: Version - 1 }).decode(RichText).text,
+            new ObjectData(encoded.description, { version: versionBeforeTranslations }).decode(
+                RichText,
+            ).text,
         ).toBe('Hallo');
     });
 

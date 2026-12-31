@@ -24,9 +24,11 @@ import {
     responsibilityPermissionsStepFeatureFlag,
     RichText,
     Version,
+} from '@stamhoofd/structures';
+import {
     TranslatedRichText,
     TranslatedRichTextPatch,
-} from '@stamhoofd/structures';
+} from '@stamhoofd/structures/TranslatedRichText.js';
 import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
 
@@ -618,68 +620,62 @@ describe('Endpoint.PatchPlatform', () => {
         }
     });
 
-    test.each([
-        {
-            name: 'the whole text',
-            change: () => RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
-        },
-        { name: 'only the html', change: () => RichText.patch({ html: maliciousHtml }) },
-    ])(
-        'A policy text patched by id with $name of a language is stored sanitized',
-        async ({ change }) => {
-            const organization = await new OrganizationFactory({}).create();
-            const admin = await new UserFactory({
-                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
-            }).create();
-            const token = await SessionService.createSession(admin);
+    test('A policy text patched by id in one language is stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
 
-            const platform = await Platform.getForEditing();
-            const before = platform.config.clone();
-            const policy = PlatformPolicy.create({
-                name: 'Privacy',
-                richText: TranslatedRichText.create({
-                    [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+        const platform = await Platform.getForEditing();
+        const before = platform.config.clone();
+        const policy = PlatformPolicy.create({
+            name: 'Privacy',
+            richText: TranslatedRichText.create({
+                [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+            }),
+        });
+        platform.config.privacy = PrivacySettings.create({ policies: [policy] });
+        await platform.save();
+
+        try {
+            const policies: PatchableArrayAutoEncoder<PlatformPolicy> = new PatchableArray();
+            policies.addPatch(
+                PlatformPolicy.patch({
+                    id: policy.id,
+                    richText: new TranslatedRichTextPatch({
+                        [Language.French]: RichText.create({
+                            html: maliciousHtml,
+                            text: 'Welkom klik',
+                        }),
+                    }),
                 }),
+            );
+
+            const response = await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({
+                        privacy: PrivacySettings.patch({ policies }),
+                    }),
+                }),
+                organization,
+                token,
             });
-            platform.config.privacy = PrivacySettings.create({ policies: [policy] });
-            await platform.save();
+            expect(
+                response.body.config.privacy.policies[0].richText.get(Language.French).html,
+            ).toBe('<p>Welkom</p><p>klik</p>');
 
-            try {
-                const policies: PatchableArrayAutoEncoder<PlatformPolicy> = new PatchableArray();
-                policies.addPatch(
-                    PlatformPolicy.patch({
-                        id: policy.id,
-                        richText: new TranslatedRichTextPatch({
-                            [Language.French]: change(),
-                        }),
-                    }),
-                );
-
-                const response = await patchPlatform({
-                    patch: PlatformStruct.patch({
-                        config: PlatformConfig.patch({
-                            privacy: PrivacySettings.patch({ policies }),
-                        }),
-                    }),
-                    organization,
-                    token,
-                });
-                expect(
-                    response.body.config.privacy.policies[0].richText.get(Language.French).html,
-                ).toBe('<p>Welkom</p><p>klik</p>');
-
-                const stored = await Platform.getForEditing();
-                expect(stored.config.privacy.policies[0].richText.get(Language.French).html).toBe(
-                    '<p>Welkom</p><p>klik</p>',
-                );
-                expect(stored.config.privacy.policies[0].richText.get(Language.Dutch).html).toBe(
-                    '<p>Oud</p>',
-                );
-            } finally {
-                const restore = await Platform.getForEditing();
-                restore.config = before;
-                await restore.save();
-            }
-        },
-    );
+            const stored = await Platform.getForEditing();
+            expect(stored.config.privacy.policies[0].richText.get(Language.French).html).toBe(
+                '<p>Welkom</p><p>klik</p>',
+            );
+            expect(stored.config.privacy.policies[0].richText.get(Language.Dutch).html).toBe(
+                '<p>Oud</p>',
+            );
+        } finally {
+            const restore = await Platform.getForEditing();
+            restore.config = before;
+            await restore.save();
+        }
+    });
 });

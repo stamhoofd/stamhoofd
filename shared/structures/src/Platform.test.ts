@@ -217,10 +217,9 @@ const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
 const french = RichText.create({ html: '<p>Bonjour</p>', text: 'Bonjour' });
 const english = RichText.create({ html: '<p>Hello</p>', text: 'Hello' });
 
-/**
- * The footer and policy texts became translatable with NextVersion, so Version - 1 behaves as an
- * older client.
- */
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
+
 describe('Platform rich text versioning', () => {
     const originalGetLanguage = (globalThis as any).$getLanguage;
 
@@ -244,13 +243,14 @@ describe('Platform rich text versioning', () => {
         }
 
         it('upgrades a RichText from an older version', () => {
-            const encoded = Struct.create({}).encode({ version: Version - 1 }) as Record<
-                string,
-                unknown
-            >;
-            encoded[field] = dutch.encode({ version: Version - 1 });
+            const encoded = Struct.create({}).encode({
+                version: versionBeforeTranslations,
+            }) as Record<string, unknown>;
+            encoded[field] = dutch.encode({ version: versionBeforeTranslations });
 
-            const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(Struct);
+            const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
+                Struct,
+            );
             expect(get<TranslatedRichText>(decoded)).toBeInstanceOf(TranslatedRichText);
             expect(get<TranslatedRichText>(decoded).isDefault).toBe(true);
             expect(get<TranslatedRichText>(decoded).html).toBe('<p>Hallo</p>');
@@ -265,10 +265,13 @@ describe('Platform rich text versioning', () => {
             });
 
             setLanguage(Language.French);
-            const encoded = config.encode({ version: Version - 1 }) as Record<string, unknown>;
-            const richText = new ObjectData(encoded[field], { version: Version - 1 }).decode(
-                RichText,
-            );
+            const encoded = config.encode({ version: versionBeforeTranslations }) as Record<
+                string,
+                unknown
+            >;
+            const richText = new ObjectData(encoded[field], {
+                version: versionBeforeTranslations,
+            }).decode(RichText);
             expect(richText.text).toBe('Bonjour');
         });
 
@@ -288,13 +291,12 @@ describe('Platform rich text versioning', () => {
         });
 
         it('upgrades a RichText patch from an older client', () => {
-            const encoded = Struct.patch({}).encode({ version: Version - 1 }) as Record<
-                string,
-                unknown
-            >;
-            encoded[field] = dutch.encode({ version: Version - 1 });
+            const encoded = Struct.patch({}).encode({
+                version: versionBeforeTranslations,
+            }) as Record<string, unknown>;
+            encoded[field] = dutch.encode({ version: versionBeforeTranslations });
 
-            const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(
+            const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
                 Struct.patchType(),
             );
             const patched = Struct.create({}).patch(decoded);
@@ -310,13 +312,12 @@ describe('Platform rich text versioning', () => {
                 }),
             });
 
-            const encoded = Struct.patch({}).encode({ version: Version - 1 }) as Record<
-                string,
-                unknown
-            >;
-            encoded[field] = english.encode({ version: Version - 1 });
+            const encoded = Struct.patch({}).encode({
+                version: versionBeforeTranslations,
+            }) as Record<string, unknown>;
+            encoded[field] = english.encode({ version: versionBeforeTranslations });
 
-            const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(
+            const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
                 Struct.patchType(),
             );
             const patched = config.patch(decoded);
@@ -354,9 +355,14 @@ describe('Platform rich text versioning', () => {
                 [field]: new TranslatedRichTextPatch({ [Language.Dutch]: dutch }),
             });
 
-            const encoded = patch.encode({ version: Version - 1 }) as Record<string, unknown>;
+            const encoded = patch.encode({ version: versionBeforeTranslations }) as Record<
+                string,
+                unknown
+            >;
             expect(
-                new ObjectData(encoded[field], { version: Version - 1 }).decode(RichText).text,
+                new ObjectData(encoded[field], { version: versionBeforeTranslations }).decode(
+                    RichText,
+                ).text,
             ).toBe('Hallo');
         });
     });

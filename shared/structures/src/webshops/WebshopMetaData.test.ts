@@ -403,9 +403,9 @@ describe('WebshopTimeSlot.needsTimeRange', () => {
     });
 });
 
-/**
- * The description became translatable with NextVersion, so Version - 1 behaves as an older client.
- */
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
+
 describe('WebshopMetaData description versioning', () => {
     const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
     const french = RichText.create({ html: '<p>Bonjour</p>', text: 'Bonjour' });
@@ -416,10 +416,12 @@ describe('WebshopMetaData description versioning', () => {
     });
 
     it('upgrades a RichText description from an older version', () => {
-        const encoded = encode(WebshopMetaData.create({}), Version - 1);
-        encoded.description = dutch.encode({ version: Version - 1 });
+        const encoded = encode(WebshopMetaData.create({}), versionBeforeTranslations);
+        encoded.description = dutch.encode({ version: versionBeforeTranslations });
 
-        const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(WebshopMetaData);
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
+            WebshopMetaData,
+        );
         expect(decoded.description).toBeInstanceOf(TranslatedRichText);
         expect(decoded.description.isDefault).toBe(true);
         expect(decoded.description.html).toBe('<p>Hallo</p>');
@@ -442,9 +444,11 @@ describe('WebshopMetaData description versioning', () => {
         });
 
         (globalThis as any).$getLanguage = () => Language.French;
-        const encoded = encode(meta, Version - 1);
+        const encoded = encode(meta, versionBeforeTranslations);
         expect(
-            new ObjectData(encoded.description, { version: Version - 1 }).decode(RichText).text,
+            new ObjectData(encoded.description, { version: versionBeforeTranslations }).decode(
+                RichText,
+            ).text,
         ).toBe('Bonjour');
     });
 
@@ -471,15 +475,14 @@ describe('WebshopMetaData description versioning', () => {
             }),
         });
 
-        const encoded = WebshopMetaData.patch({}).encode({ version: Version - 1 }) as Record<
-            string,
-            any
-        >;
+        const encoded = WebshopMetaData.patch({}).encode({
+            version: versionBeforeTranslations,
+        }) as Record<string, any>;
         encoded.description = RichText.create({ html: '<p>Dag</p>', text: 'Dag' }).encode({
-            version: Version - 1,
+            version: versionBeforeTranslations,
         });
 
-        const decoded = new ObjectData(encoded, { version: Version - 1 }).decode(
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
             WebshopMetaData.patchType(),
         );
         const patched = meta.patch(decoded);
