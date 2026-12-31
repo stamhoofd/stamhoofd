@@ -8,9 +8,7 @@
             <h1>{{ viewTitle }}</h1>
             <STErrorsDefault :error-box="errors.errorBox" />
             <ImageDropArea v-model="coverPhoto" :formats="coverPhotoFormats" :validator="errors.validator" :title="$t('%7M')" :description="$t('%ZzY')" :resolutions="hs" />
-            <STInputBox error-fields="meta.title" :error-box="errors.errorBox" :title="$t(`%vC`)">
-                <input v-model="title" class="input" type="text" autocomplete="off" :placeholder="webshop.meta.name">
-            </STInputBox>
+            <TInput v-model="title" error-fields="meta.title" :error-box="errors.errorBox" :title="$t(`%vC`)" :placeholder="webshop.meta.name" />
 
             <TWYSIWYGTextInput v-model="description" :title="$t(`%6o`)" :color="color || defaultColor" :placeholder="$t(`%Rc`)" error-fields="meta.description" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
 
@@ -45,9 +43,7 @@
                     <p class="style-description">
                         {{ $t('%RJ') }}
                     </p>
-                    <STInputBox v-if="layout === WebshopLayout.Split" error-fields="meta.orderTitle" :error-box="errors.errorBox" :title="$t('%Zz8')">
-                        <input v-model="orderTitle" class="input" type="text" autocomplete="off" :placeholder="defaultOrderTitle">
-                    </STInputBox>
+                    <TInput v-if="layout === WebshopLayout.Split" v-model="orderTitle" error-fields="meta.orderTitle" :error-box="errors.errorBox" :title="$t('%Zz8')" :placeholder="defaultOrderTitle" />
                 </STListItem>
                 <STListItem :selectable="true" element-name="label" class="left-center">
                     <template #left>
@@ -133,7 +129,7 @@
                 <template #item="{ item: policy }">
                     <STListItem v-long-press="(e: TouchEvent | MouseEvent) => showPolicyContextMenu(policy, e)" :selectable="true" class="right-stack" @click="editPolicy(policy)" @contextmenu.prevent="showPolicyContextMenu(policy, $event)">
                         <h3 class="style-title-list">
-                            {{ policy.name || $t('%CL') }}
+                            {{ policy.name.fallback($t('%CL')) }}
                         </h3>
                         <p v-if="policy.url || policy.file?.name" class="style-description-small">
                             {{ policy.url || policy.file?.name }}
@@ -204,6 +200,7 @@
 <script lang="ts" setup>
 import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { coverPhotoFormats } from '@stamhoofd/components/images/imageFormats.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
@@ -235,7 +232,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import { useSwitchLanguage } from '@stamhoofd/components/views/hooks/useSwitchLanguage.ts';
 import LogoEditor from '@stamhoofd/components/views/LogoEditor.vue';
-import type { DarkMode, Image, SponsorConfig } from '@stamhoofd/structures';
+import type { DarkMode, Image, SponsorConfig, TranslatedString } from '@stamhoofd/structures';
 import { Cart, CartItem, CartReservedSeat, LanguageHelper, Policy, PrivateWebshop, ProductType, ResolutionRequest, TicketPublic, WebshopCrowdfunding, WebshopLayout, WebshopMetaData, WebshopOrderMode, WebshopType } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Language } from '@stamhoofd/types/Language';
@@ -376,7 +373,7 @@ function showPolicyContextMenu(policy: Policy, event: TouchEvent | MouseEvent | 
 
 async function confirmDeletePolicy(policy: Policy) {
     if (!await CenteredMessage.confirm({
-        title: policy.name ? $t('%Zn2', { name: policy.name }) : $t('Deze link verwijderen?'),
+        title: policy.name.length ? $t('%Zn2', { name: policy.name }) : $t('Deze link verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%ZyX'),
         availabilityDelay: 2_000,
@@ -429,7 +426,7 @@ const goalAmount = computed({
 const policies = computed(() => webshop.value.meta.policies);
 const title = computed({
     get: () => webshop.value.meta.title,
-    set: (title: string) => {
+    set: (title: TranslatedString) => {
         const patch = WebshopMetaData.patch({ title });
         addPatch(PrivateWebshop.patch({ meta: patch }));
     },
@@ -464,7 +461,7 @@ const layout = computed({
 
 const orderTitle = computed({
     get: () => webshop.value.meta.orderTitle,
-    set: (orderTitle: string) => {
+    set: (orderTitle: TranslatedString) => {
         const patch = WebshopMetaData.patch({ orderTitle });
         addPatch(PrivateWebshop.patch({ meta: patch }));
 

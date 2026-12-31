@@ -31,10 +31,10 @@ function createOrder(items: CartItem[], { createdAt = at('2027-01-10 12:00'), ti
     return PrivateOrderWithTickets.create({ id: crypto.randomUUID(), number: 1, createdAt, tickets, status: OrderStatus.Created, data: OrderData.create({ cart: Cart.create({ items }), ...data }) });
 }
 
-const adult = ProductPrice.create({ name: 'Volwassene', price: 10_0000 });
-const child = ProductPrice.create({ name: 'Kind', price: 5_0000 });
-const show = Product.create({ name: 'Voorstelling', type: ProductType.Ticket, prices: [adult, child], stock: 100, usedStock: 60 });
-const drink = Product.create({ name: 'Drankkaart', type: ProductType.Voucher, prices: [ProductPrice.create({ price: 20_0000 })] });
+const adult = ProductPrice.create({ name: TranslatedString.create('Volwassene'), price: 10_0000 });
+const child = ProductPrice.create({ name: TranslatedString.create('Kind'), price: 5_0000 });
+const show = Product.create({ name: TranslatedString.create('Voorstelling'), type: ProductType.Ticket, prices: [adult, child], stock: 100, usedStock: 60 });
+const drink = Product.create({ name: TranslatedString.create('Drankkaart'), type: ProductType.Voucher, prices: [ProductPrice.create({ price: 20_0000 })] });
 
 describe('getSeries', () => {
     const range = { start: at('2027-01-10 00:00'), end: at('2027-01-13 23:59') };
@@ -135,7 +135,7 @@ describe('similar webshops', () => {
     });
 
     test('compares the names of the articles without their year', () => {
-        const createWebshop = (names: string[]) => PrivateWebshop.create({ products: names.map(name => Product.create({ name })) });
+        const createWebshop = (names: string[]) => PrivateWebshop.create({ products: names.map(name => Product.create({ name: TranslatedString.create(name) })) });
         expect(getProductSimilarity(createWebshop(['Inkom 2027', 'Drank']), createWebshop(['Inkom 2026', 'Drank']))).toBe(1);
         expect(getProductSimilarity(createWebshop(['Inkom', 'Drank']), createWebshop(['Inkom', 'Taart']))).toBe(0.5);
         expect(getProductSimilarity(createWebshop([]), createWebshop([]))).toBe(0);
@@ -192,15 +192,15 @@ describe('getTotalCapacity', () => {
     });
 
     test('[Regression] only counts the stock of articles that customers can see or that were sold', () => {
-        const disabled = Product.create({ name: 'Afgelast', enabled: false, stock: 100 });
-        const stopped = Product.create({ name: 'Stopgezet', enabled: false, stock: 10, usedStock: 10 });
+        const disabled = Product.create({ name: TranslatedString.create('Afgelast'), enabled: false, stock: 100 });
+        const stopped = Product.create({ name: TranslatedString.create('Stopgezet'), enabled: false, stock: 10, usedStock: 10 });
         const shop = PrivateWebshop.create({ products: [show, disabled, stopped] });
         expect(getTotalCapacity(getCountedProducts(shop, [createOrder([createItem(stopped)])]), shop, null)).toEqual({ total: 110, remaining: 40 });
     });
 
     test('[Regression] a single price only has its own stock, not that of the whole article', () => {
-        const limited = ProductPrice.create({ name: 'Vroege vogel', stock: 20, usedStock: 15 });
-        const concert = Product.create({ name: 'Concert', prices: [adult, limited], stock: 100, usedStock: 60 });
+        const limited = ProductPrice.create({ name: TranslatedString.create('Vroege vogel'), stock: 20, usedStock: 15 });
+        const concert = Product.create({ name: TranslatedString.create('Concert'), prices: [adult, limited], stock: 100, usedStock: 60 });
         expect(getTotalCapacity([concert], webshop, (_, priceId) => priceId === undefined || priceId === adult.id)).toBeNull();
         expect(getTotalCapacity([concert], webshop, (_, priceId) => priceId === undefined || priceId === limited.id)).toEqual({ total: 20, remaining: 5 });
     });
@@ -224,7 +224,7 @@ test('[Regression] shows the current name, date and prices of an article', () =>
     onTestFinished(() => {
         vi.useRealTimers();
     });
-    const createShow = (name: string, day: string, price: string) => Product.create({ id: 'show', name, type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: at(`${day} 20:00`), endDate: at(`${day} 22:00`) }), prices: ['a', 'b'].map(id => ProductPrice.create({ id, name: `${price} ${id}` })) });
+    const createShow = (name: string, day: string, price: string) => Product.create({ id: 'show', name: TranslatedString.create(name), type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: at(`${day} 20:00`), endDate: at(`${day} 22:00`) }), prices: ['a', 'b'].map(id => ProductPrice.create({ id, name: TranslatedString.create(`${price} ${id}`) })) });
     const item = createItem(createShow('Vrijdg', '2027-01-15', 'Volwasene'));
     const orders = [createOrder([item], { tickets: [TicketPrivate.create({ itemId: item.id, secret: 'a', index: 1, total: 1 })] })];
     const webshop = PrivateWebshop.create({ products: [createShow('Vrijdag', '2027-02-19', 'Volwassene')] });
@@ -236,11 +236,11 @@ test('[Regression] shows the current name, date and prices of an article', () =>
 });
 
 describe('getProductsByCategory', () => {
-    const unsold = Product.create({ name: 'Workshop' });
-    const hidden = Product.create({ name: 'Verborgen', hidden: true });
+    const unsold = Product.create({ name: TranslatedString.create('Workshop') });
+    const hidden = Product.create({ name: TranslatedString.create('Verborgen'), hidden: true });
     const webshop = PrivateWebshop.create({
         products: [show, unsold, hidden, drink],
-        categories: [Category.create({ name: 'Tickets', productIds: [show.id, unsold.id, hidden.id] }), Category.create({ name: 'Extra', productIds: [drink.id] })],
+        categories: [Category.create({ name: TranslatedString.create('Tickets'), productIds: [show.id, unsold.id, hidden.id] }), Category.create({ name: TranslatedString.create('Extra'), productIds: [drink.id] })],
     });
     const orders = [createOrder([createItem(show, { amount: 2 }), createItem(show, { price: child }), createItem(drink)])];
     const names = (options?: { showStock?: boolean }) => getProductsByCategory(orders, null, webshop, options).map(({ name, rows }) => [name, ...rows.map(row => `${row.amount} ${row.name}`)]);
@@ -262,10 +262,10 @@ describe('getProductsByCategory', () => {
 });
 
 describe('options', () => {
-    const createMenu = (name: string, options = ['Worst', 'Ribbetjes']) => OptionMenu.create({ name, options: options.map(name => Option.create({ name })) });
+    const createMenu = (name: string, options = ['Worst', 'Ribbetjes']) => OptionMenu.create({ name: TranslatedString.create(name), options: options.map(name => Option.create({ name: TranslatedString.create(name) })) });
     const [first, second] = [createMenu('Eerste stuk vlees'), createMenu('Tweede stuk vlees')];
     const choose = (menu: OptionMenu, index: number) => CartItemOption.create({ optionMenu: menu, option: menu.options[index] });
-    const barbecue = Product.create({ name: 'Barbecue', optionMenus: [first, second] });
+    const barbecue = Product.create({ name: TranslatedString.create('Barbecue'), optionMenus: [first, second] });
 
     test('[Regression] the same plate is one combination, in whatever order it was chosen', () => {
         const orders = [createOrder([createItem(barbecue, { options: [choose(first, 0), choose(second, 1)] }), createItem(barbecue, { amount: 2, options: [choose(first, 1), choose(second, 0)] }), createItem(barbecue, { options: [choose(first, 0), choose(second, 0)] })])];
@@ -275,8 +275,8 @@ describe('options', () => {
     });
 
     test('[Regression] a menu or option with another name is still the same one', () => {
-        const createSauce = (name: string, sausage: string) => OptionMenu.create({ id: 'sauce', name, options: [Option.create({ id: 'a', name: sausage }), Option.create({ id: 'b', name: 'Mayonaise' })] });
-        const createProduct = (menu: OptionMenu) => Product.create({ id: 'fries', name: 'Frieten', optionMenus: [menu] });
+        const createSauce = (name: string, sausage: string) => OptionMenu.create({ id: 'sauce', name: TranslatedString.create(name), options: [Option.create({ id: 'a', name: TranslatedString.create(sausage) }), Option.create({ id: 'b', name: TranslatedString.create('Mayonaise') })] });
+        const createProduct = (menu: OptionMenu) => Product.create({ id: 'fries', name: TranslatedString.create('Frieten'), optionMenus: [menu] });
         const [before, after] = [createSauce('Saus', 'Ketchup'), createSauce('Dipsaus', 'Curryketchup')];
         const orders = [before, before, after].map(menu => createOrder([createItem(createProduct(menu), { options: [choose(menu, 0)] })])).concat(createOrder([createItem(createProduct(before), { options: [choose(before, 1)] })]));
         const webshop = PrivateWebshop.create({ products: [createProduct(after)] });
@@ -288,7 +288,7 @@ describe('options', () => {
 
     test('keeps two different questions with the same options apart', () => {
         const [vegetarian, parking] = [createMenu('Vegetarisch', ['Ja', 'Nee']), createMenu('Parking', ['Ja', 'Nee'])];
-        const product = Product.create({ name: 'Menu', optionMenus: [vegetarian, parking] });
+        const product = Product.create({ name: TranslatedString.create('Menu'), optionMenus: [vegetarian, parking] });
         const orders = [createOrder([createItem(product, { options: [choose(vegetarian, 0), choose(parking, 1)] }), createItem(product, { options: [choose(vegetarian, 1), choose(parking, 0)] })])];
         expect(getOptionMenus(orders, null, null).map(({ name }) => name)).toEqual(['Vegetarisch', 'Parking']);
         expect(getProductsByCategory(orders, null, null)[0].rows[0].children?.map(({ name }) => name)).toEqual(['Ja + Nee', 'Nee + Ja']);
@@ -360,7 +360,7 @@ describe('splitStatisticsFilter', () => {
     test('a chosen article only counts that article, and works in a duplicated webshop', () => {
         const filters = getStatisticsFilterBuilders(webshop);
         const root = filters.builders[0].create() as GroupUIFilter;
-        toggleItems(root, filters.items, filters.items.article, [show]);
+        toggleItems(root, filters.items, filters.items.article, [{ id: show.id, name: show.name.toString() }]);
         const { scope, isGeneral, orders } = splitStatisticsFilter(root, filters);
         expect([scope!(show), scope!(drink), isGeneral, isEmptyFilter(orders)]).toEqual([true, false, true, true]);
         clearItems(root, filters.items);
@@ -370,7 +370,7 @@ describe('splitStatisticsFilter', () => {
     test('a chosen price only counts that price', () => {
         const filters = getStatisticsFilterBuilders(webshop);
         const root = filters.builders[0].create() as GroupUIFilter;
-        toggleItems(root, filters.items, filters.items.price!, [child]);
+        toggleItems(root, filters.items, filters.items.price!, [{ id: child.id, name: child.name.toString() }]);
         const { scope } = splitStatisticsFilter(root, filters);
         expect([scope!(show), scope!(show, child.id), scope!(show, adult.id), scope!(drink)]).toEqual([true, true, false, false]);
     });
@@ -417,7 +417,7 @@ test('the fingerprint only changes with an order or a scan', () => {
 });
 
 test('[Regression] orders the moments by day and time, whatever the time in the date of a slot', () => {
-    const method = WebshopTakeoutMethod.create({ name: 'Zaal', address: Address.createDefault(Country.Belgium) });
+    const method = WebshopTakeoutMethod.create({ name: TranslatedString.create('Zaal'), address: Address.createDefault(Country.Belgium) });
     const createSlot = (date: string, startTime: number, endTime: number) => WebshopTimeSlot.create({ date: at(date), startTime: startTime * 60, endTime: endTime * 60 });
     const slots = [createSlot('2027-01-11 07:00', 9, 10), createSlot('2027-01-10 08:00', 12, 13), createSlot('2027-01-10 09:00', 10, 11), createSlot('2027-01-10 15:00', 10, 11), createSlot('2027-01-10 09:00', 10, 12)];
     const orders = slots.map(timeSlot => createOrder([createItem(show)], { checkoutMethod: method, timeSlot }));

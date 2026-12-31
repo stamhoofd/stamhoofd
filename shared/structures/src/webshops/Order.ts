@@ -136,15 +136,18 @@ export class OrderData extends Checkout {
     }
 
     get locationName() {
-        if (this.checkoutMethod?.type === CheckoutMethodType.Takeout) {
-            return this.checkoutMethod.name;
+        return this.getLocationName($getLanguage()) ?? $t('%Gr');
+    }
+
+    getLocationName(language: Language): string | null {
+        if (
+            this.checkoutMethod?.type === CheckoutMethodType.Takeout ||
+            this.checkoutMethod?.type === CheckoutMethodType.OnSite
+        ) {
+            return this.checkoutMethod.name.get(language);
         }
 
-        if (this.checkoutMethod?.type === CheckoutMethodType.OnSite) {
-            return this.checkoutMethod.name;
-        }
-
-        return this.address?.shortString() ?? $t('%Gr');
+        return this.address?.shortString() ?? null;
     }
 
     /**
@@ -288,7 +291,7 @@ export class Order extends AutoEncoder {
             let str = `<table width="100%" cellspacing="0" cellpadding="0" class="email-data-table"><thead><tr><th>${$t('%Sc')}</th><th>${$t('%M4')}</th></tr></thead><tbody>`;
 
             for (const item of this.data.cart.items) {
-                str += `<tr><td><h4>${Formatter.escapeHtml(item.product.name)}</h4>${item.description.length > 0 ? '<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.description) + '</p>' : ''}</td><td>${Formatter.escapeHtml(item.formattedAmount ?? '1')}</td></tr>`;
+                str += `<tr><td><h4>${Formatter.escapeHtml(item.product.name.toString())}</h4>${item.description.length > 0 ? '<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.description) + '</p>' : ''}</td><td>${Formatter.escapeHtml(item.formattedAmount ?? '1')}</td></tr>`;
             }
             return str + '</tbody></table>';
         }
@@ -296,7 +299,7 @@ export class Order extends AutoEncoder {
         let str = `<table width="100%" cellspacing="0" cellpadding="0" class="email-data-table"><thead><tr><th>${$t('%Sc')}</th><th>${$t('%M4')}</th></tr></thead><tbody>`;
 
         for (const item of this.data.cart.items) {
-            str += `<tr><td><h4>${Formatter.escapeHtml(item.product.name)}</h4>${item.description.length > 0 ? '<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.description) + '</p>' : ''}${'<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.getFormattedPriceWithDiscount() || item.getFormattedPriceWithoutDiscount()) + '</p>'}</td><td>${Formatter.escapeHtml(item.formattedAmount ?? '1')}</td></tr>`;
+            str += `<tr><td><h4>${Formatter.escapeHtml(item.product.name.toString())}</h4>${item.description.length > 0 ? '<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.description) + '</p>' : ''}${'<p style="white-space: pre-wrap;">' + Formatter.escapeHtml(item.getFormattedPriceWithDiscount() || item.getFormattedPriceWithoutDiscount()) + '</p>'}</td><td>${Formatter.escapeHtml(item.formattedAmount ?? '1')}</td></tr>`;
         }
         return str + '</tbody></table>';
     }
@@ -324,11 +327,11 @@ export class Order extends AutoEncoder {
                 })(this),
                 value: ((order) => {
                     if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout) {
-                        return order.data.checkoutMethod.name;
+                        return order.data.checkoutMethod.name.toString();
                     }
 
                     if (order.data.checkoutMethod?.type === CheckoutMethodType.OnSite) {
-                        return order.data.checkoutMethod.name;
+                        return order.data.checkoutMethod.name.toString();
                     }
 
                     return order.data.address?.shortString() ?? '';
@@ -373,7 +376,7 @@ export class Order extends AutoEncoder {
             ...this.data.fieldAnswers
                 .filter((a) => a.answer)
                 .map((a) => ({
-                    title: a.field.name,
+                    title: a.field.name.toString(),
                     value: a.answer,
                 })),
             ...RecordCategory.sortAnswers(this.data.recordAnswers, webshop.meta.allRecordCategories)
@@ -591,7 +594,7 @@ export class Order extends AutoEncoder {
             }),
             Replacement.create({
                 token: 'webshopName',
-                value: webshop.meta.name,
+                value: webshop.meta.name.toString(),
             }),
         ];
     }

@@ -2,13 +2,15 @@ import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { v4 as uuidv4 } from 'uuid';
 
 import { File } from './files/File.js';
+import { TranslatedString } from './TranslatedString.js';
 
 export class Policy extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     /**
      * Set either file or url for the policy. If both are set, the url has priority

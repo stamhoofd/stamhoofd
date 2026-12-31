@@ -17,7 +17,7 @@
             </h1>
 
             <p v-if="payment.price > 0 && payment.status !== 'Succeeded'">
-                <template v-if="payment.transferSettings?.infoDescription">
+                <template v-if="payment.transferSettings?.infoDescription.length">
                     {{ payment.transferSettings.infoDescription }}
                 </template>
                 <template v-else-if="created">

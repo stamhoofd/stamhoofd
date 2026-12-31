@@ -110,7 +110,7 @@ export class CheckoutStepsManager {
         for (const product of seatedProducts) {
             const id = CheckoutStepsManager.seatsStepId(product);
             // E.g. the same show on two dates: told apart by the date, and the url needs to stay unique
-            const sameName = seatedProducts.filter(p => p.name === product.name).length > 1;
+            const sameName = seatedProducts.filter(p => p.name.toString() === product.name.toString()).length > 1;
             const date = sameName && product.dateRange ? ' ' + Formatter.date(product.dateRange.startDate) : '';
             steps.push(new CheckoutStep({
                 id,

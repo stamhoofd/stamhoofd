@@ -258,7 +258,7 @@ function getPaymentContext(payment: PaymentGeneral, { orderMap, webshopMap }: Re
                                     }),
                                 );
                             } else {
-                                overviewContext.add(webshop.meta.name);
+                                overviewContext.add(webshop.meta.name.toString());
                             }
                         } else {
                             overviewContext.add(
@@ -352,7 +352,7 @@ function unboxBalanceItemPayments(
             const unitPrice = Math.abs(quantity) > 1 ? price / quantity : price;
 
             results.push({
-                itemTitle: cartItem.product.name,
+                itemTitle: cartItem.product.name.toString(),
                 itemDescription: cartItem.description,
                 balanceItem: {
                     name: cartItem.description,

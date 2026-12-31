@@ -5,11 +5,11 @@
         </h1>
 
         <p v-if="checkoutMethod.type === 'Takeout'">
-            {{ $t('%Xy') }} {{ checkoutMethod.name ? checkoutMethod.name + ',' : '' }} {{ (checkoutMethod as any).address }}
+            {{ $t('%Xy') }} {{ checkoutMethod.name.length ? checkoutMethod.name + ',' : '' }} {{ (checkoutMethod as any).address }}
         </p>
 
         <p v-if="checkoutMethod.type === 'OnSite'">
-            {{ $t('%Xz') }} {{ checkoutMethod.name ? checkoutMethod.name + ',' : '' }} {{ (checkoutMethod as any).address }}
+            {{ $t('%Xz') }} {{ checkoutMethod.name.length ? checkoutMethod.name + ',' : '' }} {{ (checkoutMethod as any).address }}
         </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />

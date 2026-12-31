@@ -218,7 +218,7 @@ function registerWebshopOrderTests() {
         const dashboard = new DashboardPage(adminPage);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await adminPage.getByTestId('open-orders-button').click();
         await new WebshopOrdersView(adminPage).markAllOrdersPaid();
         await adminContext.close();
@@ -253,7 +253,7 @@ function registerWebshopOrderTests() {
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
 
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('Posscan').click();
         await adminPage.getByTestId('tickets-button').click();
         await adminPage.getByTestId('ticket-row').first().click();
@@ -291,10 +291,10 @@ function registerWebshopOrderTests() {
         await loginAs({ page: adminPage, user: admin });
 
         // Transfer tickets only exist once the order was paid
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await new WebshopOrdersView(adminPage).markAllOrdersPaid();
 
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('Transferscan').click();
         await adminPage.getByTestId('tickets-button').click();
         await adminPage.getByTestId('ticket-row').first().click();
@@ -434,7 +434,7 @@ function registerWebshopOrderTests() {
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
 
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('John').click();
 
         const orderView = adminPage.getByTestId('order-view');
@@ -505,7 +505,7 @@ function registerWebshopOrderTests() {
 
         // Reopen the orders table: the client refetches the (updatedAt-bumped) order from its local
         // database, so the refund is now shown as succeeded in the order
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('John').click();
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
@@ -559,7 +559,7 @@ function registerWebshopOrderTests() {
 
         // First load: the client fetches Alice and stores a watermark one second before X (X is
         // less than an hour ago).
-        let table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        let table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(table.getRow('Alice')).toBeVisible();
 
         // A second order gets the SAME updatedAt as the watermark's source, created after the client
@@ -571,7 +571,7 @@ function registerWebshopOrderTests() {
         await adminPage.clock.resume();
 
         // Reload the table: the watermark one second before X still re-fetches the same-second order.
-        table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(table.getRow('Bob')).toBeVisible();
         await expect(table.getRow('Alice')).toBeVisible();
 
@@ -585,7 +585,7 @@ function registerWebshopOrderTests() {
             && /\/webshop\/orders(?:\?|$)/.test(r.url())
             && !r.url().includes('/count'),
         );
-        table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         const ordersResponse = await ordersResponsePromise;
         const body = await ordersResponse.json();
@@ -599,7 +599,7 @@ function registerWebshopOrderTests() {
         await new OrderFactory({ webshop, firstName: 'Linda', lastName: 'Fourth' }).create();
         await new OrderFactory({ webshop, firstName: 'Quickly after', lastName: 'Fourth', updatedAt: new Date(X.getTime() + 1_000) }).create();
 
-        table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(table.getRow('Alice')).toBeVisible();
         await expect(table.getRow('Bob')).toBeVisible();
         await expect(table.getRow('Linda')).toBeVisible();
@@ -645,7 +645,7 @@ function registerWebshopOrderTests() {
 
         // Opening the table triggers the initial sync, which pages all orders into the local db
         // before rendering. The header shows the number of locally-stored orders: all 101.
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(adminPage.getByTestId('table').locator('.title-suffix')).toHaveText('101');
 
         // The second-page order is retrievable too (searching streams from the local db).
@@ -683,7 +683,7 @@ function registerWebshopOrderTests() {
         await loginAs({ page: adminPage, user: admin });
 
         // Opening the order triggers the ticket sync, which pages all tickets into the local db.
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('Ticketholder').click();
 
         // The order view shows the number of tickets it found locally: all 101 were fetched.
@@ -743,14 +743,14 @@ function registerWebshopOrderTests() {
         );
 
         // First load: only the first page (100 orders) makes it into the local database.
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(adminPage.getByTestId('table').locator('.title-suffix')).toHaveText('100');
 
         // Restore the connection.
         interruptSync = false;
 
         // Reopen the table: the frontend must re-fetch the order it missed, so all 101 are present.
-        const reloadedTable = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const reloadedTable = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(adminPage.getByTestId('table').locator('.title-suffix')).toHaveText('101');
         await adminPage.getByTestId('table').locator('input[name="search"]').fill('PageTwoMarker');
         await expect(reloadedTable.getRow('PageTwoMarker')).toBeVisible();
@@ -796,7 +796,7 @@ function registerWebshopOrderTests() {
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
 
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await expect(adminPage.getByTestId('table').locator('.title-suffix')).toHaveText(orderCount.toString());
 
         // Every sortable column needs a sorter (ordersIndexedDBSorters) *and* an in-memory filter
@@ -831,7 +831,7 @@ function registerWebshopOrderTests() {
             paymentMethods: [PaymentMethod.PointOfSale],
             customerRecordCategory: RecordCategory.create({ name: TranslatedString.create('Extra vragen'), records: [question] }),
         });
-        const checkoutMethod = WebshopTakeoutMethod.create({ name: 'Lokaal De Kring', description: 'Kom langs de zijdeur', address: Address.createDefault(Country.Belgium) });
+        const checkoutMethod = WebshopTakeoutMethod.create({ name: TranslatedString.create('Lokaal De Kring'), description: TranslatedString.create('Kom langs de zijdeur'), address: Address.createDefault(Country.Belgium) });
         webshop.meta.checkoutMethods = [checkoutMethod];
         await webshop.save();
         const product = webshop.products[0];
@@ -843,13 +843,13 @@ function registerWebshopOrderTests() {
                 cart: Cart.create({ items: [CartItem.create({ product, productPrice: product.prices[0], amount: 1 })] }),
                 checkoutMethod,
                 paymentMethod: PaymentMethod.PointOfSale,
-                fieldAnswers: [WebshopFieldAnswer.create({ field: WebshopField.create({ name: 'Tafelgenoten' }), answer: 'Familie Voorbeeld' })],
+                fieldAnswers: [WebshopFieldAnswer.create({ field: WebshopField.create({ name: TranslatedString.create('Tafelgenoten') }), answer: 'Familie Voorbeeld' })],
                 recordAnswers: new Map([[question.id, RecordTextAnswer.create({ settings: question, value: 'Maat M' })]]),
             }),
         }).create();
         await loginAs({ page, user: await createAdmin(organization) });
 
-        const table = await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = await openWebshopOrders(page, organization, webshop.meta.name.toString());
         await table.getRow('Lotte').click();
         const orderView = page.getByTestId('order-view');
 
@@ -908,12 +908,12 @@ function registerWebshopOrderTests() {
         }).create();
         await loginAs({ page, user: await createAdmin(organization, PermissionLevel.Read) });
 
-        const table = await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = await openWebshopOrders(page, organization, webshop.meta.name.toString());
         await table.getRow('Lotte').click();
 
         // The products are only visible once the webshop is loaded, which also decides who can edit
         const orderView = page.getByTestId('order-view');
-        await expect(orderView).toContainText(product.name);
+        await expect(orderView).toContainText(product.name.toString());
         await expect(orderView.getByTestId('edit-order-button')).toHaveCount(0);
         await expect(orderView.getByTestId('order-status-button')).toHaveCount(0);
 
@@ -968,7 +968,7 @@ function registerWebshopOrderTests() {
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
 
-        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const table = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await table.getRow('John').click();
 
         // Open the payment of the order and start a refund
@@ -1013,7 +1013,7 @@ function registerWebshopOrderTests() {
         expect(updatedSource!.pendingRefundAmount).toBe(0);
 
         // After reopening the orders table, the order lists the succeeded refund
-        const reloadedTable = await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        const reloadedTable = await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
         await reloadedTable.getRow('John').click();
 
         const refundRow = adminPage.getByTestId('order-payment-row').filter({ hasText: 'Terugbetaling' });
@@ -1245,7 +1245,7 @@ function registerWebshopOrderTests() {
             productCount: 2,
             cartEnabled: false,
             paymentMethods: [PaymentMethod.PointOfSale],
-            buildPrices: () => [ProductPrice.create({ name: 'Steun ons', price: 15_00_00, allowCustomPrice: true })],
+            buildPrices: () => [ProductPrice.create({ name: TranslatedString.create('Steun ons'), price: 15_00_00, allowCustomPrice: true })],
         });
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
@@ -1298,8 +1298,8 @@ function registerWebshopOrderTests() {
             cartEnabled: true,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildPrices: () => [
-                ProductPrice.create({ name: 'Standaard', price: 15_00_00 }),
-                ProductPrice.create({ name: 'Kies zelf', price: 15_00_00, allowCustomPrice: true }),
+                ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 15_00_00 }),
+                ProductPrice.create({ name: TranslatedString.create('Kies zelf'), price: 15_00_00, allowCustomPrice: true }),
             ],
         });
 
@@ -1512,7 +1512,7 @@ async function markProductSoldOut(webshop: Webshop, productName: string) {
     if (!model) {
         throw new Error('Webshop not found');
     }
-    const product = model.products.find(p => p.name === productName);
+    const product = model.products.find(p => p.name.toString() === productName);
     if (!product) {
         throw new Error('Product ' + productName + ' not found');
     }

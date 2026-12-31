@@ -16,6 +16,7 @@ import {
     RecordSettings,
     RecordType,
     Resolution,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { FileStorageMocker } from '../../tests/helpers/FileStorageMocker.js';
@@ -94,7 +95,7 @@ describe('seed.register-uploaded-files', () => {
         const organization = await new OrganizationFactory({}).create();
         const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
         const file = storage.addFile('test/p/' + uuidv4() + '/policy.pdf', { isPrivate: false });
-        webshop.meta.policies = [Policy.create({ name: 'Policy', file })];
+        webshop.meta.policies = [Policy.create({ name: TranslatedString.create('Policy'), file })];
         await webshop.save();
 
         await registerUploadedFiles();

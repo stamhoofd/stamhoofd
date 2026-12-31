@@ -19,9 +19,9 @@ function createLocalFetcher<T extends { id: string }>(objects: T[], getText: (ob
 function createDuplicateDate(products: Product[]) {
     const ids = new Map<string, Set<string>>();
     for (const { id, name } of products) {
-        ids.set(name, (ids.get(name) ?? new Set()).add(id));
+        ids.set(name.toString(), (ids.get(name.toString()) ?? new Set()).add(id));
     }
-    return (product: Product) => (ids.get(product.name)?.size ?? 0) > 1 ? getProductDate(product) : undefined;
+    return (product: Product) => (ids.get(product.name.toString())?.size ?? 0) > 1 ? getProductDate(product) : undefined;
 }
 
 /** Finds an article on its date, such as “za 13”, “zaterdag” or “maart”. */
@@ -33,11 +33,11 @@ function getSearchText(name: string, product: Product) {
 export function createProductsRelationFetcher(products: Product[]) {
     const getDuplicateDate = createDuplicateDate(products);
     return new RelationFetcher<Product, string>({
-        fetcher: createLocalFetcher(products, product => getSearchText(product.name, product)),
+        fetcher: createLocalFetcher(products, product => getSearchText(product.name.toString(), product)),
         limit: products.length + 1,
         getName: (product) => {
             const date = getDuplicateDate(product);
-            return date ? `${product.name} (${date})` : product.name;
+            return date ? `${product.name.toString()} (${date})` : product.name.toString();
         },
         getDescription: product => getDuplicateDate(product) ? '' : getProductDate(product) ?? '',
         getValue: product => product.id,
@@ -51,7 +51,7 @@ export type ProductPriceOption = { id: string; product: Product; price: ProductP
 /** The prices of the articles that have several prices. */
 export function createProductPricesRelationFetcher(options: ProductPriceOption[]) {
     const getDuplicateDate = createDuplicateDate(options.map(({ product }) => product));
-    const getName = ({ product, price }: ProductPriceOption) => getProductPriceName(product.name, [getDuplicateDate(product), price.name].filter(Boolean).join(', '));
+    const getName = ({ product, price }: ProductPriceOption) => getProductPriceName(product.name.toString(), [getDuplicateDate(product), price.name.toString()].filter(Boolean).join(', '));
 
     return new RelationFetcher<ProductPriceOption, string>({
         fetcher: createLocalFetcher(options, option => getSearchText(getName(option), option.product)),

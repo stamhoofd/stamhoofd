@@ -2,7 +2,7 @@ import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
 import type { OptionMenu } from '@stamhoofd/structures';
-import { Address, Organization, PrivateWebshop, Product } from '@stamhoofd/structures';
+import { Address, Organization, PrivateWebshop, Product, TranslatedString } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -15,7 +15,7 @@ test('a new choice menu starts without a name for the menu and its first option'
 
     render(EditProductBox, {
         props: {
-            product: Product.create({ name: 'Hamburger' }),
+            product: Product.create({ name: TranslatedString.create('Hamburger') }),
             webshop: PrivateWebshop.create({}),
             isNew: true,
             errorBox: null,
@@ -42,8 +42,8 @@ test('a new choice menu starts without a name for the menu and its first option'
     const view = await (loader.properties.promise as () => Promise<ComponentWithProperties>)();
     const optionMenu = view.properties.optionMenu as OptionMenu;
 
-    expect(optionMenu.name).toBe('');
-    expect(optionMenu.options.map(o => o.name)).toEqual(['']);
+    expect(optionMenu.name.toString()).toBe('');
+    expect(optionMenu.options.map(o => o.name.toString())).toEqual(['']);
 });
 
 test.each([
@@ -52,7 +52,7 @@ test.each([
 ])('offers the UiTPAS social tariff only to Belgian organizations ($country)', async ({ country, offered }) => {
     render(EditProductBox, {
         props: {
-            product: Product.create({ name: 'Ticket' }),
+            product: Product.create({ name: TranslatedString.create('Ticket') }),
             webshop: PrivateWebshop.create({}),
             isNew: true,
             errorBox: null,

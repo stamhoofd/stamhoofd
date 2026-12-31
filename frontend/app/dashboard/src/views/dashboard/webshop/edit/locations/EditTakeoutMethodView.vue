@@ -11,13 +11,9 @@
 
         <div class="split-inputs">
             <div>
-                <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%T2`)">
-                    <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%T3`)">
-                </STInputBox>
+                <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%T2`)" :placeholder="$t(`%T3`)" :autofocus="isNew" />
 
-                <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)">
-                    <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%T4`)" />
-                </STInputBox>
+                <TTextarea v-model="description" error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)" :placeholder="$t(`%T4`)" />
             </div>
             <div>
                 <AddressInput v-model="address" :validator="errors.validator" :required="true" :title="$t(`%Cn`)" />
@@ -34,6 +30,8 @@
 </template>
 
 <script lang="ts" setup>
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
@@ -41,7 +39,6 @@ import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import type { WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlots } from '@stamhoofd/structures';
@@ -96,7 +93,7 @@ async function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze locatie verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze locatie verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%ZmC'),
         availabilityDelay: 2_000,

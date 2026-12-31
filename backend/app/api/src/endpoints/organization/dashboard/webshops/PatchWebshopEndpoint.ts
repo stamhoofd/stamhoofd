@@ -16,10 +16,7 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 
 import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
-import {
-    sanitizeRichText,
-    sanitizeTranslatedRichText,
-} from '../../../../helpers/RichTextSanitizer.js';
+import { sanitizeTranslatedRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { WebshopCrowdfundingService } from '../../../../services/WebshopCrowdfundingService.js';
 
@@ -115,7 +112,7 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                     }
                     const product = webshop.products.find((p) => p.id === changed.id);
                     if (product) {
-                        sanitizeRichText(product.description);
+                        sanitizeTranslatedRichText(product.description);
                     }
                 }
             }

@@ -27,8 +27,8 @@ function getCombination(chosen: CartItemOption[], findOption: ReturnType<typeof 
     const menus = options.map(({ optionMenu }) => getMenuKey(optionMenu));
     const choices = options
         .map(({ option, optionMenu }, index) => ({
-            id: `${menus[index]}\n${normalizeName(option.name)}`,
-            name: option.name,
+            id: `${menus[index]}\n${normalizeName(option.name.toString())}`,
+            name: option.name.toString(),
             menu: menus.indexOf(menus[index]),
             // An option that was removed from the webshop comes first
             index: optionMenu.options.findIndex(({ id }) => id === option.id),
@@ -74,7 +74,7 @@ export type StatisticsCategory = {
 
 /** Splits the rows of articles into the categories of the webshop, with the articles in no category at the end. */
 function splitCategories(rows: StatisticsRow[], webshop: PrivateWebshop | null, getTotal: (rows: StatisticsRow[], includes: (productId: string) => boolean) => StatisticsCategory['total']): StatisticsCategory[] {
-    const names = new Map((webshop?.products ?? []).map(product => [product.id, product.name]));
+    const names = new Map((webshop?.products ?? []).map(product => [product.id, product.name.toString()]));
     const getCategory = (id: string, name: string, includes: (productId: string) => boolean): StatisticsCategory => {
         const included = rows.filter(row => includes(row.id));
         return {
@@ -88,7 +88,7 @@ function splitCategories(rows: StatisticsRow[], webshop: PrivateWebshop | null, 
     };
     const used = new Set((webshop?.categories ?? []).flatMap(category => category.productIds));
     return [
-        ...(webshop?.categories ?? []).map(category => getCategory(category.id, category.name, id => category.productIds.includes(id))),
+        ...(webshop?.categories ?? []).map(category => getCategory(category.id, category.name.toString(), id => category.productIds.includes(id))),
         getCategory('other', $t('%mV'), id => !used.has(id)),
     ].filter(category => category.rows.length > 0);
 }
@@ -107,7 +107,7 @@ function createPriceNamer(webshop: PrivateWebshop | null) {
     const findProduct = createProductFinder(webshop);
     return ({ product, productPrice }: CartItem) => {
         const current = findProduct(product);
-        return (current.prices.find(({ id }) => id === productPrice.id) ?? productPrice).name || current.name;
+        return (current.prices.find(({ id }) => id === productPrice.id) ?? productPrice).name.fallback(current.name.toString());
     };
 }
 
@@ -128,7 +128,7 @@ function createProductRow(webshop: PrivateWebshop | null) {
         let row = rows.get(product.id);
         if (!row) {
             const current = findProduct(product);
-            row = { id: current.id, name: current.name, description: getProductDate(current), thumbnail: getProductThumbnail(current) };
+            row = { id: current.id, name: current.name.toString(), description: getProductDate(current), thumbnail: getProductThumbnail(current) };
             rows.set(product.id, row);
         }
         return row;
@@ -205,7 +205,7 @@ const optionKeys = new WeakMap<OptionMenu, string>();
 function getOptionKey(menu: OptionMenu) {
     let key = optionKeys.get(menu);
     if (key === undefined) {
-        key = menu.options.map(option => normalizeName(option.name)).sort().join('\n');
+        key = menu.options.map(option => normalizeName(option.name.toString())).sort().join('\n');
         optionKeys.set(menu, key);
     }
     return key;
@@ -213,7 +213,7 @@ function getOptionKey(menu: OptionMenu) {
 
 /** The same for menus that only differ in their number. */
 function getMenuKey(menu: OptionMenu) {
-    return `${getUnnumberedName(menu.name)}\n${getOptionKey(menu)}`;
+    return `${getUnnumberedName(menu.name.toString())}\n${getOptionKey(menu)}`;
 }
 
 /**

@@ -256,7 +256,7 @@ describe('WebshopMetaData.customerSettings 418 <-> 419', () => {
 
             const patched = meta.patch(decodePatch({ name: 'Nieuwe naam' }, oldVersion));
 
-            expect(patched.name).toBe('Nieuwe naam');
+            expect(patched.name.toString()).toBe('Nieuwe naam');
             expect(patched.customerSettings.phone).toBe(Optional);
             expect(patched.customerSettings.birthDay).toBe(Required);
         });

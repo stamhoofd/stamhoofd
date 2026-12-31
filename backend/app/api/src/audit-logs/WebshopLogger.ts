@@ -29,7 +29,7 @@ export const WebshopLogger = new ModelLogger(Webshop, {
                 'w',
                 AuditLogReplacement.create({
                     id: model.id,
-                    value: model.meta.name,
+                    value: model.meta.name.toString(),
                     type: AuditLogReplacementType.Webshop,
                 }),
             ],

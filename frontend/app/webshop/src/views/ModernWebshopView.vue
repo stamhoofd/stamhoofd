@@ -10,7 +10,7 @@
                 </figure>
 
                 <div class="content">
-                    <h1>{{ webshop.meta.title || webshop.meta.name }}</h1>
+                    <h1>{{ webshop.meta.title.fallback(webshop.meta.name.toString()) }}</h1>
 
                     <template v-if="webshop.meta.crowdfunding">
                         <CrowdfundingBar :crowdfunding="webshop.meta.crowdfunding" />
@@ -53,7 +53,7 @@
         <!-- Ordering happens next to the content (below it on small screens) -->
         <template v-if="showPreview" #preview>
             <!-- Only next to the content (wide) the ordering part gets a title: below the content it follows the title of the webshop -->
-            <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" :title="previewWide ? (webshop.meta.orderTitle || embeddedCartItem.product.name) : ''" />
+            <CartItemView v-if="embeddedCartItem" ref="embeddedForm" :key="embeddedCartItem.id" :cart-item="embeddedCartItem" :old-item="embeddedCartItem" :checkout="checkout" :webshop="webshop" :save-handler="onAddEmbeddedItem" :live-save-handler="saveLiveCartItem" :embedded="true" :title="previewWide ? webshop.meta.orderTitle.fallback(embeddedCartItem.product.name.toString()) : ''" />
             <WebshopProducts v-else ref="productsPart" :webshop="webshop" :list-title="previewWide ? orderListTitle : ''" :checkout="checkout" :products="products" :categories="categories" :save-handler="onAddItem" @click="hideCartToast" @open-single-product="openSingleProduct" @start-bulk-order="startBulkOrder" />
             <WebshopCartButton v-if="showCartButton" :count="cartCount" @open="showCart().catch(reportCaughtException('browser.webshop.open_cart'))" />
             <WebshopPlatformFooter />
@@ -147,7 +147,7 @@ useMetaInfo({
         {
             id: 'og:title',
             name: 'og:title',
-            content: webshopManager.webshop.meta.title ?? webshopManager.webshop.meta.name,
+            content: webshopManager.webshop.meta.title.fallback(webshopManager.webshop.meta.name.toString()),
         },
         {
             id: 'og:image',
@@ -332,7 +332,7 @@ const products = computed(() => getVisibleProducts(webshop.value));
 const hasDescription = computed(() => !webshop.value.meta.description.isEmpty);
 
 // Next to the content, above the products. The embedded form defaults to the name of the product instead
-const orderListTitle = computed(() => webshop.value.meta.orderTitle || getProductListTitle(webshop.value));
+const orderListTitle = computed(() => webshop.value.meta.orderTitle.fallback(getProductListTitle(webshop.value)));
 
 /**
  * Single mode with one product: the order form is shown on the page itself instead of an order button.

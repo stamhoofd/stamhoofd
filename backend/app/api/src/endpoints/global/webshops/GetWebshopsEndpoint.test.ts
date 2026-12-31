@@ -13,6 +13,8 @@ import {
     WebshopFactory,
 } from '@stamhoofd/models';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
+import { Language } from '@stamhoofd/types/Language';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
@@ -23,6 +25,7 @@ import {
     ResourcePermissions,
     SeatingPlan,
     SortItemDirection,
+    TranslatedString,
     Webshop as WebshopStruct,
     WebshopMetaData,
     WebshopStatus,
@@ -606,6 +609,61 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
             expect(allIds).toEqual(allSorted);
         });
 
+        test('Filters and sorts on the name in the language of the request', async () => {
+            TestUtils.setEnvironment('locales', {
+                [Country.Belgium]: [Language.Dutch, Language.English],
+            });
+
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const party = await new WebshopFactory({ organizationId: organization.id }).create();
+            party.meta.name = TranslatedString.create({ nl: 'Zomerfeest', en: 'Annual party' });
+            await party.save();
+            const dinner = await new WebshopFactory({ organizationId: organization.id }).create();
+            dinner.meta.name = TranslatedString.create({ nl: 'Avondmaal', en: 'Winter dinner' });
+            await dinner.save();
+
+            const getIds = async (language: Language, query: LimitedFilteredRequest) => {
+                const ids: string[] = [];
+                let next: LimitedFilteredRequest | undefined = query;
+                while (next) {
+                    const request = Request.get({
+                        path: baseUrl,
+                        host: organization.getApiHost(),
+                        query: next,
+                        headers: {
+                            authorization: 'Bearer ' + token.accessToken,
+                            'accept-language': language,
+                        },
+                    });
+                    const response = await testServer.test(endpoint, request);
+                    ids.push(...response.body.results.map((w: { id: string }) => w.id));
+                    next = response.body.next;
+                }
+                return ids;
+            };
+            const sorted = new LimitedFilteredRequest({
+                sort: [
+                    { key: 'name', order: SortItemDirection.ASC },
+                    { key: 'id', order: SortItemDirection.ASC },
+                ],
+                limit: 1,
+            });
+            const search = new LimitedFilteredRequest({
+                filter: { name: { $contains: 'zomer' } },
+                limit: 10,
+            });
+
+            expect(await getIds(Language.Dutch, sorted)).toEqual([dinner.id, party.id]);
+            expect(await getIds(Language.English, sorted)).toEqual([party.id, dinner.id]);
+            expect(await getIds(Language.Dutch, search)).toEqual([party.id]);
+        });
+
         test('Sorting by name is stable across pages', async () => {
             const organization = await new OrganizationFactory({}).create();
 
@@ -658,7 +716,7 @@ describe('Endpoint.GetWebshopsEndpoint', () => {
 
             // Verify sorted order matches expected alphabetical order
             const expectedOrder = webshops
-                .sort((a, b) => a.meta.name.localeCompare(b.meta.name))
+                .sort((a, b) => a.meta.name.toString().localeCompare(b.meta.name.toString()))
                 .map((w) => w.id);
             expect(allResults).toEqual(expectedOrder);
         });

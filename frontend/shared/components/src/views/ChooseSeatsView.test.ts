@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductsSelector, ProductType, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatMarkings, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductType, ProductsSelector, SeatMarkings, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TranslatedString, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -22,8 +22,8 @@ const section = SeatingPlanSection.create({
 const standard = SeatingPlanCategory.create({ id: 'standard', name: 'Standaard' });
 const comfort = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00 });
 const crew = SeatingPlanCategory.create({ id: 'crew', name: 'Medewerkers', price: 1_00_00, adminOnly: true });
-const uitpasBasePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
-const uitpasPrice = ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: uitpasBasePrice.id, uitpasReducesExtraCosts: true });
+const uitpasBasePrice = ProductPrice.create({ name: TranslatedString.create('Basistarief'), price: 20_00_00 });
+const uitpasPrice = ProductPrice.create({ name: TranslatedString.create('Kansentarief'), price: 4_00_00, uitpasBaseProductPriceId: uitpasBasePrice.id, uitpasReducesExtraCosts: true });
 const unused = SeatingPlanCategory.create({ id: 'unused', name: 'Balkon', price: 3_00_00 });
 
 function seat(label: string) {
@@ -42,7 +42,7 @@ function renderView({ seats = [], admin = false, price = ProductPrice.create({ p
     uitpasRequest?: () => Promise<{ data: { prices: number[] } }>;
 } = {}) {
     const seatingPlan = SeatingPlan.create({ sections: [section], categories, ...plan });
-    const product = Product.create({ name: 'Zaterdag', type: ProductType.Ticket, prices: uitpasRequest ? [uitpasBasePrice, price] : [price], seatingPlanId: seatingPlan.id, uitpasEvent: uitpasRequest ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Zaterdag' }) : null });
+    const product = Product.create({ name: TranslatedString.create('Zaterdag'), type: ProductType.Ticket, prices: uitpasRequest ? [uitpasBasePrice, price] : [price], seatingPlanId: seatingPlan.id, uitpasEvent: uitpasRequest ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Zaterdag' }) : null });
     const defaultDiscounts = discount
         ? [Discount.create({
                 productDiscounts: [ProductDiscountSettings.create({

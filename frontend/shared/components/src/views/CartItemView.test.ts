@@ -1,4 +1,4 @@
-import { CartItem, CartItemOption, Checkout, Option, OptionMenu, Product, ProductDateRange, ProductPrice, ProductType, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { CartItem, CartItemOption, Checkout, Option, OptionMenu, Product, ProductDateRange, ProductPrice, ProductType, TranslatedString, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
@@ -38,8 +38,8 @@ function renderCartItemView(props: InstanceType<typeof CartItemView>['$props'], 
 
 test('live editing stops saving when the item no longer changes, although saving recalculates its prices', async () => {
     const product = Product.create({
-        name: 'Ticket',
-        prices: [ProductPrice.create({ name: 'Volwassen', price: 1000 }), ProductPrice.create({ name: 'Kind', price: 500 })],
+        name: TranslatedString.create('Ticket'),
+        prices: [ProductPrice.create({ name: TranslatedString.create('Volwassen'), price: 1000 }), ProductPrice.create({ name: TranslatedString.create('Kind'), price: 500 })],
         // Like the existing webshops that order one at a time: the amount can still be chosen
         allowMultiple: true,
     });
@@ -68,10 +68,10 @@ test('live editing stops saving when the item no longer changes, although saving
 });
 
 test('live editing only stores UiTPAS numbers on the item while a UiTPAS price is selected', async () => {
-    const basePrice = ProductPrice.create({ name: 'Volwassen', price: 1000 });
-    const uitpasPrice = ProductPrice.create({ name: 'UiTPAS', price: 250, uitpasBaseProductPriceId: basePrice.id });
+    const basePrice = ProductPrice.create({ name: TranslatedString.create('Volwassen'), price: 1000 });
+    const uitpasPrice = ProductPrice.create({ name: TranslatedString.create('UiTPAS'), price: 250, uitpasBaseProductPriceId: basePrice.id });
     // Like the existing webshops that order one at a time: the amount can still be chosen
-    const product = Product.create({ name: 'Ticket', prices: [basePrice, uitpasPrice], allowMultiple: true });
+    const product = Product.create({ name: TranslatedString.create('Ticket'), prices: [basePrice, uitpasPrice], allowMultiple: true });
     const webshop = Webshop.create({ products: [product], meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Single }) });
 
     const checkout = reactive(Checkout.create({})) as Checkout;
@@ -95,7 +95,7 @@ test('live editing only stores UiTPAS numbers on the item while a UiTPAS price i
 
 test('a ticket without a location still shows its date', async () => {
     const dateRange = ProductDateRange.create({ startDate: new Date(2026, 10, 14, 20), endDate: new Date(2026, 10, 14, 23) });
-    const product = Product.create({ name: 'Ticket', type: ProductType.Ticket, dateRange, location: null, prices: [ProductPrice.create({ price: 1000 })] });
+    const product = Product.create({ name: TranslatedString.create('Ticket'), type: ProductType.Ticket, dateRange, location: null, prices: [ProductPrice.create({ price: 1000 })] });
     const webshop = Webshop.create({ products: [product], meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Bulk }) });
     const checkout = Checkout.create({});
     const cartItem = CartItem.createDefault(product, checkout.cart, webshop, { admin: false });
@@ -109,11 +109,11 @@ test('a ticket without a location still shows its date', async () => {
  * A ticket of € 20 without a seating plan, with a social tariff of € 4, and a chosen option of € 3
  */
 function renderUitpasTicket({ reduces, tariffShare, linked = true, admin = false }: { reduces: boolean; tariffShare: number; linked?: boolean; admin?: boolean }) {
-    const basePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
-    const uitpasPrice = ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: basePrice.id, uitpasReducesExtraCosts: reduces });
-    const optionMenu = OptionMenu.create({ name: 'Drankje', options: [Option.create({ name: 'Cocktail', price: 3_00_00 }), Option.create({ name: 'Water' })] });
+    const basePrice = ProductPrice.create({ name: TranslatedString.create('Basistarief'), price: 20_00_00 });
+    const uitpasPrice = ProductPrice.create({ name: TranslatedString.create('Kansentarief'), price: 4_00_00, uitpasBaseProductPriceId: basePrice.id, uitpasReducesExtraCosts: reduces });
+    const optionMenu = OptionMenu.create({ name: TranslatedString.create('Drankje'), options: [Option.create({ name: TranslatedString.create('Cocktail'), price: 3_00_00 }), Option.create({ name: TranslatedString.create('Water') })] });
     const product = Product.create({
-        name: 'Voorstelling',
+        name: TranslatedString.create('Voorstelling'),
         prices: [basePrice, uitpasPrice],
         optionMenus: [optionMenu],
         uitpasEvent: linked ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Voorstelling' }) : null,

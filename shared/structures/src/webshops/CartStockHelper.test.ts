@@ -3,6 +3,7 @@ import { CartItem, CartItemOption } from './CartItem.js';
 import { CartStockHelper } from './CartStockHelper.js';
 import { Option, OptionMenu, Product, ProductPrice } from './Product.js';
 import { Webshop } from './Webshop.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 describe('Structure.CartStockHelper', () => {
     /**
@@ -11,11 +12,18 @@ describe('Structure.CartStockHelper', () => {
      */
     describe('ignores items with a negative amount in the cart', () => {
         function setup() {
-            const option = Option.create({ name: 'Option', stock: 2 });
-            const optionMenu = OptionMenu.create({ name: 'Menu', options: [option] });
-            const productPrice = ProductPrice.create({ name: 'Price', price: 5_0000, stock: 2 });
+            const option = Option.create({ name: TranslatedString.create('Option'), stock: 2 });
+            const optionMenu = OptionMenu.create({
+                name: TranslatedString.create('Menu'),
+                options: [option],
+            });
+            const productPrice = ProductPrice.create({
+                name: TranslatedString.create('Price'),
+                price: 5_0000,
+                stock: 2,
+            });
             const product = Product.create({
-                name: 'Product',
+                name: TranslatedString.create('Product'),
                 stock: 2,
                 maxPerOrder: 2,
                 prices: [productPrice],

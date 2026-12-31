@@ -52,7 +52,7 @@ test.describe('Cropping the images of a webshop', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name, exact: true }).click();
     }
 
@@ -66,7 +66,7 @@ test.describe('Cropping the images of a webshop', () => {
 
     test('a cropped product photo keeps its place between the other photos', async ({ page }) => {
         await openSettings(page, 'Productaanbod');
-        await page.getByRole('heading', { name: webshop.products[0].name, exact: true }).click();
+        await page.getByRole('heading', { name: webshop.products[0].name.toString(), exact: true }).click();
         const editor = getImageEditor(page);
         const product = page.locator('.edit-product-box');
         const photos = product.locator('.st-list-item').filter({ has: page.locator('.product-image-preview') });

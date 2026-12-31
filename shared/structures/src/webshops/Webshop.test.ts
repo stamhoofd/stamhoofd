@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Product, ProductPrice } from './Product.js';
 import { PrivateWebshop, Webshop, WebshopPreview } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 function createWebshop({
     orderMode,
@@ -16,10 +17,13 @@ function createWebshop({
         meta: WebshopMetaData.create({ orderMode }),
         products: products ?? [
             Product.create({
-                name: 'A',
-                prices: [ProductPrice.create({ name: 'A1' }), ProductPrice.create({ name: 'A2' })],
+                name: TranslatedString.create('A'),
+                prices: [
+                    ProductPrice.create({ name: TranslatedString.create('A1') }),
+                    ProductPrice.create({ name: TranslatedString.create('A2') }),
+                ],
             }),
-            Product.create({ name: 'B' }),
+            Product.create({ name: TranslatedString.create('B') }),
         ],
     });
 }
@@ -56,7 +60,7 @@ describe('Webshop.orderMode', () => {
     it('keeps a cart for a single unique product', () => {
         const webshop = createWebshop({
             orderMode: WebshopOrderMode.Cart,
-            products: [Product.create({ name: 'Only' })],
+            products: [Product.create({ name: TranslatedString.create('Only') })],
         });
         expect(webshop.canEnableCart).toBe(false);
         expect(webshop.orderMode).toBe(WebshopOrderMode.Cart);
@@ -65,7 +69,7 @@ describe('Webshop.orderMode', () => {
 });
 
 describe('Webshop.allowsMultiple', () => {
-    const product = Product.create({ name: 'Only' });
+    const product = Product.create({ name: TranslatedString.create('Only') });
 
     it('follows the chosen order mode for a product without its own setting', () => {
         expect(
@@ -87,7 +91,10 @@ describe('Webshop.allowsMultiple', () => {
     });
 
     it('uses the setting of the product when it has one', () => {
-        const legacy = Product.create({ name: 'Legacy', allowMultiple: true });
+        const legacy = Product.create({
+            name: TranslatedString.create('Legacy'),
+            allowMultiple: true,
+        });
         expect(
             createWebshop({
                 orderMode: WebshopOrderMode.Single,
@@ -95,7 +102,10 @@ describe('Webshop.allowsMultiple', () => {
             }).allowsMultiple(legacy),
         ).toBe(true);
 
-        const unique = Product.create({ name: 'Unique', allowMultiple: false });
+        const unique = Product.create({
+            name: TranslatedString.create('Unique'),
+            allowMultiple: false,
+        });
         expect(
             createWebshop({ orderMode: WebshopOrderMode.Cart, products: [unique] }).allowsMultiple(
                 unique,
@@ -116,9 +126,9 @@ describe('Webshop.products 423 <-> 424', () => {
 
     function createProducts() {
         return [
-            Product.create({ name: 'Follows', allowMultiple: null }),
-            Product.create({ name: 'Multiple', allowMultiple: true }),
-            Product.create({ name: 'Unique', allowMultiple: false }),
+            Product.create({ name: TranslatedString.create('Follows'), allowMultiple: null }),
+            Product.create({ name: TranslatedString.create('Multiple'), allowMultiple: true }),
+            Product.create({ name: TranslatedString.create('Unique'), allowMultiple: false }),
         ];
     }
 
@@ -156,7 +166,9 @@ describe('Webshop.products 423 <-> 424', () => {
 
     it('sends a patch of the products to an older client unchanged', () => {
         const patch = PrivateWebshop.patch({});
-        patch.products.addPut(Product.create({ name: 'Nieuw', allowMultiple: null }));
+        patch.products.addPut(
+            Product.create({ name: TranslatedString.create('Nieuw'), allowMultiple: null }),
+        );
         expect(() => patch.encode({ version: 423 })).not.toThrow();
     });
 });

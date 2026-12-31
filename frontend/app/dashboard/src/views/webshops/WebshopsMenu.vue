@@ -80,7 +80,7 @@ const visibleWebshops = computed(() =>
         .sort((a, b) =>
             Sorter.stack(
                 Sorter.byBooleanValue(b.isClosed(), a.isClosed()),
-                Sorter.byStringValue(a.meta.name, b.meta.name),
+                Sorter.byStringValue(a.meta.name.toString(), b.meta.name.toString()),
             ),
         ),
 );

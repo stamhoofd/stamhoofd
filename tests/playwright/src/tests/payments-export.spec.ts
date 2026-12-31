@@ -341,7 +341,7 @@ test.describe('Payments Excel export @payments-export', () => {
         const adminContext = await browser.newContext();
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         // Bob paid at the desk, so his order is paid right away. The admin marks Jane's transfer as received.
         const ordersView = new WebshopOrdersView(adminPage);

@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="(e: TouchEvent | MouseEvent) => showContextMenu(e)" :selectable="true" class="right-stack" @click="editCategory()" @contextmenu.prevent="showContextMenu">
         <h2 class="style-title-list">
-            {{ category.name || 'Naamloos' }}
+            {{ category.name.fallback($t('%CL')) }}
         </h2>
 
         <p v-if="!category.productIds.length" class="style-description">
@@ -60,7 +60,7 @@ function moveDown() {
 }
 
 async function onDelete(keepArticles = false) {
-    const name = props.category.name || $t('%CL');
+    const name = props.category.name.fallback($t('%CL'));
     if (!(await CenteredMessage.confirm({
         title: keepArticles ? $t('%Zm4', { name }) : $t('‘{name}’ en artikels verwijderen?', { name }),
         confirmText: $t('%CJ'),

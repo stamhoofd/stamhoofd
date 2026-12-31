@@ -6,7 +6,7 @@ import type { Image, Organization, OrganizationMetaData, Webshop, WebshopMetaDat
  */
 export function getWebshopIdentity(organization: Organization, webshop?: Webshop | null): { metaData: OrganizationMetaData | WebshopMetaData; name: string } {
     if (webshop?.meta.useLogo) {
-        return { metaData: webshop.meta, name: webshop.meta.name };
+        return { metaData: webshop.meta, name: webshop.meta.name.toString() };
     }
     return { metaData: organization.meta, name: organization.name };
 }

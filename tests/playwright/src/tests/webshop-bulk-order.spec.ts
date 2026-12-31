@@ -9,7 +9,8 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, RichText, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, RichText, STPackageBundle, SeatingPlanCategory, Token as TokenStruct, TranslatedString, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -46,10 +47,10 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
 
 function mealMenu() {
     return OptionMenu.create({
-        name: 'Maaltijd',
+        name: TranslatedString.create('Maaltijd'),
         multipleChoice: false,
         autoSelectFirst: false,
-        options: [Option.create({ name: 'Vegetarisch' }), Option.create({ name: 'Vlees', price: 2_00_00 })],
+        options: [Option.create({ name: TranslatedString.create('Vegetarisch') }), Option.create({ name: TranslatedString.create('Vlees'), price: 2_00_00 })],
     });
 }
 
@@ -82,17 +83,17 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: ({ seatingPlanId }) => [
                 Product.create({
-                    name: 'Voorstelling',
+                    name: TranslatedString.create('Voorstelling'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                     seatingPlanId,
                 }),
                 Product.create({
-                    name: 'Workshop',
+                    name: TranslatedString.create('Workshop'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                     optionMenus: [mealMenu()],
-                    customFields: [WebshopField.create({ name: 'Naam op badge', required: true })],
+                    customFields: [WebshopField.create({ name: TranslatedString.create('Naam op badge'), required: true })],
                 }),
             ],
         });
@@ -130,11 +131,11 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         // The units with the same choices are one item in the order
         const items = orders[0].data.cart.items;
         expect(items).toHaveLength(2);
-        const seated = items.find(i => i.product.name === 'Voorstelling')!;
+        const seated = items.find(i => i.product.name.toString() === 'Voorstelling')!;
         expect(seated.amount).toBe(2);
         expect(seated.seats).toHaveLength(2);
-        const workshop = items.find(i => i.product.name === 'Workshop')!;
-        expect(workshop.options[0].option.name).toBe('Vlees');
+        const workshop = items.find(i => i.product.name.toString() === 'Workshop')!;
+        expect(workshop.options[0].option.name.toString()).toBe('Vlees');
         expect(workshop.fieldAnswers[0].answer).toBe('Alice');
         expect(orders[0].data.totalPrice).toBe(2 * (10_00_00 + 3_00_00) + 5_00_00 + 2_00_00);
     });
@@ -174,16 +175,16 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Lidkaart',
+                    name: TranslatedString.create('Lidkaart'),
                     // Shows an info button in the row, before the checkbox
-                    description: RichText.create({ text: 'Geldig tot het einde van het jaar' }),
+                    description: TranslatedRichText.create(RichText.create({ text: 'Geldig tot het einde van het jaar' })),
                     allowMultiple: false,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 3_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 3_00_00 })],
                 }),
                 Product.create({
-                    name: 'Abonnement',
+                    name: TranslatedString.create('Abonnement'),
                     allowMultiple: false,
-                    prices: [ProductPrice.create({ name: 'Maandelijks', price: 10_00_00 }), ProductPrice.create({ name: 'Jaarlijks', price: 100_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Maandelijks'), price: 10_00_00 }), ProductPrice.create({ name: TranslatedString.create('Jaarlijks'), price: 100_00_00 })],
                 }),
             ],
         });
@@ -238,9 +239,9 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: ({ seatingPlanId }) => [
                 Product.create({
-                    name: 'Voorstelling',
+                    name: TranslatedString.create('Voorstelling'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                     seatingPlanId,
                     optionMenus: [mealMenu()],
                 }),
@@ -281,7 +282,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
         expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
-        expect(orders[0].data.cart.items[0].options[0].option.name).toBe('Vegetarisch');
+        expect(orders[0].data.cart.items[0].options[0].option.name.toString()).toBe('Vegetarisch');
     });
 
     test('Only shows a seat error in the product list when a chosen seat got taken', async ({ page }) => {
@@ -295,15 +296,15 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: ({ seatingPlanId }) => [
                 Product.create({
-                    name: 'Matinee',
+                    name: TranslatedString.create('Matinee'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                     seatingPlanId,
                 }),
                 Product.create({
-                    name: 'Voorstelling',
+                    name: TranslatedString.create('Voorstelling'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                 }),
             ],
         });
@@ -353,9 +354,9 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: ({ seatingPlanId }) => [
                 Product.create({
-                    name: 'Voorstelling',
+                    name: TranslatedString.create('Voorstelling'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                     seatingPlanId,
                 }),
             ],
@@ -401,15 +402,15 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: ({ seatingPlanId }) => [
                 Product.create({
-                    name: 'Voorstelling',
+                    name: TranslatedString.create('Voorstelling'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 10_00_00 })],
                     seatingPlanId,
                 }),
                 Product.create({
-                    name: 'Nabespreking',
+                    name: TranslatedString.create('Nabespreking'),
                     type: ProductType.Ticket,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                     seatingPlanId,
                     optionMenus: [mealMenu()],
                 }),
@@ -462,9 +463,9 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Workshop',
+                    name: TranslatedString.create('Workshop'),
                     stock: 3,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                     optionMenus: [mealMenu()],
                 }),
             ],
@@ -502,7 +503,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         // Both units have the same choices: one item in the order
         expect(orders[0].data.cart.items).toHaveLength(1);
         expect(orders[0].data.cart.items[0].amount).toBe(2);
-        expect(orders[0].data.cart.items[0].options[0].option.name).toBe('Vegetarisch');
+        expect(orders[0].data.cart.items[0].options[0].option.name.toString()).toBe('Vegetarisch');
     });
 
     test('Shows the name error when a participant is left without a name', async ({ page }) => {
@@ -514,9 +515,9 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -553,8 +554,8 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Workshop',
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    name: TranslatedString.create('Workshop'),
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                     optionMenus: [mealMenu()],
                 }),
             ],
@@ -706,7 +707,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Productaanbod' }).click();
 
         await expect(page.getByTestId('order-mode-cart').locator('input')).toBeChecked();

@@ -74,7 +74,7 @@ const productInfo = computed(() => {
         parts.push(Formatter.capitalizeFirstLetter(product.value.dateRange.toString()));
     }
     if (product.value.location) {
-        parts.push(product.value.location.name);
+        parts.push(product.value.location.name.toString());
     }
     return parts.join(' • ');
 });

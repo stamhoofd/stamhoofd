@@ -8,13 +8,9 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$t(`%LT`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%LT`)" enterkeyhint="next" :autofocus="isNew" />
 
-        <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%Rx`)">
-            <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%Ry`)" />
-        </STInputBox>
+        <TTextarea v-model="description" error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%Rx`)" :placeholder="$t(`%Ry`)" />
 
         <hr>
         <h2 v-if="isTickets">
@@ -40,6 +36,9 @@
 </template>
 
 <script lang="ts" setup>
+import type { TranslatedString } from '@stamhoofd/structures';
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
@@ -47,7 +46,6 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import { useDraggableArrayIds } from '@stamhoofd/components/hooks/useDraggableArray.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -92,14 +90,14 @@ const products = computed(() => {
 
 const name = computed({
     get: () => patchedCategory.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addCategoryPatch(Category.patch({ name }));
     },
 });
 
 const description = computed({
     get: () => patchedCategory.value.description,
-    set: (description: string) => {
+    set: (description: TranslatedString) => {
         addCategoryPatch(Category.patch({ description }));
     },
 });
@@ -161,7 +159,7 @@ function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze categorie verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze categorie verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%Zm5'),
         availabilityDelay: 2_000,

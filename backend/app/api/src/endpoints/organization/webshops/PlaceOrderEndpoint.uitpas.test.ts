@@ -32,11 +32,15 @@ import {
     SeatingPlanRow,
     SeatingPlanSeat,
     SeatingPlanSection,
+    TranslatedString,
     UitpasEventResponse,
     UitpasNumberAndPrice,
     UitpasPriceCheckRequest,
     WebshopMetaData,
 } from '@stamhoofd/structures';
+import { I18n } from '@stamhoofd/backend-i18n';
+import { Language } from '@stamhoofd/types/Language';
+import { Country } from '@stamhoofd/types/Country';
 import { STExpect } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DataValidator } from '@stamhoofd/utility';
@@ -112,15 +116,18 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
                 }),
             ],
         });
-        const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+        const basePrice = ProductPrice.create({
+            name: TranslatedString.create('Regular'),
+            price: 20_00_00,
+        });
         const product = Product.create({
-            name: 'Play',
+            name: TranslatedString.create('Play'),
             type: ProductType.Ticket,
             seatingPlanId: seatingPlan.id,
             prices: [
                 basePrice,
                 ProductPrice.create({
-                    name: 'UiTPAS',
+                    name: TranslatedString.create('UiTPAS'),
                     price: 4_00_00,
                     uitpasBaseProductPriceId: basePrice.id,
                     uitpasReducesExtraCosts: reduces,
@@ -129,10 +136,13 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             ],
             optionMenus: [
                 OptionMenu.create({
-                    name: 'Extras',
+                    name: TranslatedString.create('Extras'),
                     options: [
-                        Option.create({ name: 'Dinner', price: optionPrice }),
-                        Option.create({ name: 'No dinner', price: 0 }),
+                        Option.create({
+                            name: TranslatedString.create('Dinner'),
+                            price: optionPrice,
+                        }),
+                        Option.create({ name: TranslatedString.create('No dinner'), price: 0 }),
                     ],
                 }),
             ],
@@ -146,7 +156,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         return await new WebshopFactory({
             organizationId: organization.id,
             meta: WebshopMetaData.create({
-                name: 'Theatre',
+                name: TranslatedString.create('Theatre'),
                 seatingPlans: [seatingPlan],
                 paymentConfiguration: PaymentConfiguration.create({
                     paymentMethods: [PaymentMethod.PointOfSale],
@@ -163,6 +173,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         webshop: Webshop,
         tariffs: number[] | null = null,
         uitpasTariffId: string | null = null,
+        language: Language = Language.Dutch,
     ) {
         const product = webshop.products[0];
         const section = webshop.meta.seatingPlans[0].sections[0].id;
@@ -201,6 +212,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
                 }),
             }),
         );
+        r.headers['accept-language'] = language;
         const response = await testServer.test(endpoint, r);
         return (await Order.getByID(response.body.order.id))!;
     }
@@ -368,6 +380,32 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             STExpect.errorWithCode('uitpas_social_tariff_price_mismatch'),
         );
         expect(uitpasMocker.ticketSales).toEqual([]);
+    });
+
+    test('Ticket sales are not registered again in another language', async () => {
+        const webshop = await createWebshop({ linked: true, reduces: true });
+        webshop.products[0].name = TranslatedString.create({
+            [Language.Dutch]: 'Toneel',
+            [Language.English]: 'Play',
+        });
+        await webshop.save();
+        const order = await placeOrder(webshop, [8_75_00, 7_50_00], null, Language.English);
+        const getIds = async () =>
+            (await WebshopUitpasNumber.select().where('orderId', order.id).fetch()).map(
+                ({ id, basePriceLabel }) => ({ id, basePriceLabel }),
+            );
+        const before = await getIds();
+        expect(before.map((row) => row.basePriceLabel)).toEqual([
+            'Play - Regular',
+            'Play - Regular',
+        ]);
+
+        await I18n.runWithLocale(new I18n(Language.Dutch, Country.Belgium), async () => {
+            await UitpasService.updateTicketSales(order);
+        });
+
+        expect(await getIds()).toEqual(before);
+        expect(uitpasMocker.ticketSales).toHaveLength(2);
     });
 
     test('Changing the option of an order registers the new full price', async () => {
@@ -596,7 +634,7 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
     });
 
     test('An order can not have too many UiTPAS numbers', async () => {
-        const product = Product.create({ name: 'Play' });
+        const product = Product.create({ name: TranslatedString.create('Play') });
         const item = CartItem.create({
             product,
             productPrice: product.prices[0],

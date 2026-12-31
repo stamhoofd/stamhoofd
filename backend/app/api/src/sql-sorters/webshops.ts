@@ -6,6 +6,7 @@ import type {
 } from '@stamhoofd/node-sql';
 import { SQL, SQLOrderBy } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
+import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 
 export const webshopSorters: SQLSortDefinitions<Webshop> = new Map<
     string,
@@ -29,11 +30,11 @@ export const webshopSorters: SQLSortDefinitions<Webshop> = new Map<
         'name',
         {
             getValue(a) {
-                return a.meta.name;
+                return a.meta.name.toString();
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: SQL.jsonValue(SQL.column('meta'), '$.value.name', 'CHAR'),
+                    column: new SQLTranslatedString(SQL.column('meta'), '$.value.name'),
                     direction,
                 });
             },

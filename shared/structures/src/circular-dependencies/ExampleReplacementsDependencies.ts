@@ -1,3 +1,4 @@
+import { TranslatedString } from '../TranslatedString.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { Address, ValidatedAddress } from '../addresses/Address.js';
@@ -58,7 +59,7 @@ function fillReplacements(replacements: Replacement[]) {
                 endTime: 13 * 60,
             }),
             checkoutMethod: WebshopTakeoutMethod.create({
-                name: $t('%13P'),
+                name: TranslatedString.create($t('%13P')),
                 address: Address.create({
                     street: $t('%IE'),
                     number: '12',
@@ -81,7 +82,7 @@ function fillReplacements(replacements: Replacement[]) {
                 items: [
                     CartItem.create({
                         product: Product.create({
-                            name: $t('%13S'),
+                            name: TranslatedString.create($t('%13S')),
                         }),
                         productPrice: ProductPrice.create({
                             price: 550_00,
@@ -98,7 +99,7 @@ function fillReplacements(replacements: Replacement[]) {
                     }),
                     CartItem.create({
                         product: Product.create({
-                            name: $t('%13T'),
+                            name: TranslatedString.create($t('%13T')),
                         }),
                         productPrice: ProductPrice.create({
                             price: 400_00,
@@ -129,7 +130,7 @@ function fillReplacements(replacements: Replacement[]) {
         }),
         WebshopPreview.create({
             meta: WebshopMetaData.create({
-                name: $t('%Au'),
+                name: TranslatedString.create($t('%Au')),
             }),
         }),
     );

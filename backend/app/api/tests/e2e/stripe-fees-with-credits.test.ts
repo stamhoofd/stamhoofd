@@ -23,6 +23,7 @@ import {
     PrivatePaymentConfiguration,
     Product,
     STPackageBundle,
+    TranslatedString,
     WebshopMetaData,
     WebshopPrivateMetaData,
 } from '@stamhoofd/structures';
@@ -112,7 +113,7 @@ describe('E2E.StripeFeesWithCredits', () => {
             accountType,
         );
 
-        const product = Product.create({ name: 'Candy' });
+        const product = Product.create({ name: TranslatedString.create('Candy') });
         product.prices[0].price = 10_0000;
         const paymentConfiguration = PaymentConfiguration.patch({});
         paymentConfiguration.paymentMethods.addPut(PaymentMethod.Bancontact);

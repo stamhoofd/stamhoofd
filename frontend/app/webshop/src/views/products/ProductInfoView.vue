@@ -1,6 +1,6 @@
 <template>
     <div class="st-view product-info-view">
-        <STNavigationBar :title="product.name" />
+        <STNavigationBar :title="product.name.toString()" />
         <main>
             <h1>{{ product.name }}</h1>
             <ImageGallery :images="product.images" />
@@ -8,7 +8,7 @@
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem v-if="product.dateRange" icon="calendar" :label="$t('%ag')" :value="formatDateRange(product.dateRange)" />
-                <STDefinitionListItem v-if="product.location" icon="location" :label="$t('%8a')" :value="product.location.name || product.location.address?.toString()" :description="product.location.name ? product.location.address?.toString() : null" />
+                <STDefinitionListItem v-if="product.location" icon="location" :label="$t('%8a')" :value="product.location.name.toString() || product.location.address?.toString()" :description="product.location.name.length ? product.location.address?.toString() : null" />
             </STDefinitionList>
         </main>
     </div>

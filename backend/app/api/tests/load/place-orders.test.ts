@@ -31,6 +31,7 @@ import {
     Product,
     ProductPrice,
     ProductType,
+    TranslatedString,
     Version,
     WebshopMetaData,
     WebshopPrivateMetaData,
@@ -240,7 +241,7 @@ describe.runIf(enabled)('Load.PlaceOrders', () => {
         const stripeAccount = await stripeMocker.createStripeAccount(organization.id);
 
         ticket = Product.create({
-            name: 'Ticket',
+            name: TranslatedString.create('Ticket'),
             type: ProductType.Ticket,
             stock: TICKETS,
             prices: [ProductPrice.create({ price: 15_0000 })],

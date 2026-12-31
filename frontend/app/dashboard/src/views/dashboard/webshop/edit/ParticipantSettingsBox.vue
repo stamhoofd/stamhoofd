@@ -197,7 +197,7 @@ function hasCustomSettings(product: Product) {
 async function selectPerOrder() {
     const enabled = products.value.filter(p => p.enableCustomer);
     if (enabled.some(p => hasCustomSettings(p))) {
-        const names = Formatter.joinLast(enabled.map(p => p.name), ', ', ' en ');
+        const names = Formatter.joinLast(enabled.map(p => p.name.toString()), ', ', ' en ');
         const description = isRegistrations.value
             ? $t('%Zze', { products: names })
             : $t('%ZzP', { products: names });

@@ -84,7 +84,7 @@ describe('Endpoint.PatchWebshopTicketsEndpoint', () => {
                             [
                                 webshop.id,
                                 ResourcePermissions.create({
-                                    resourceName: webshop.meta.name,
+                                    resourceName: webshop.meta.name.toString(),
                                     level,
                                     accessRights,
                                 }),

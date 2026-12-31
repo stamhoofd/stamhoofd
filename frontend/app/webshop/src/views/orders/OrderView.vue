@@ -129,7 +129,7 @@
                         </p>
 
                         <STDefinitionList :aria-label="$t('%YI')">
-                            <STDefinitionListItem v-if="!success && order.createdAt < new Date(Date.now() - 1000 * 60 * 60 * 24 * 31)" :label="$t('%1AV')" :value="webshop.meta.name" />
+                            <STDefinitionListItem v-if="!success && order.createdAt < new Date(Date.now() - 1000 * 60 * 60 * 24 * 31)" :label="$t('%1AV')" :value="webshop.meta.name.toString()" />
                             <STDefinitionListItem v-if="order.number && !isDeleted" :label="$t('%xA')" :value="order.number.toString()" copyable data-testid="order-number" />
                             <STDefinitionListItem v-for="(payment, index) in order.payments" :key="payment.id" :label="getOrderPaymentTitle(payment, index, order.payments)" :selectable="isPaymentTransfer(payment)" data-testid="order-payment-row" @click="openTransferView(payment)">
                                 <PaymentMethodName :name="getName(payment.method)" :method="payment.method" :type="payment.type" />
@@ -181,7 +181,7 @@
                                 <STDefinitionListItem v-if="order.data.customer.birthDay" :label="$t('%17w')" :value="formatDate(order.data.customer.birthDay, true)" />
                                 <STDefinitionListItem v-if="order.data.customer.gender !== Gender.Other" :label="$t('%Zd4')" :value="getGenderName(order.data.customer.gender)" />
                                 <STDefinitionListItem v-if="!order.data.address" :label="$t('%Cn')" :value="order.data.customer.address?.toString()" copyable />
-                                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
+                                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name.toString()" :value="a.answer" :placeholder="$t('%1CJ')" />
                             </STDefinitionList>
 
                             <!-- Questions about the customer belong to the customer details: no separate title -->

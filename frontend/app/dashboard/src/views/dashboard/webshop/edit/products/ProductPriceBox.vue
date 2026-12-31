@@ -1,8 +1,6 @@
 <template>
     <div>
-        <STInputBox v-if="!isSingle" error-fields="name" :error-box="errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sk`)">
-        </STInputBox>
+        <TInput v-if="!isSingle" v-model="name" error-fields="name" :error-box="errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%Sk`)" />
 
         <STInputBox error-fields="price" :error-box="errorBox" :title="$t(`%1IP`)">
             <LoadingInputBox :loading="uitpasSocialTariffLoading">
@@ -103,7 +101,7 @@
                 <STInputBox v-if="uitpasBaseProductPriceId" error-fields="uitpasBaseProductPriceId" :error-box="errorBox" :title="$t('%1AP')">
                     <Dropdown v-model="uitpasBaseProductPriceId">
                         <option v-for="item in productPricesAvailableForUitpasBaseProductPrice" :key="item.id" :value="item.id">
-                            {{ item.name ? item.name + ' (' + formatPrice(item.price) + ')' : formatPrice(item.price) }}
+                            {{ item.name.length ? item.name + ' (' + formatPrice(item.price) + ')' : formatPrice(item.price) }}
                         </option>
                     </Dropdown>
 
@@ -121,6 +119,7 @@
 </template>
 
 <script lang="ts" setup>
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
@@ -142,7 +141,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useGetOfficialUitpasSocialTariff } from '@stamhoofd/components/uitpas/useGetOfficialUitpasSocialTariff.ts';
 import { useGoToUitpasConfiguration } from './useGoToUitpasConfiguration.ts';
-import { Product, ProductPrice } from '@stamhoofd/structures';
+import { Product, ProductPrice, TranslatedString } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
@@ -192,7 +191,7 @@ onMounted(async () => {
 
 const name = computed({
     get: () => patchedProductPrice.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addPricePatch(ProductPrice.patch({ name }));
     },
 });
@@ -307,9 +306,9 @@ const uitpasBaseProductPriceId = computed({
             return; // no change
         }
         if (value) {
-            if (!name.value) {
+            if (name.value.isEmpty) {
                 // If no name is set for this price, we suggest the name UiTPAS kansentarief.
-                name.value = $t('%a8V');
+                name.value = TranslatedString.create($t('%a8V'));
             }
             useDiscount.value = false; // Disable discount if uitpas social tariff is enabled
         }
@@ -384,8 +383,8 @@ const enableUitpasSocialTariff = computed({
             if (navigationActions) {
                 await navigationActions.dismiss();
             }
-            if (!name.value) {
-                name.value = $t('%a8V');
+            if (name.value.isEmpty) {
+                name.value = TranslatedString.create($t('%a8V'));
             }
             uitpasBaseProductPriceId.value = productPricesAvailableForUitpasBaseProductPrice.value[0]?.id ?? null;
         }).catch((e) => {

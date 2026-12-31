@@ -4,9 +4,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <!-- name -->
-        <STInputBox error-fields="meta.name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="namePlaceholder">
-        </STInputBox>
+        <TInput v-model="name" error-fields="meta.name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="namePlaceholder" :autofocus="isNew" />
 
         <p v-if="name.length > 30 && isNew" class="style-description-small">
             {{ $t("%Zoh") }}
@@ -236,6 +234,8 @@
 </template>
 
 <script lang="ts" setup>
+import type { TranslatedString } from '@stamhoofd/structures';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
@@ -276,7 +276,7 @@ const props = withDefaults(defineProps<UseEditWebshopProps & { forceType: Websho
 const { isNew, webshop, addPatch, patch: webshopPatch, originalWebshop, errors, saving, save, hasChanges, shouldNavigateAway } = useEditWebshop({
     getProps: () => props,
     validate: () => {
-        if (webshop.value.meta.name.trim().length === 0) {
+        if (!webshop.value.meta.name.hasMinimumLength(1)) {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Name is empty',
@@ -320,7 +320,7 @@ onMounted(() => {
     if (props.isCopy) {
         addPatch(PrivateWebshop.patch({
             meta: WebshopMetaData.patch({
-                name: $t('%a1v', { name: originalWebshop.meta.name }),
+                name: originalWebshop.meta.name.map(name => $t('%a1v', { name })),
             }),
         }));
     }
@@ -328,12 +328,12 @@ onMounted(() => {
 
 const name = computed({
     get: () => webshop.value.meta.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         const patch = PrivateWebshop.patch({ meta: WebshopMetaData.patch({ name }) });
 
         // A single form takes the name of the webshop, unless it was given its own name
         const formProduct = getSingleFormProduct(webshop.value);
-        if (formProduct && formProduct.name === webshop.value.meta.name) {
+        if (formProduct && formProduct.name.isEqual(webshop.value.meta.name)) {
             patch.products.addPatch(Product.patch({ id: formProduct.id, name }));
         }
         addPatch(patch);

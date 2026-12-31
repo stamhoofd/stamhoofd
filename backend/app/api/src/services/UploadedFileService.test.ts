@@ -26,6 +26,7 @@ import {
     RecordSettings,
     RecordType,
     Resolution,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { vi } from 'vitest';
@@ -261,7 +262,7 @@ describe('UploadedFileService', () => {
             const webshop = (await Webshop.getByID(created.id))!;
             const addReferences = vi.spyOn(UploadedFileService, 'addReferences');
             try {
-                webshop.meta.name = 'Changed';
+                webshop.meta.name = TranslatedString.create('Changed');
                 await webshop.save();
 
                 expect(addReferences).toHaveBeenCalled();
@@ -299,7 +300,7 @@ describe('UploadedFileService', () => {
                 );
 
                 const webshop = (await Webshop.getByID(created.id))!;
-                webshop.meta.name = 'Changed';
+                webshop.meta.name = TranslatedString.create('Changed');
                 await webshop.save();
 
                 expect(await getReferences(source)).toHaveLength(1);
@@ -445,11 +446,13 @@ describe('UploadedFileService', () => {
             const policy = await upload({ isPrivate: false });
             webshop.products = [
                 Product.create({
-                    name: 'Product',
+                    name: TranslatedString.create('Product'),
                     images: [Image.create({ source: productImage, resolutions: [] })],
                 }),
             ];
-            webshop.meta.policies = [Policy.create({ name: 'Policy', file: policy })];
+            webshop.meta.policies = [
+                Policy.create({ name: TranslatedString.create('Policy'), file: policy }),
+            ];
             await webshop.save();
             expect(await getReferences(productImage)).toHaveLength(1);
 

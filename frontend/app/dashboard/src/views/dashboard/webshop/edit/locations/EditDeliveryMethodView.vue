@@ -9,13 +9,9 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%Sv`)">
-            <input v-model="name" v-autofocus="isNew" class="input" type="text" :placeholder="$t('%2w')" autocomplete="off">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%Sv`)" :placeholder="$t('%2w')" :autofocus="isNew" />
 
-        <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%Sw`)" />
-        </STInputBox>
+        <TTextarea v-model="description" error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)" :placeholder="$t(`%Sw`)" />
         <EditDeliveryRegionsSection :delivery-method="patchedDeliveryMethod" @patch="addPatch" />
 
         <EditTimeSlotsSection :webshop="webshop" :time-slots="patchedDeliveryMethod.timeSlots" :title="$t(`%Sx`)" @patch="patchTimeSlots">
@@ -29,16 +25,17 @@
 </template>
 
 <script lang="ts" setup>
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import type { CheckoutMethodPrice, WebshopTimeSlots } from '@stamhoofd/structures';
+import type { CheckoutMethodPrice, WebshopTimeSlots, TranslatedString } from '@stamhoofd/structures';
 import { PrivateWebshop, WebshopDeliveryMethod, WebshopMetaData } from '@stamhoofd/structures';
 
 import { computed } from 'vue';
@@ -60,14 +57,14 @@ const { patch: patchDeliveryMethod, patched: patchedDeliveryMethod, addPatch, ha
 
 const name = computed({
     get: () => patchedDeliveryMethod.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addPatch({ name });
     },
 });
 
 const description = computed({
     get: () => patchedDeliveryMethod.value.description,
-    set: (description: string) => {
+    set: (description: TranslatedString) => {
         addPatch({ description });
     },
 });
@@ -94,7 +91,7 @@ async function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze leveringsoptie verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze leveringsoptie verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%ZmK'),
         availabilityDelay: 2_000,

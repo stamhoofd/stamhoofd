@@ -8,9 +8,7 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sk`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%Sk`)" :autofocus="isNew" />
 
         <PriceInputBox v-model="price" error-fields="price" :error-box="errors.errorBox" :title="$t(`%TQ`)" :validator="errors.validator" :min="null" :placeholder="$t(`%2f`)" />
 
@@ -37,6 +35,8 @@
 </template>
 
 <script lang="ts" setup>
+import type { TranslatedString } from '@stamhoofd/structures';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -48,7 +48,6 @@ import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
@@ -79,7 +78,7 @@ const patchedOption = computed(() => {
 
 const name = computed({
     get: () => patchedOption.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addOptionPatch(Option.patch({ name }));
     },
 });
@@ -114,7 +113,7 @@ function addOptionPatch(patch: AutoEncoderPatchType<Option>) {
 }
 
 async function save() {
-    if (name.value.trim().length === 0) {
+    if (!name.value.hasMinimumLength(1)) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: 'Name is empty',
@@ -134,7 +133,7 @@ const isSingle = computed(() => patched.value.options.length <= 1);
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze keuze verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze keuze verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%6E'),
         availabilityDelay: 2_000,

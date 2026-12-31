@@ -9,7 +9,8 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { PaymentMethod, Permissions, Product, ProductDateRange, ProductPrice, ProductType, RichText, STPackageBundle, Token as TokenStruct, Version, WebshopOrderMode, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { PaymentMethod, Permissions, Product, ProductDateRange, ProductPrice, ProductType, RichText, STPackageBundle, Token as TokenStruct, TranslatedString, Version, WebshopOrderMode, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
@@ -54,13 +55,13 @@ async function openWebshopsAsAdmin(page: Page, organization: Organization) {
 
 async function openRecordSettings(page: Page, organization: Organization, webshop: Webshop) {
     await openWebshopsAsAdmin(page, organization);
-    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
     await page.getByRole('heading', { name: 'Contactgegevens' }).click();
 }
 
 async function openProductOffer(page: Page, organization: Organization, webshop: Webshop) {
     await openWebshopsAsAdmin(page, organization);
-    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
     // Named differently for a webshop with only tickets
     await page.getByRole('heading', { name: /^(Productaanbod|Aanbod tickets en vouchers)$/ }).click();
 }
@@ -72,7 +73,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
 
         await page.locator('button.menu-button:has(.icon.add)').click();
         const popup = page.locator('.popup');
-        await popup.locator('input.input').first().fill('Fuif');
+        await popup.locator('input').first().fill('Fuif');
         await popup.locator('.illustration-radio-box').filter({ hasText: 'Evenement met tickets' }).click();
         await popup.getByTestId('save-button').click();
 
@@ -104,7 +105,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         const saved = (await Webshop.getByID(webshop.id))!;
         expect(saved.meta.orderMode).toBe(WebshopOrderMode.Single);
         // Named after the webshop, and one piece per order because of the order mode
-        expect(saved.products[0].name).toBe(webshop.meta.name);
+        expect(saved.products[0].name.toString()).toBe(webshop.meta.name.toString());
         expect(saved.products[0].allowMultiple).toBeNull();
     });
 
@@ -141,7 +142,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             ticketType: WebshopTicketType.Tickets,
             orderMode: WebshopOrderMode.Cart,
             buildProducts: () => [
-                Product.create({ name: 'Weekendticket', type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate, endDate }) }),
+                Product.create({ name: TranslatedString.create('Weekendticket'), type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate, endDate }) }),
             ],
         });
 
@@ -157,7 +158,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await page.locator('.st-view').last().getByTestId('save-button').click();
 
         await expect.poll(async () => (await Webshop.getByID(webshop.id))!.products.length).toBe(2);
-        const added = (await Webshop.getByID(webshop.id))!.products.find(p => p.name === 'Late ingang')!;
+        const added = (await Webshop.getByID(webshop.id))!.products.find(p => p.name.toString() === 'Late ingang')!;
         expect(added.dateRange?.startDate.getTime()).toBe(new Date('2030-05-03T19:00:00Z').getTime());
         expect(added.dateRange?.endDate.getTime()).toBe(endDate.getTime());
     });
@@ -170,7 +171,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             name: `Een ticket ${WorkerData.id}`,
             ticketType: WebshopTicketType.Tickets,
             orderMode: WebshopOrderMode.Single,
-            buildProducts: () => [Product.create({ name: 'Ticket', type: ProductType.Ticket })],
+            buildProducts: () => [Product.create({ name: TranslatedString.create('Ticket'), type: ProductType.Ticket })],
         });
         const { webshop: several } = await TestWebshops.create({ organization, name: `Twee tickets ${WorkerData.id}`, ticketType: WebshopTicketType.Tickets, productCount: 2 });
 
@@ -193,8 +194,8 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             orderMode: WebshopOrderMode.Cart,
             buildProducts: () => [
                 // An older ticket that only allows one piece
-                Product.create({ name: 'Uniek', type: ProductType.Ticket, allowMultiple: false }),
-                Product.create({ name: 'Standaard', type: ProductType.Ticket }),
+                Product.create({ name: TranslatedString.create('Uniek'), type: ProductType.Ticket, allowMultiple: false }),
+                Product.create({ name: TranslatedString.create('Standaard'), type: ProductType.Ticket }),
             ],
         });
 
@@ -288,7 +289,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             name: `Formulier ${WorkerData.id}`,
             orderMode: WebshopOrderMode.Single,
             buildProducts: () => [
-                Product.create({ name: 'Eigen naam', description: RichText.create({ text: 'Oude beschrijving' }), allowMultiple: true, prices: [ProductPrice.create({ price: 10_0000 })] }),
+                Product.create({ name: TranslatedString.create('Eigen naam'), description: TranslatedRichText.create(RichText.create({ text: 'Oude beschrijving' })), allowMultiple: true, prices: [ProductPrice.create({ price: 10_0000 })] }),
             ],
         });
 
@@ -308,18 +309,18 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             name,
             orderMode: WebshopOrderMode.Single,
             buildProducts: () => [
-                Product.create({ name, prices: [ProductPrice.create({ price: 10_0000 })] }),
+                Product.create({ name: TranslatedString.create(name), prices: [ProductPrice.create({ price: 10_0000 })] }),
             ],
         });
 
         await openWebshopsAsAdmin(page, organization);
         await page.getByTestId('webshop-menu-item').filter({ hasText: name }).click();
         await page.getByRole('heading', { name: 'Algemeen' }).click();
-        await page.locator('.popup input.input').first().fill('Zomerkamp');
+        await page.locator('.popup input').first().fill('Zomerkamp');
         await page.locator('.popup').getByTestId('save-button').click();
 
-        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.name).toBe('Zomerkamp');
-        expect((await Webshop.getByID(webshop.id))!.products[0].name).toBe('Zomerkamp');
+        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.name.toString()).toBe('Zomerkamp');
+        expect((await Webshop.getByID(webshop.id))!.products[0].name.toString()).toBe('Zomerkamp');
     });
 
     test('One ticket per order is not offered with a seating plan', async ({ page }) => {
@@ -442,8 +443,8 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
             orderMode: WebshopOrderMode.Single,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
-                Product.create({ name: 'Kamp kapoenen', prices: [ProductPrice.create({ price: 120_0000 })] }),
-                Product.create({ name: 'Kamp welpen', prices: [ProductPrice.create({ name: 'Lid', price: 140_0000 }), ProductPrice.create({ name: 'Niet-lid', price: 160_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp kapoenen'), prices: [ProductPrice.create({ price: 120_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp welpen'), prices: [ProductPrice.create({ name: TranslatedString.create('Lid'), price: 140_0000 }), ProductPrice.create({ name: TranslatedString.create('Niet-lid'), price: 160_0000 })] }),
             ],
         });
 
@@ -485,7 +486,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
 
         const orders = await Order.select().where('webshopId', webshop.id).fetch();
         expect(orders).toHaveLength(1);
-        expect(orders[0].data.cart.items.map(i => i.product.name)).toEqual(['Kamp kapoenen']);
+        expect(orders[0].data.cart.items.map(i => i.product.name.toString())).toEqual(['Kamp kapoenen']);
         expect(orders[0].data.cart.items[0].amount).toBe(1);
     });
 });

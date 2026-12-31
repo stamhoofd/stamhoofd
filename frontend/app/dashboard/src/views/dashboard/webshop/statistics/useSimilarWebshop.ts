@@ -23,7 +23,7 @@ export function getNameSimilarity(a: string, b: string) {
 }
 
 export function getProductSimilarity(a: PrivateWebshop, b: PrivateWebshop) {
-    const getNames = (webshop: PrivateWebshop) => webshop.products.map(product => getNameWords(product.name).join(' ') || product.name);
+    const getNames = (webshop: PrivateWebshop) => webshop.products.map(product => getNameWords(product.name.toString()).join(' ') || product.name.toString());
     return getOverlap(getNames(a), getNames(b));
 }
 
@@ -47,7 +47,7 @@ export function useSimilarWebshop(webshops: Readonly<Ref<WebshopPreview[]>>) {
     async function findSimilarWebshop(webshop: PrivateWebshop, createdAt: Date) {
         const candidates = webshops.value
             .filter(other => other.createdAt < createdAt)
-            .map(preview => ({ preview, similarity: getNameSimilarity(webshop.meta.name, preview.meta.name) }))
+            .map(preview => ({ preview, similarity: getNameSimilarity(webshop.meta.name.toString(), preview.meta.name.toString()) }))
             .filter(({ similarity }) => similarity >= 0.5)
             // Keeps the newest first when the names are equally similar
             .sort((a, b) => b.similarity - a.similarity)
@@ -65,7 +65,7 @@ export function useSimilarWebshop(webshops: Readonly<Ref<WebshopPreview[]>>) {
                 const products = getProductSimilarity(webshop, await manager.loadWebshop(false));
                 if (!closed && products >= 0.5 && similarity + products >= 1.5) {
                     nextWebshopIds = candidates
-                        .filter(candidate => getNameSimilarity(candidate.preview.meta.name, preview.meta.name) === 1)
+                        .filter(candidate => getNameSimilarity(candidate.preview.meta.name.toString(), preview.meta.name.toString()) === 1)
                         .map(candidate => candidate.preview.id);
                     chooseNextWebshop();
                     return;

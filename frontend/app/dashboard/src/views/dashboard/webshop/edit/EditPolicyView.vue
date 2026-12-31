@@ -3,9 +3,7 @@
         <h1>{{ title }}</h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input v-model="name" v-autofocus="isNew" class="input" type="text" :placeholder="$t(`%QD`)" autocomplete="off">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%QD`)" :autofocus="isNew" />
 
         <STInputBox class="max" :title="$t(`%QE`)">
             <RadioGroup>
@@ -27,6 +25,7 @@
 </template>
 
 <script lang="ts" setup>
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -41,7 +40,7 @@ import RadioGroup from '@stamhoofd/components/inputs/RadioGroup.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
-import type { File } from '@stamhoofd/structures';
+import type { File, TranslatedString } from '@stamhoofd/structures';
 import { Policy } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
@@ -62,7 +61,7 @@ const selectedType = ref(props.policy.file ? 'file' : 'website');
 
 const name = computed({
     get: () => patched.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addPatch(Policy.patch({ name }));
     },
 });
@@ -82,7 +81,7 @@ const file = computed({
 });
 
 function validate() {
-    if (name.value.trim().length === 0) {
+    if (!name.value.hasMinimumLength(1)) {
         throw new SimpleError({
             code: 'invalid_field',
             message: 'Name is empty',
@@ -133,7 +132,7 @@ async function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze link verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze link verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%ZyX'),
         availabilityDelay: 2_000,

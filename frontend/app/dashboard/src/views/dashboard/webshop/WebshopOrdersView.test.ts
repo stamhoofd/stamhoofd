@@ -10,7 +10,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, Product, SortItemDirection, TicketPrivate, UserWithMembers, WebshopOnSiteMethod, WebshopOrderMode, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, Product, SortItemDirection, TicketPrivate, TranslatedString, UserWithMembers, WebshopOnSiteMethod, WebshopOrderMode, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot, mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -52,7 +52,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     const context = new SessionContext(null, platform);
     vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     const preview = WebshopPreview.create({});
-    const [first, second] = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ name, address: Address.create({}) }));
+    const [first, second] = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ name: TranslatedString.create(name), address: Address.create({}) }));
     const slots = [1, 2, 2].map((day, i) => WebshopTimeSlot.create({
         date: new Date(2026, 11, day), startTime: i === 2 ? 600 : 480, endTime: i === 2 ? 660 : 540,
     }));
@@ -173,7 +173,7 @@ test('leaves out the fields of an order that have no value in the list', async (
     });
     const { display } = await openDisplaySettings();
     const createItem = (name: string) => {
-        const product = Product.create({ name });
+        const product = Product.create({ name: TranslatedString.create(name) });
         return CartItem.create({ product, productPrice: product.prices[0], amount: 1 });
     };
     const getFields = (items: CartItem[], tickets: TicketPrivate[] = []) => {

@@ -94,7 +94,7 @@ async function openOrdersTable(page: Page, shop: OrdersListWebshop, waitForFirst
     const dashboard = new DashboardPage(page);
     await dashboard.openOrganizationDashboard({ organizationUri: shop.organization.uri });
     await dashboard.openTab(DashboardTab.Webshops);
-    await page.getByTestId('webshop-menu-item').filter({ hasText: shop.webshop.meta.name }).click();
+    await page.getByTestId('webshop-menu-item').filter({ hasText: shop.webshop.meta.name.toString() }).click();
     await page.getByTestId('open-orders-button').click();
 
     const table = new OrdersTable(page);

@@ -413,7 +413,7 @@ describe('Endpoint.PatchWebshop', () => {
                 records: [question],
             });
             const product = Product.create({
-                name: 'Deelname',
+                name: TranslatedString.create('Deelname'),
                 enableCustomer: true,
                 customerSettings: CustomerSettings.create({ recordCategory: category }),
             });
@@ -548,7 +548,7 @@ describe('Endpoint.PatchWebshop', () => {
         request.headers.authorization = 'Bearer ' + token.accessToken;
 
         const response = await testServer.test(endpoint, request);
-        expect(response.body.meta.title).toBe('Nieuwe titel');
+        expect(response.body.meta.title.toString()).toBe('Nieuwe titel');
 
         const stored = await Webshop.getByID(webshop.id);
         expect(stored!.meta.description.html).toBe(legacyHtml);
@@ -578,15 +578,22 @@ describe('Endpoint.PatchWebshop', () => {
 
         test('are stored sanitized for new and changed products', async () => {
             const context = await createAdminContext();
-            const existing = Product.create({ name: 'Spaghetti' });
+            const existing = Product.create({ name: TranslatedString.create('Spaghetti') });
             const webshop = await new WebshopFactory({
                 organizationId: context.organization.id,
                 products: [existing],
             }).create();
 
             const products: PatchableArrayAutoEncoder<Product> = new PatchableArray();
-            products.addPatch(Product.patch({ id: existing.id, description: unsafe }));
-            products.addPut(Product.create({ name: 'Lasagne', description: unsafe }));
+            products.addPatch(
+                Product.patch({ id: existing.id, description: TranslatedRichText.create(unsafe) }),
+            );
+            products.addPut(
+                Product.create({
+                    name: TranslatedString.create('Lasagne'),
+                    description: TranslatedRichText.create(unsafe),
+                }),
+            );
 
             const stored = await patchProducts(context, webshop, products);
             expect(stored.products.map((p) => p.description.html)).toEqual([
@@ -595,9 +602,29 @@ describe('Endpoint.PatchWebshop', () => {
             ]);
         });
 
+        test('are stored sanitized in every language', async () => {
+            const context = await createAdminContext();
+            const existing = Product.create({ name: TranslatedString.create('Spaghetti') });
+            const webshop = await new WebshopFactory({
+                organizationId: context.organization.id,
+                products: [existing],
+            }).create();
+            const description = TranslatedRichText.create({ nl: unsafe, fr: unsafe });
+
+            const products: PatchableArrayAutoEncoder<Product> = new PatchableArray();
+            products.addPatch(Product.patch({ id: existing.id, description }));
+
+            const stored = await patchProducts(context, webshop, products);
+            const { translations } = stored.products[0].description;
+            expect(translations).toMatchObject({
+                nl: { html: '<p>Welkom</p><p>klik</p>' },
+                fr: { html: '<p>Welkom</p><p>klik</p>' },
+            });
+        });
+
         test('keep the markup of the editor', async () => {
             const context = await createAdminContext();
-            const existing = Product.create({ name: 'Spaghetti' });
+            const existing = Product.create({ name: TranslatedString.create('Spaghetti') });
             const webshop = await new WebshopFactory({
                 organizationId: context.organization.id,
                 products: [existing],
@@ -609,7 +636,7 @@ describe('Endpoint.PatchWebshop', () => {
             products.addPatch(
                 Product.patch({
                     id: existing.id,
-                    description: RichText.create({ html, text: 'Menu' }),
+                    description: TranslatedRichText.create(RichText.create({ html, text: 'Menu' })),
                 }),
             );
 

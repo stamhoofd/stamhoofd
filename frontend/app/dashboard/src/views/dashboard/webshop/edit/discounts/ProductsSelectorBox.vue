@@ -34,13 +34,13 @@
                         </template>
 
                         <h2 class="style-title-list">
-                            {{ price.name || $t('%CL') }}
+                            {{ price.name.fallback($t('%CL')) }}
                         </h2>
                     </STListItem>
                 </STList>
             </STInputBox>
 
-            <STInputBox v-for="optionMenu of product.optionMenus" :key="optionMenu.id" :title="(optionMenu.name || 'Naamloos') + (products.length > 1 ? ' ('+product.name+')' : '')" :error-fields="'optionMenu.'+optionMenu.id" :error-box="errorBox" class="max">
+            <STInputBox v-for="optionMenu of product.optionMenus" :key="optionMenu.id" :title="optionMenu.name.fallback($t('%CL')) + (products.length > 1 ? ' ('+product.name+')' : '')" :error-fields="'optionMenu.'+optionMenu.id" :error-box="errorBox" class="max">
                 <STList>
                     <STListItem v-for="option of optionMenu.options" :key="option.id" :selectable="true" element-name="label">
                         <template #left>
@@ -48,7 +48,7 @@
                         </template>
 
                         <h2 class="style-title-list">
-                            {{ option.name || $t('%CL') }}
+                            {{ option.name.fallback($t('%CL')) }}
                         </h2>
 
                         <template #right>

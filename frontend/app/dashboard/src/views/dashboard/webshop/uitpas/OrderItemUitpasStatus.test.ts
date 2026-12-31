@@ -1,10 +1,10 @@
-import { CartItem, Product, UitpasNumberAndPrice } from '@stamhoofd/structures';
+import { CartItem, Product, TranslatedString, UitpasNumberAndPrice } from '@stamhoofd/structures';
 import { UitpasRegistration, UitpasRegistrationStatus } from '@stamhoofd/structures/webshops/UitpasRegistration.js';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import OrderItemUitpasStatus from './OrderItemUitpasStatus.vue';
 
-const product = Product.create({ name: 'Voorstelling' });
+const product = Product.create({ name: TranslatedString.create('Voorstelling') });
 
 function getLines(uitpasNumbers: string[], registrations: { uitpasNumber: string; status: UitpasRegistrationStatus; productId?: string }[]) {
     const { container } = render(OrderItemUitpasStatus, {

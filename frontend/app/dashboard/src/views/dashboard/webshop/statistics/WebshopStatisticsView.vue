@@ -191,7 +191,7 @@ const comparison = useStatisticsComparison({ webshopManager: props.webshopManage
 const { comparison: chosenComparison, options: comparisonOptions, canCompare, name: comparisonName, loading: loadingComparison, isBlocked: isComparisonBlocked, blockedText: blockedComparisonText, webshopWithoutArticles, futureToggle, choice: comparisonChoice } = comparison;
 
 const { metric, metrics, names: metricNames, totals, scanTotals, onlyTickets, showsStock } = useStatisticsTotals({ orders, webshop, filtered, selected, scope, hasOrderFilter, period, periodRange, todayRange, preferences, comparison });
-const { chart, display, displayOptions } = useStatisticsChart({ metric, metricNames, name: computed(() => preview.meta.name), orders, filtered, selected, scope, periodRange, now, scanTotals, preferences, comparison });
+const { chart, display, displayOptions } = useStatisticsChart({ metric, metricNames, name: computed(() => preview.meta.name.toString()), orders, filtered, selected, scope, periodRange, now, scanTotals, preferences, comparison });
 const { rowType, showsScans, categories, hasCategories, canClearItems, highestProduct, getCategoryTotal, formatMissingScans, optionMenus, moments, answers, paymentStatuses, paymentMethods, discountCodes, footnote } = useStatisticsLists({ preview, webshop, orders, filtered, selected, scope, questions, periodRange, metric, ticketsLoaded, totals, onlyTickets, showsStock, comparison });
 
 const isReady = useStatisticsReveal(orders, computed(() => !!orders.value && ticketsFinished.value && comparison.isReady.value), animated);

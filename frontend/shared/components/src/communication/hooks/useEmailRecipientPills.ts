@@ -111,7 +111,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
         },
         webshop(id) {
             const webshop = organization.value?.webshops.find(w => w.id === id);
-            return webshop ? { name: webshop.meta.name, icon: 'basket', image: webshop.meta.coverPhoto } : null;
+            return webshop ? { name: webshop.meta.name.toString(), icon: 'basket', image: webshop.meta.coverPhoto } : null;
         },
         template(id) {
             // Only the organization itself can load its documents and orders
@@ -147,7 +147,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
                 name: customer.name.trim() || number,
                 rightText: customer.name.trim() ? number : undefined,
                 initials: letters ? { letters, color: ColorHelper.getColorForId(order.id) } : null,
-                parentName: organization.value?.webshops.find(w => w.id === order.webshopId)?.meta.name,
+                parentName: organization.value?.webshops.find(w => w.id === order.webshopId)?.meta.name.toString(),
             };
         },
         organization(id) {

@@ -1,5 +1,5 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { CartItem, Checkout, Product, ProductPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { CartItem, Checkout, Product, ProductPrice, TranslatedString, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -8,8 +8,8 @@ import ProductBox from './ProductBox.vue';
 
 function createBulkWebshop() {
     const product = Product.create({
-        name: 'Ticket',
-        prices: [ProductPrice.create({ name: 'Volwassen', price: 1000 }), ProductPrice.create({ name: 'Kind', price: 500 })],
+        name: TranslatedString.create('Ticket'),
+        prices: [ProductPrice.create({ name: TranslatedString.create('Volwassen'), price: 1000 }), ProductPrice.create({ name: TranslatedString.create('Kind'), price: 500 })],
     });
     const webshop = Webshop.create({ products: [product], meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Bulk }) });
     return { product, webshop };

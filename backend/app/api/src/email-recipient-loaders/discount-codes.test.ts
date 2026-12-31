@@ -111,7 +111,10 @@ describe('EmailRecipientLoader.WebshopDiscountCodes', () => {
                     token: 'discountUrl',
                     value: expect.stringContaining('/code/ALPHA'),
                 }),
-                expect.objectContaining({ token: 'webshopName', value: webshop.meta.name }),
+                expect.objectContaining({
+                    token: 'webshopName',
+                    value: webshop.meta.name.toString(),
+                }),
                 expect.objectContaining({ token: 'organizationName', value: organization.name }),
             ]),
         );

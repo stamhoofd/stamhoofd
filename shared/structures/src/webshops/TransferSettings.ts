@@ -1,6 +1,7 @@
 import { AutoEncoder, EnumDecoder, StringDecoder, field } from '@stamhoofd/common-encoding';
 
 import { Country } from '@stamhoofd/types/Country';
+import { TranslatedString } from '../TranslatedString.js';
 
 export enum TransferDescriptionType {
     Structured = 'Structured', // Random structured transfer
@@ -29,7 +30,8 @@ export class TransferSettings extends AutoEncoder {
     creditor: string | null = null;
 
     @field({ decoder: StringDecoder, version: 340 })
-    infoDescription = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    infoDescription = TranslatedString.create();
 
     fillMissing(settings: TransferSettings) {
         const duplicate = this.clone();

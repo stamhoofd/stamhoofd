@@ -67,7 +67,7 @@ export function useComparedWebshop(webshops: Readonly<Ref<WebshopPreview[]>>, co
         const previous = compared.value?.id === id ? compared.value : null;
         const isChanged = !previous || (!!loaded && getFingerprint(previous.orders) !== getFingerprint(loaded));
         if (isChanged || previous.isOutdated !== isOutdated) {
-            compared.value = { id, name: meta.name, webshop: current.webshop, orders: (isChanged ? loaded : null) ?? previous?.orders ?? [], isOutdated };
+            compared.value = { id, name: meta.name.toString(), webshop: current.webshop, orders: (isChanged ? loaded : null) ?? previous?.orders ?? [], isOutdated };
         }
     }
 

@@ -89,7 +89,7 @@ function getProductsUsing(plan: SeatingPlan) {
 
 function getUsageDescription(plan: SeatingPlan) {
     // Performances often have a ticket with the same name for every date
-    const names = new Set(getProductsUsing(plan).map(p => p.name || $t('%CL')));
+    const names = new Set(getProductsUsing(plan).map(p => p.name.fallback($t('%CL'))));
     if (names.size === 0) {
         return $t('%aVu');
     }
@@ -154,7 +154,7 @@ async function chooseSeatingPlanToCopy(button: HTMLElement) {
     await new ContextMenu([
         copyChoices.value.map(choice => new ContextMenuItem({
             name: choice.seatingPlan.name || $t('%CL'),
-            description: choice.webshop.meta.name,
+            description: choice.webshop.meta.name.toString(),
             action: () => addSeatingPlan(withNewId(choice.seatingPlan)),
         })),
     ]).show({ button, xPlacement: 'left', yPlacement: 'bottom' });

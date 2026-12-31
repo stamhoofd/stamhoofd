@@ -12,6 +12,7 @@ import { privateOrderWithTicketsFilterCompilers } from '@stamhoofd/structures/fi
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
 import { isTicketFilterKey } from './orderTicketFilters';
+import { Language } from '@stamhoofd/types/Language';
 
 export enum OrderIndexedDBIndex {
     Number = 'number',
@@ -80,7 +81,8 @@ export const ordersIndexedDBSorters: SortDefinitions<PrivateOrder> = new Map<str
         getValue: value => value.openBalance,
     }],
     [OrderIndexedDBIndex.Location, {
-        getValue: value => value.data.locationName,
+        // Always the same language: the stored values don't change together with the language of the dashboard
+        getValue: value => value.data.getLocationName(Language.Dutch) ?? 'Onbekend',
     }],
     [OrderIndexedDBIndex.TimeSlotTime, {
         getValue: value => value.data.timeSlot?.timeIndex,

@@ -24,6 +24,7 @@ import {
     ProductPrice,
     ProductType,
     Recipient,
+    TranslatedString,
     WebshopMetaData,
     WebshopStatus,
     WebshopTicketType,
@@ -134,6 +135,44 @@ describe('OrderService', () => {
             expect(emails).toHaveLength(1);
             expect(emails[0].html).toContain(orderStatusName[Language.French]);
             expect(emails[0].html).not.toContain(orderStatusName[Language.Dutch]);
+        });
+
+        test('shows the articles in the language the customer ordered in', async () => {
+            TestUtils.setEnvironment('locales', {
+                [Country.Belgium]: [Language.Dutch, Language.French],
+            });
+
+            const organization = await new OrganizationFactory({}).create();
+            const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+            const product = Product.create({
+                name: TranslatedString.create({
+                    [Language.Dutch]: 'Kaasplank',
+                    [Language.French]: 'Planche de fromages',
+                }),
+            });
+            const productPrice = product.prices[0];
+
+            await new EmailTemplateFactory({
+                organization,
+                webshopId: webshop.id,
+                type: EmailTemplateType.OrderConfirmationOnline,
+                subject: 'Bevestiging',
+                html: '<p>{{orderTable}}</p>',
+                text: '{{orderTable}}',
+            }).create();
+
+            const order = await createOrder(webshop, {
+                consumerLanguage: Language.French,
+                cart: Cart.create({ items: [CartItem.create({ product, productPrice })] }),
+            });
+            await OrderService.sendEmailTemplate(loadRelations(order, webshop, organization), {
+                type: EmailTemplateType.OrderConfirmationOnline,
+            });
+
+            const emails = await EmailMocker.transactional.getSucceededEmails();
+            expect(emails).toHaveLength(1);
+            expect(emails[0].html).toContain('Planche de fromages');
+            expect(emails[0].html).not.toContain('Kaasplank');
         });
 
         test('renders an email to the organization of a multilingual webshop in the language of the organization', async () => {
@@ -308,9 +347,12 @@ describe('OrderService', () => {
     describe('markPaid', () => {
         test('sends the tickets email when tickets were created', async () => {
             const organization = await new OrganizationFactory({}).create();
-            const productPrice = ProductPrice.create({ name: 'Standaard', price: 0 });
+            const productPrice = ProductPrice.create({
+                name: TranslatedString.create('Standaard'),
+                price: 0,
+            });
             const ticketProduct = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 type: ProductType.Ticket,
                 prices: [productPrice],
             });

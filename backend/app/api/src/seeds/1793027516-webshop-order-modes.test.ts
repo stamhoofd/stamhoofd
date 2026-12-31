@@ -3,6 +3,7 @@ import {
     Option,
     OptionMenu,
     Product,
+    TranslatedString,
     WebshopMetaData,
     WebshopOrderMode,
 } from '@stamhoofd/structures';
@@ -11,12 +12,15 @@ import { upgradeWebshopOrderModes } from './1793027516-webshop-order-modes.js';
 // Not unique: a choice keeps a webshop with only this product on a cart
 function productWithChoice(name: string, allowMultiple: boolean | null) {
     return Product.create({
-        name,
+        name: TranslatedString.create(name),
         allowMultiple,
         optionMenus: [
             OptionMenu.create({
-                name: 'Maaltijd',
-                options: [Option.create({ name: 'Vlees' }), Option.create({ name: 'Vegetarisch' })],
+                name: TranslatedString.create('Maaltijd'),
+                options: [
+                    Option.create({ name: TranslatedString.create('Vlees') }),
+                    Option.create({ name: TranslatedString.create('Vegetarisch') }),
+                ],
             }),
         ],
     });
@@ -36,7 +40,7 @@ async function reload(webshop: Webshop) {
 describe('Seed.webshop-order-modes', () => {
     test('A cart with a single unique product orders one at a time, like it did automatically', async () => {
         const webshop = await createWebshop(WebshopOrderMode.Cart, [
-            Product.create({ name: 'Inkom', allowMultiple: true }),
+            Product.create({ name: TranslatedString.create('Inkom'), allowMultiple: true }),
         ]);
 
         await upgradeWebshopOrderModes();
@@ -49,9 +53,9 @@ describe('Seed.webshop-order-modes', () => {
 
     test('Only keeps the values that differ from what the order mode does without one', async () => {
         const single = await createWebshop(WebshopOrderMode.Single, [
-            Product.create({ name: 'Several', allowMultiple: true }),
-            Product.create({ name: 'One', allowMultiple: false }),
-            Product.create({ name: 'Automatic', allowMultiple: null }),
+            Product.create({ name: TranslatedString.create('Several'), allowMultiple: true }),
+            Product.create({ name: TranslatedString.create('One'), allowMultiple: false }),
+            Product.create({ name: TranslatedString.create('Automatic'), allowMultiple: null }),
         ]);
         const cart = await createWebshop(WebshopOrderMode.Cart, [
             productWithChoice('Several', true),
@@ -59,8 +63,8 @@ describe('Seed.webshop-order-modes', () => {
             productWithChoice('Automatic', null),
         ]);
         const bulk = await createWebshop(WebshopOrderMode.Bulk, [
-            Product.create({ name: 'Several', allowMultiple: true }),
-            Product.create({ name: 'One', allowMultiple: false }),
+            Product.create({ name: TranslatedString.create('Several'), allowMultiple: true }),
+            Product.create({ name: TranslatedString.create('One'), allowMultiple: false }),
         ]);
 
         await upgradeWebshopOrderModes();

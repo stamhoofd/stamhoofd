@@ -27,6 +27,7 @@ import {
     PrivateOrder,
     Product,
     ProductPrice,
+    TranslatedString,
     WebshopMetaData,
 } from '@stamhoofd/structures';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -65,8 +66,16 @@ describe('Endpoint.DeleteWebshop', () => {
         }).create();
         accessToken = (await SessionService.createSession(user)).accessToken;
 
-        const productPrice = ProductPrice.create({ name: 'Price', price: orderPrice, stock: 100 });
-        const product = Product.create({ name: 'Product', stock: 100, prices: [productPrice] });
+        const productPrice = ProductPrice.create({
+            name: TranslatedString.create('Price'),
+            price: orderPrice,
+            stock: 100,
+        });
+        const product = Product.create({
+            name: TranslatedString.create('Product'),
+            stock: 100,
+            prices: [productPrice],
+        });
         webshop = await new WebshopFactory({
             organizationId: organization.id,
             meta: WebshopMetaData.patch({ noServiceFees: true }),

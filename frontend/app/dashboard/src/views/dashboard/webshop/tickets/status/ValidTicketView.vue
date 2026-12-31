@@ -112,7 +112,7 @@
                     <EmailAddresses :emails="[order.data.customer.email]" />
                 </STDefinitionListItem>
                 <STDefinitionListItem :label="$t('%2k')" :value="order.data.customer.phone" copyable />
-                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
+                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name.toString()" :value="a.answer" :placeholder="$t('%1CJ')" />
                 <STDefinitionListItem layout="stacked" :label="$t('%Ve')" :value="order.data.comments" />
             </STDefinitionList>
 
@@ -166,10 +166,10 @@
                         </STButton>
                     </template>
                 </STDefinitionListColumns>
-                <STDefinitionListItem v-if="item.product.prices.length > 1" :label="$t('%62')" :value="item.productPrice.name" />
+                <STDefinitionListItem v-if="item.product.prices.length > 1" :label="$t('%62')" :value="item.productPrice.name.toString()" />
                 <STDefinitionListItem :label="$t('%W6')" :value="order.number?.toString()" :placeholder="$t('%1CJ')" selectable @click="openOrder" />
-                <STDefinitionListItem v-for="option of item.options" :key="option.optionMenu.id" :label="option.optionMenu.name" :value="option.option.name" />
-                <STDefinitionListItem v-for="answer of item.fieldAnswers" :key="answer.field.id" layout="stacked" :label="answer.field.name" :value="answer.answer" :placeholder="$t('%1CJ')" />
+                <STDefinitionListItem v-for="option of item.options" :key="option.optionMenu.id" :label="option.optionMenu.name.toString()" :value="option.option.name.toString()" />
+                <STDefinitionListItem v-for="answer of item.fieldAnswers" :key="answer.field.id" layout="stacked" :label="answer.field.name.toString()" :value="answer.answer" :placeholder="$t('%1CJ')" />
             </STDefinitionList>
         </main>
 

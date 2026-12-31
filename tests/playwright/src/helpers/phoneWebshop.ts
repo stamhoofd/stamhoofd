@@ -56,11 +56,11 @@ export async function createPhoneWebshop() {
         customCode,
         buildProducts: () => [
             Product.create({
-                name: 'Teamshirt',
-                prices: ['Small', 'Medium', 'Large'].map(name => ProductPrice.create({ name, price: 30_0000 })),
-                customFields: ['Naam op de rug', 'Rugnummer', 'Ploeg', 'Trainer', 'Opmerking', 'Afhaler'].map(name => WebshopField.create({ name, required: false })),
+                name: TranslatedString.create('Teamshirt'),
+                prices: ['Small', 'Medium', 'Large'].map(name => ProductPrice.create({ name: TranslatedString.create(name), price: 30_0000 })),
+                customFields: ['Naam op de rug', 'Rugnummer', 'Ploeg', 'Trainer', 'Opmerking', 'Afhaler'].map(name => WebshopField.create({ name: TranslatedString.create(name), required: false })),
             }),
-            Product.create({ name: 'Drinkfles', prices: [ProductPrice.create({ price: 5_0000 })] }),
+            Product.create({ name: TranslatedString.create('Drinkfles'), prices: [ProductPrice.create({ price: 5_0000 })] }),
         ],
         customerRecordCategory: RecordCategory.create({
             name: TranslatedString.create('Over jou'),

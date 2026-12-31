@@ -4,7 +4,7 @@ import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
-import { Organization, Platform, PrivateWebshop, WebshopMetaData } from '@stamhoofd/structures';
+import { Organization, Platform, PrivateWebshop, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h } from 'vue';
@@ -85,7 +85,7 @@ function shownClosingDate() {
 }
 
 test('enabling the closing date proposes one month from now at 23:59, not the current moment', async () => {
-    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: 'Wafelverkoop' }) }));
+    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: TranslatedString.create('Wafelverkoop') }) }));
 
     closingDateCheckbox().click();
 
@@ -93,7 +93,7 @@ test('enabling the closing date proposes one month from now at 23:59, not the cu
 });
 
 test('enabling the closing date again keeps a saved date that is still to come', async () => {
-    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: 'Wafelverkoop', availableUntil: new Date('2026-03-01T17:00:00.000Z') }) }));
+    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: TranslatedString.create('Wafelverkoop'), availableUntil: new Date('2026-03-01T17:00:00.000Z') }) }));
     await expect.poll(shownClosingDate).toBe('1 maart 2026 18:00');
 
     closingDateCheckbox().click();
@@ -104,7 +104,7 @@ test('enabling the closing date again keeps a saved date that is still to come',
 });
 
 test('enabling the closing date again does not restore a saved date that has passed', async () => {
-    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: 'Wafelverkoop', availableUntil: new Date('2025-12-01T17:00:00.000Z') }) }));
+    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name: TranslatedString.create('Wafelverkoop'), availableUntil: new Date('2025-12-01T17:00:00.000Z') }) }));
     await expect.poll(shownClosingDate).toBe('1 december 2025 18:00');
 
     closingDateCheckbox().click();

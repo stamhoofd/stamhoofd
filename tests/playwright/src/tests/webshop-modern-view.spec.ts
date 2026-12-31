@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory, Webshop } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, Resolution, RichText, STPackageBundle, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, Resolution, RichText, STPackageBundle, TranslatedString, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
@@ -70,7 +70,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             await webshop.save();
 
             await page.goto(WorkerData.urls.webshopUri(uri));
-            await expect(page.locator('.modern-webshop-view')).toContainText(webshop.meta.name);
+            await expect(page.locator('.modern-webshop-view')).toContainText(webshop.meta.name.toString());
         }
     });
 
@@ -371,12 +371,12 @@ test.describe('Modern webshop view @webshop-modern', () => {
             cartEnabled: false,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [Product.create({
-                name: 'Inkomticket',
-                description: RichText.create({ text: 'Toegang tot het hele weekend' }),
+                name: TranslatedString.create('Inkomticket'),
+                description: TranslatedRichText.create(RichText.create({ text: 'Toegang tot het hele weekend' })),
                 prices: [ProductPrice.create({ price: 1500 })],
                 // Like the existing webshops that order one at a time: the amount can still be chosen
                 allowMultiple: true,
-                customFields: [WebshopField.create({ name: 'Naam op badge', required: true })],
+                customFields: [WebshopField.create({ name: TranslatedString.create('Naam op badge'), required: true })],
             })],
         });
         // A description that was cleared in the editor leaves empty html behind
@@ -459,8 +459,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
             cartEnabled: false,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [Product.create({
-                name: 'Ticketje',
-                prices: [ProductPrice.create({ name: 'Volwassen', price: 0 }), ProductPrice.create({ name: 'Kind', price: 0 })],
+                name: TranslatedString.create('Ticketje'),
+                prices: [ProductPrice.create({ name: TranslatedString.create('Volwassen'), price: 0 }), ProductPrice.create({ name: TranslatedString.create('Kind'), price: 0 })],
             })],
         });
 
@@ -499,7 +499,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' }));
-        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
+        webshop.products[0].description = TranslatedRichText.create(RichText.create({ text: 'Info over het product' }));
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
@@ -546,7 +546,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze voorstelling', html: '<p>Alle info over deze voorstelling</p>' }));
-        webshop.products[0].description = RichText.create({ text: 'Info over de voorstelling' });
+        webshop.products[0].description = TranslatedRichText.create(RichText.create({ text: 'Info over de voorstelling' }));
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
@@ -700,7 +700,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.layout = WebshopLayout.Split;
-        webshop.meta.orderTitle = 'Koop hier je ticket';
+        webshop.meta.orderTitle = TranslatedString.create('Koop hier je ticket');
         webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' }));
         await webshop.save();
 
@@ -727,7 +727,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' }));
-        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
+        webshop.products[0].description = TranslatedRichText.create(RichText.create({ text: 'Info over het product' }));
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -747,7 +747,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         webshop.meta.description = longDescription();
-        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
+        webshop.products[0].description = TranslatedRichText.create(RichText.create({ text: 'Info over het product' }));
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -818,8 +818,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
             orderMode: WebshopOrderMode.Single,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
-                Product.create({ name: 'Kamp kapoenen', prices: [ProductPrice.create({ price: 120_0000 })] }),
-                Product.create({ name: 'Kamp welpen', prices: [ProductPrice.create({ price: 140_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp kapoenen'), prices: [ProductPrice.create({ price: 120_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp welpen'), prices: [ProductPrice.create({ price: 140_0000 })] }),
             ],
         });
         webshop.meta.description = longDescription();
@@ -846,8 +846,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
             orderMode: WebshopOrderMode.Single,
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
-                Product.create({ name: 'Kamp kapoenen', prices: [ProductPrice.create({ price: 120_0000 })] }),
-                Product.create({ name: 'Kamp welpen', prices: [ProductPrice.create({ price: 140_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp kapoenen'), prices: [ProductPrice.create({ price: 120_0000 })] }),
+                Product.create({ name: TranslatedString.create('Kamp welpen'), prices: [ProductPrice.create({ price: 140_0000 })] }),
             ],
         });
         webshop.meta.description = TranslatedRichText.create(RichText.create({ text: 'Alle info over deze actie', html: '<p>Alle info over deze actie</p>' }));
@@ -966,7 +966,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         });
         webshop.meta.description = longDescription();
         webshop.meta.openAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        webshop.products[0].description = RichText.create({ text: 'Info over het product' });
+        webshop.products[0].description = TranslatedRichText.create(RichText.create({ text: 'Info over het product' }));
         await webshop.save();
 
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -1035,10 +1035,10 @@ test.describe('Modern webshop view @webshop-modern', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             // A fixed date with a long month name, so the width of the tag does not depend on when the test runs
             buildProducts: () => ['Product 1', 'Product 2'].map(name => Product.create({
-                name,
+                name: TranslatedString.create(name),
                 type: ProductType.Ticket,
                 enableAfter: new Date('2099-09-30T10:00:00+02:00'),
-                prices: [ProductPrice.create({ name: 'Kind', price: 12_0000 }), ProductPrice.create({ name: 'Volwassen', price: 20_0000 })],
+                prices: [ProductPrice.create({ name: TranslatedString.create('Kind'), price: 12_0000 }), ProductPrice.create({ name: TranslatedString.create('Volwassen'), price: 20_0000 })],
                 // A photo leaves less room for the tag
                 images: name === 'Product 2' ? [Image.create({ source: photo, resolutions: [new Resolution({ file: photo, width: 100, height: 100 })] })] : [],
             })),

@@ -7,7 +7,8 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, Product, ProductPrice, Resolution, RichText, STPackageBundle, WebshopOrderMode } from '@stamhoofd/structures';
+import { File, Image, Product, ProductPrice, Resolution, RichText, STPackageBundle, TranslatedString, WebshopOrderMode } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WorkerData } from '../helpers/index.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -51,9 +52,9 @@ test.describe('Webshop product photos', () => {
             name: `Photos ${WorkerData.id}`,
             orderMode,
             buildProducts: () => [Product.create({
-                name: 'Poster',
+                name: TranslatedString.create('Poster'),
                 // Long enough to scroll
-                description: RichText.create({ text: Array.from({ length: 40 }, (_, i) => `Regel ${i + 1}`).join('\n') }),
+                description: TranslatedRichText.create(RichText.create({ text: Array.from({ length: 40 }, (_, i) => `Regel ${i + 1}`).join('\n') })),
                 prices: [ProductPrice.create({ price: 10_0000 })],
                 images: Array.from({ length: 9 }, (_, i) => {
                     const file = new File({ id: `photo-${i}`, server: 'https://files.example.com', path: `photo-${i}.svg`, size: 1000 });

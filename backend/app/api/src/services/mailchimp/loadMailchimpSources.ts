@@ -283,7 +283,10 @@ async function loadOrderSources(
         });
     }
 
-    const tags = [mailchimpTags.customer, mailchimpTags.webshop(webshop.meta.name)];
+    const tags = [
+        mailchimpTags.customer,
+        mailchimpTags.webshop(webshop.meta.name.get(mailchimpTags.i18n.language)),
+    ];
     const sources: MailchimpContactSource[] = [];
 
     const filter: StamhoofdFilter = request.filter

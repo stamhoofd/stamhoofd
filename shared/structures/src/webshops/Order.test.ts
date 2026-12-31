@@ -239,7 +239,10 @@ describe('Order', () => {
     });
 
     test('removePersonalData clears the customer, record answers and UiTPAS numbers of every cart item', () => {
-        const product = Product.create({ name: 'Ticket', enableCustomer: true });
+        const product = Product.create({
+            name: TranslatedString.create('Ticket'),
+            enableCustomer: true,
+        });
         const item = CartItem.create({
             product,
             productPrice: product.prices[0],

@@ -1,5 +1,5 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Organization, Platform, PrivateWebshop, Product, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
+import { Organization, Platform, PrivateWebshop, Product, TranslatedString, WebshopMetaData, WebshopPreview } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { shallowRef } from 'vue';
@@ -11,10 +11,10 @@ afterEach(() => {
 });
 
 function createWebshop(name: string, year: number, articles: string[]) {
-    const meta = WebshopMetaData.create({ name });
+    const meta = WebshopMetaData.create({ name: TranslatedString.create(name) });
     return {
         preview: WebshopPreview.create({ id: crypto.randomUUID(), meta, createdAt: new Date(Date.UTC(year, 5, 1)) }),
-        webshop: PrivateWebshop.create({ meta, products: articles.map(name => Product.create({ name })) }),
+        webshop: PrivateWebshop.create({ meta, products: articles.map(name => Product.create({ name: TranslatedString.create(name) })) }),
     };
 }
 
@@ -31,7 +31,7 @@ async function findName(current: ReturnType<typeof createWebshop>, others: Retur
         },
     }, { global: { provide: { $context: new SessionContext(Organization.create({}), Platform.create({})) } } });
     await similar.findSimilarWebshop(current.webshop, current.preview.createdAt);
-    return others.find(({ preview }) => preview.id === similar.similarWebshopId.value)?.preview.meta.name;
+    return others.find(({ preview }) => preview.id === similar.similarWebshopId.value)?.preview.meta.name.toString();
 }
 
 test('[Regression] finds the webshop of last year when only the articles of an older year are the same', async () => {

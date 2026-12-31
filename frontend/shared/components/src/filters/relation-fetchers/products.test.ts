@@ -1,4 +1,4 @@
-import { FilterWrapperMarker, LimitedFilteredRequest, Product, ProductDateRange, ProductPrice, ProductType } from '@stamhoofd/structures';
+import { FilterWrapperMarker, LimitedFilteredRequest, Product, ProductDateRange, ProductPrice, ProductType, TranslatedString } from '@stamhoofd/structures';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { page } from 'vitest/browser';
@@ -8,7 +8,7 @@ import type { RelationUIFilter } from '../RelationUIFilter';
 import RelationUIFilterSheetView from '../RelationUIFilterSheetView.vue';
 
 function createTicket(name: string, date: string) {
-    return Product.create({ name, type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: new Date(date), endDate: new Date(date) }), prices: [ProductPrice.create({ name: 'Volwassene' }), ProductPrice.create({ name: 'Kind' })] });
+    return Product.create({ name: TranslatedString.create(name), type: ProductType.Ticket, dateRange: ProductDateRange.create({ startDate: new Date(date), endDate: new Date(date) }), prices: [ProductPrice.create({ name: TranslatedString.create('Volwassene') }), ProductPrice.create({ name: TranslatedString.create('Kind') })] });
 }
 
 // A date in more than half a year also shows its year
@@ -19,7 +19,7 @@ afterAll(() => {
 
 const friday = createTicket('Voorstelling', '2027-03-12T19:00:00Z');
 const saturday = createTicket('Voorstelling', '2027-03-13T19:00:00Z');
-const drink = Product.create({ name: 'Drankkaart' });
+const drink = Product.create({ name: TranslatedString.create('Drankkaart') });
 const products = [friday, saturday, drink];
 const builder = getProductFilterBuilder(products, { product: FilterWrapperMarker });
 
@@ -35,7 +35,7 @@ describe('getProductFilterBuilder', () => {
     });
 
     test('[Regression] finds an article without typing its accents', async () => {
-        const dessert = Product.create({ name: 'Crème brûlée' });
+        const dessert = Product.create({ name: TranslatedString.create('Crème brûlée') });
         const { results } = await getProductFilterBuilder([dessert, drink], { product: FilterWrapperMarker }).relationFetcher.fetcher.fetch(new LimitedFilteredRequest({ limit: 10, search: 'creme bru' }));
         expect(results).toEqual([dessert]);
     });
@@ -47,7 +47,7 @@ describe('getProductFilterBuilder', () => {
     });
 
     test('[Regression] lists every article once, also when there are many', async () => {
-        const many = Array.from({ length: 25 }, (_, index) => Product.create({ name: `Artikel ${index + 1}` }));
+        const many = Array.from({ length: 25 }, (_, index) => Product.create({ name: TranslatedString.create(`Artikel ${index + 1}`) }));
         const filter = getProductFilterBuilder(many, { product: FilterWrapperMarker }).create();
         // A test renders the view right away, without loading it asynchronously
         // eslint-disable-next-line stamhoofd/async-component-with-properties

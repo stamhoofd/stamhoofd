@@ -1,4 +1,4 @@
-import { PrivateWebshop, WebshopMetaData, WebshopPrivateMetaData, WebshopStatus } from '@stamhoofd/structures';
+import { PrivateWebshop, TranslatedString, WebshopMetaData, WebshopPrivateMetaData, WebshopStatus } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { describe, expect, test } from 'vitest';
 
@@ -7,7 +7,7 @@ import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 
 function createWebshop() {
     return PrivateWebshop.create({
-        meta: WebshopMetaData.create({ name: 'Spaghettiavond', title: 'Nog niet opgeslagen' }),
+        meta: WebshopMetaData.create({ name: TranslatedString.create('Spaghettiavond'), title: TranslatedString.create('Nog niet opgeslagen') }),
         privateMeta: WebshopPrivateMetaData.create({ notificationEmails: ['kassa@example.com'] }),
     });
 }
@@ -18,7 +18,7 @@ describe('webshopPreview', () => {
         const decoded = decodeWebshopPreviewUpdateMessage(createWebshopPreviewUpdateMessage(webshop));
 
         expect(decoded?.id).toBe(webshop.id);
-        expect(decoded?.meta.title).toBe('Nog niet opgeslagen');
+        expect(decoded?.meta.title.toString()).toBe('Nog niet opgeslagen');
     });
 
     test.each([
@@ -65,7 +65,7 @@ describe('webshopPreview', () => {
         const open = forceWebshopOpenForPreview(webshop);
 
         expect(open.isClosed()).toBe(false);
-        expect(open.meta.title).toBe('Nog niet opgeslagen');
+        expect(open.meta.title.toString()).toBe('Nog niet opgeslagen');
         // The settings in the dashboard stay closed
         expect(webshop.meta.status).toBe(WebshopStatus.Closed);
     });

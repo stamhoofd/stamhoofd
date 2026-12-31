@@ -11,7 +11,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory, Ticket, UserFactory, Webshop } from '@stamhoofd/models';
 import type { SeatingPlan } from '@stamhoofd/structures';
-import { PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingMasterplanElementType, SeatMarkings, STPackageBundle, Token as TokenStruct, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, SeatMarkings, SeatingMasterplanElementType, Token as TokenStruct, TranslatedString, Version, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -55,7 +55,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByTestId('edit-seating-plans-button').click();
     }
 
@@ -84,7 +84,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             cartEnabled: false,
             withSeatingPlan: true,
             paymentMethods: [PaymentMethod.PointOfSale],
-            buildProducts: () => [Product.create({ name: 'Friday', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] })],
+            buildProducts: () => [Product.create({ name: TranslatedString.create('Friday'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] })],
         });
         const nextStep = () => seatsView(page).getByTestId('save-button').click();
         let pictureWidth = 0;
@@ -330,7 +330,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             cartEnabled: false,
             withSeatingPlan: true,
             paymentMethods: [PaymentMethod.PointOfSale],
-            buildProducts: () => [Product.create({ name: 'Dinner', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] })],
+            buildProducts: () => [Product.create({ name: TranslatedString.create('Dinner'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] })],
         });
         const nextStep = () => seatsView(page).getByTestId('save-button').click();
         const addTable = async (name: string, figure: string, count: number, from: [number, number], to: [number, number]) => {

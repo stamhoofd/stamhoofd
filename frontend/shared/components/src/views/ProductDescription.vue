@@ -20,12 +20,13 @@
 <script lang="ts" setup>
 import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import type { RichText } from '@stamhoofd/structures';
+import type { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed, nextTick, useTemplateRef } from 'vue';
 
 const props = withDefaults(defineProps<{
-    description: RichText;
+    description: RichText | TranslatedRichText;
     /**
      * In pixels: cuts off the rest of the description, with a button to read all of it (see useDescriptionLimit)
      */

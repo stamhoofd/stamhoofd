@@ -37,7 +37,7 @@ function getCartItemArticles(item: CartItem): OrderArticle[] {
     const options: OrderArticle[] = item.options.map(({ option, optionMenu }) => ({
         id: 'option-' + optionMenu.id + '-' + option.id,
         name: optionMenu.name + ': ' + option.name,
-        description: item.product.name,
+        description: item.product.name.toString(),
         icon: 'add',
         price: item.getExtraCost(option.price) * item.amount,
         quantity: item.amount,
@@ -47,9 +47,9 @@ function getCartItemArticles(item: CartItem): OrderArticle[] {
         {
             // Without the field answers: two t-shirts with a different name printed on them are one article
             id: 'product-' + item.product.id + '-' + item.productPrice.id,
-            name: item.product.name,
+            name: item.product.name.toString(),
             // Only the price that was chosen: the options are rows of their own
-            description: item.product.prices.length > 1 ? item.productPrice.name : '',
+            description: item.product.prices.length > 1 ? item.productPrice.name.toString() : '',
             icon: 'basket',
             price:
                 item.getPriceWithDiscounts() -

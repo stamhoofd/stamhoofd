@@ -2,6 +2,7 @@ import { ObjectData } from '@stamhoofd/common-encoding';
 import { describe, expect, it } from 'vitest';
 
 import { RichText } from '../RichText.js';
+import { TranslatedRichText } from '../TranslatedRichText.js';
 import { Product } from './Product.js';
 
 function encode(product: Product | ReturnType<typeof Product.patch>, version: number) {
@@ -81,11 +82,13 @@ describe('Product.description 430 <-> 431', () => {
     const before = 430;
     const after = 431;
     const html = '<p>Met <strong>saus</strong></p>';
-    const rich = Product.create({ description: RichText.create({ html, text: 'Met saus' }) });
+    const rich = Product.create({
+        description: TranslatedRichText.create(RichText.create({ html, text: 'Met saus' })),
+    });
 
     it('keeps the text of older data', () => {
         expect(decode({ description: 'Met saus' }, before).description).toEqual(
-            RichText.create({ html: '', text: 'Met saus' }),
+            TranslatedRichText.create(RichText.create({ html: '', text: 'Met saus' })),
         );
     });
 
@@ -93,7 +96,7 @@ describe('Product.description 430 <-> 431', () => {
         const data = encode(Product.create({}), before);
         delete data.description;
         const product = Product.decode(new ObjectData(data, { version: before }));
-        expect(product.description).toEqual(RichText.create({}));
+        expect(product.description).toEqual(TranslatedRichText.create());
     });
 
     it('keeps the html on 431', () => {
@@ -109,7 +112,7 @@ describe('Product.description 430 <-> 431', () => {
     it('replaces the html when an older client changes the text', () => {
         const patch = decodePatch({ id: rich.id, description: 'Zonder saus' }, before);
         expect(rich.patch(patch).description).toEqual(
-            RichText.create({ html: '', text: 'Zonder saus' }),
+            TranslatedRichText.create(RichText.create({ html: '', text: 'Zonder saus' })),
         );
     });
 

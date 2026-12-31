@@ -1,7 +1,7 @@
 import { Factory } from '@stamhoofd/node-database';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import type { Product, WebshopPrivateMetaData } from '@stamhoofd/structures';
-import { WebshopMetaData } from '@stamhoofd/structures';
+import { TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { Webshop } from '../models/index.js';
@@ -23,9 +23,10 @@ export class WebshopFactory extends Factory<Options, Webshop> {
         const webshop = new Webshop();
         webshop.organizationId = organizationId;
         webshop.meta = WebshopMetaData.create({
-            name:
+            name: TranslatedString.create(
                 this.options?.name ??
-                'Webshop ' + (new Date().getTime() + Math.floor(Math.random() * 999999)),
+                    'Webshop ' + (new Date().getTime() + Math.floor(Math.random() * 999999)),
+            ),
         });
         webshop.uri = Formatter.slug(this.randomString(20));
 

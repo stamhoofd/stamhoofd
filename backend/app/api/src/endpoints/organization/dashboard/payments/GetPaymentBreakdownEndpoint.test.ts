@@ -122,8 +122,13 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
             if (!entry) {
                 entry = {
                     product: Product.create({
-                        name,
-                        prices: [ProductPrice.create({ name: 'Standaard', price: unitPrice })],
+                        name: TranslatedString.create(name),
+                        prices: [
+                            ProductPrice.create({
+                                name: TranslatedString.create('Standaard'),
+                                price: unitPrice,
+                            }),
+                        ],
                     }),
                     optionMenus: new Map(),
                 };
@@ -142,15 +147,18 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
             let menu = optionMenus.get(menuName);
 
             if (!menu) {
-                menu = OptionMenu.create({ name: menuName });
+                menu = OptionMenu.create({ name: TranslatedString.create(menuName) });
                 optionMenus.set(menuName, menu);
                 product.optionMenus.push(menu);
             }
 
-            let option = menu.options.find((o) => o.name === optionName);
+            let option = menu.options.find((o) => o.name.toString() === optionName);
 
             if (!option) {
-                option = Option.create({ name: optionName, price: optionPrice });
+                option = Option.create({
+                    name: TranslatedString.create(optionName),
+                    price: optionPrice,
+                });
                 menu.options.push(option);
             }
 
@@ -402,7 +410,7 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
                         BalanceItemRelationType.Webshop,
                         BalanceItemRelation.create({
                             id: webshop.id,
-                            name: new TranslatedString(webshop.meta.name),
+                            name: webshop.meta.name,
                         }),
                     ],
                 ]),

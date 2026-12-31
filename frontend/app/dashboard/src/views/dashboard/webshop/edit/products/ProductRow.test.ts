@@ -1,5 +1,5 @@
 import { ContextMenu } from '@stamhoofd/components/overlays/ContextMenu.ts';
-import { PrivateWebshop, Product, ProductPrice } from '@stamhoofd/structures';
+import { PrivateWebshop, Product, ProductPrice, TranslatedString } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -41,7 +41,7 @@ function renderRow(props: { product: Product; webshop: PrivateWebshop }) {
 }
 
 test('the more button opens the context menu at the button without opening the product', async () => {
-    const product = Product.create({ name: 'Spaghetti', prices: [ProductPrice.create({ price: 1200 })] });
+    const product = Product.create({ name: TranslatedString.create('Spaghetti'), prices: [ProductPrice.create({ price: 1200 })] });
     const { present, show } = renderRow({ product, webshop: PrivateWebshop.create({ products: [product] }) });
 
     const button = page.getByLabelText($t('%GZ'));
@@ -54,7 +54,7 @@ test('the more button opens the context menu at the button without opening the p
 });
 
 test('a right click on the row opens the context menu at the pointer', async () => {
-    const product = Product.create({ name: 'Spaghetti', prices: [ProductPrice.create({ price: 1200 })] });
+    const product = Product.create({ name: TranslatedString.create('Spaghetti'), prices: [ProductPrice.create({ price: 1200 })] });
     const { show } = renderRow({ product, webshop: PrivateWebshop.create({ products: [product] }) });
 
     const title = page.getByText('Spaghetti');

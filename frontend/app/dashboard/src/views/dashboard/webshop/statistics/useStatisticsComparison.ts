@@ -69,7 +69,7 @@ export function useStatisticsComparison({ webshopManager, orders, now, preferenc
                 ]),
         ...(canCompareWebshops.value ? webshops.value : []).map(webshop => ({
             value: `webshop:${webshop.id}`,
-            label: webshop.meta.name,
+            label: webshop.meta.name.toString(),
             description: $t('%afM', { year: Formatter.year(webshop.createdAt) }),
         })),
     ]);

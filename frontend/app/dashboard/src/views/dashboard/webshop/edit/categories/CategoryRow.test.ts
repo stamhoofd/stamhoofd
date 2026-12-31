@@ -1,5 +1,5 @@
 import { ContextMenu } from '@stamhoofd/components/overlays/ContextMenu.ts';
-import { Category, PrivateWebshop } from '@stamhoofd/structures';
+import { Category, PrivateWebshop, TranslatedString } from '@stamhoofd/structures';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -40,7 +40,7 @@ function renderRow(props: { category: Category; webshop: PrivateWebshop }) {
 }
 
 test('the more button opens the context menu at the button without opening the category', async () => {
-    const category = Category.create({ name: 'Hoofdgerechten' });
+    const category = Category.create({ name: TranslatedString.create('Hoofdgerechten') });
     const { present, show } = renderRow({ category, webshop: PrivateWebshop.create({ categories: [category] }) });
 
     const button = page.getByLabelText($t('%GZ'));

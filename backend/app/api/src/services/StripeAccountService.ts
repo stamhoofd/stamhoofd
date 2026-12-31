@@ -176,7 +176,7 @@ export class StripeAccountService {
                 webshop.meta.paymentConfiguration.paymentMethods.some((m) => used.includes(m)) &&
                 !WebshopPreview.create(webshop).isClosed()
             ) {
-                places.push(webshop.meta.name);
+                places.push(webshop.meta.name.toString());
             }
         }
 

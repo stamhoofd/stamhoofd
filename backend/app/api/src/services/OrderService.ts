@@ -14,7 +14,6 @@ import {
     PaymentMethod,
     Recipient,
     Replacement,
-    TranslatedString,
     WebshopPreview,
     WebshopStatus,
     WebshopTicketType,
@@ -93,7 +92,7 @@ export class OrderService {
                     BalanceItemRelationType.Webshop,
                     BalanceItemRelation.create({
                         id: webshop.id,
-                        name: new TranslatedString(webshop.meta.name),
+                        name: webshop.meta.name,
                     }),
                 ],
             ]);

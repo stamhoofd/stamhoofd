@@ -29,6 +29,7 @@ import {
     PrivateOrder,
     Product,
     ProductPrice,
+    TranslatedString,
     WebshopMetaData,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -72,8 +73,16 @@ describe('Endpoint.PatchWebshopOrders', () => {
         }).create();
         const token = await SessionService.createSession(user);
 
-        const freeProductPrice = ProductPrice.create({ name: 'Free', price: 0, stock: 100 });
-        const product = Product.create({ name: 'Product', stock: 100, prices: [freeProductPrice] });
+        const freeProductPrice = ProductPrice.create({
+            name: TranslatedString.create('Free'),
+            price: 0,
+            stock: 100,
+        });
+        const product = Product.create({
+            name: TranslatedString.create('Product'),
+            stock: 100,
+            prices: [freeProductPrice],
+        });
 
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
@@ -144,8 +153,16 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         }).create();
         accessToken = (await SessionService.createSession(user)).accessToken;
 
-        const productPrice = ProductPrice.create({ name: 'Price', price: orderPrice, stock: 100 });
-        const product = Product.create({ name: 'Product', stock: 100, prices: [productPrice] });
+        const productPrice = ProductPrice.create({
+            name: TranslatedString.create('Price'),
+            price: orderPrice,
+            stock: 100,
+        });
+        const product = Product.create({
+            name: TranslatedString.create('Product'),
+            stock: 100,
+            prices: [productPrice],
+        });
         webshop = await new WebshopFactory({
             organizationId: organization.id,
             meta: WebshopMetaData.patch({ noServiceFees: true }),
@@ -1207,7 +1224,7 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         order.validAt = null;
         await order.save();
         balanceItem.status = BalanceItemStatus.Hidden;
-        balanceItem.name = webshop.meta.name;
+        balanceItem.name = webshop.meta.name.toString();
         await balanceItem.save();
         const onlinePayment = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Pending,

@@ -175,7 +175,6 @@ const categories = computed(() => {
     if (categories.length <= 0) {
         return [
             Category.create({
-                name: '',
                 productIds: ticketProducts.value.map(p => p.id),
             }),
         ];

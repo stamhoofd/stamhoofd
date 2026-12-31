@@ -184,7 +184,12 @@ export class GetWebshopFromDomainEndpoint extends Endpoint<Params, Query, Body, 
                             )
                         )
                             .filter((w) => w.isClosed(0) === false)
-                            .sort((a, b) => Sorter.byStringValue(a.meta.name, b.meta.name)),
+                            .sort((a, b) =>
+                                Sorter.byStringValue(
+                                    a.meta.name.toString(),
+                                    b.meta.name.toString(),
+                                ),
+                            ),
                     }),
                 );
             }

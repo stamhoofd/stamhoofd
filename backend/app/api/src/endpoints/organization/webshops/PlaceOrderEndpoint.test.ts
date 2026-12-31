@@ -41,6 +41,7 @@ import {
     SeatingPlanSeat,
     SeatingPlanSection,
     TransferSettings,
+    TranslatedString,
     WebshopAuthType,
     WebshopDeliveryMethod,
     WebshopMetaData,
@@ -197,68 +198,68 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
         let meta = WebshopMetaData.patch({});
 
         productPrice1 = ProductPrice.create({
-            name: 'productPrice1',
+            name: TranslatedString.create('productPrice1'),
             price: 100,
             stock: 100,
         });
 
         productPrice2 = ProductPrice.create({
-            name: 'productPrice2',
+            name: TranslatedString.create('productPrice2'),
             price: 150,
             stock: 100,
         });
 
         freeProductPrice = ProductPrice.create({
-            name: 'freeProductPrice',
+            name: TranslatedString.create('freeProductPrice'),
             price: 0,
             stock: 100,
         });
 
         checkboxOption1 = Option.create({
-            name: 'checkboxOption1',
+            name: TranslatedString.create('checkboxOption1'),
             price: 10,
             stock: 100,
         });
 
         checkboxOption2 = Option.create({
-            name: 'checkboxOption2',
+            name: TranslatedString.create('checkboxOption2'),
             price: 0,
             stock: 100,
         });
 
         radioOption1 = Option.create({
-            name: 'radioOption1',
+            name: TranslatedString.create('radioOption1'),
             price: 10,
             stock: 100,
         });
 
         radioOption2 = Option.create({
-            name: 'radioOption2',
+            name: TranslatedString.create('radioOption2'),
             price: 0,
             stock: 100,
         });
 
         multipleChoiceOptionMenu = OptionMenu.create({
-            name: 'multipleChoiceOptionMenu',
+            name: TranslatedString.create('multipleChoiceOptionMenu'),
             multipleChoice: true,
             options: [checkboxOption1, checkboxOption2],
         });
 
         chooseOneOptionMenu = OptionMenu.create({
-            name: 'chooseOneOptionMenu',
+            name: TranslatedString.create('chooseOneOptionMenu'),
             multipleChoice: false,
             options: [radioOption1, radioOption2],
         });
 
         product = Product.create({
-            name: 'product',
+            name: TranslatedString.create('product'),
             stock: 100,
             prices: [productPrice1, productPrice2, freeProductPrice],
             optionMenus: [multipleChoiceOptionMenu, chooseOneOptionMenu],
         });
 
         personProduct = Product.create({
-            name: 'personProduct',
+            name: TranslatedString.create('personProduct'),
             type: ProductType.Person,
             stock: 100,
         });
@@ -310,7 +311,7 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
         meta.seatingPlans.addPut(seatingPlan);
 
         seatProduct = Product.create({
-            name: 'seatProduct',
+            name: TranslatedString.create('seatProduct'),
             type: ProductType.Ticket,
             seatingPlanId: seatingPlan.id,
         });
@@ -318,7 +319,7 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
         // Takeout
         takeoutMethod = WebshopTakeoutMethod.create({
-            name: 'Bakkerij Test',
+            name: TranslatedString.create('Bakkerij Test'),
             address,
         });
 
@@ -341,7 +342,7 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
         // Delivery
         deliveryMethod = WebshopDeliveryMethod.create({
-            name: 'Delivery',
+            name: TranslatedString.create('Delivery'),
             countries: [Country.Belgium],
         });
 
@@ -356,7 +357,7 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
         // OnSite
         onSiteMethod = WebshopOnSiteMethod.create({
-            name: 'Onsite',
+            name: TranslatedString.create('Onsite'),
             address,
         });
 
@@ -1512,7 +1513,7 @@ describe('Endpoint.PlaceOrderEndpoint', () => {
 
         beforeEach(async () => {
             customerProduct = Product.create({
-                name: 'customerProduct',
+                name: TranslatedString.create('customerProduct'),
                 enableCustomer: true,
                 customerSettings: CustomerSettings.create({
                     email: CustomerFieldRequirement.Required,

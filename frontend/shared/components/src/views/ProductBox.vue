@@ -24,7 +24,7 @@
                 </p>
             </div>
             <figure v-if="imageSrc">
-                <img :src="imageSrc" :width="imgWidth" :height="imgHeight" :alt="product.name">
+                <img :src="imageSrc" :width="imgWidth" :height="imgHeight" :alt="product.name.toString()">
             </figure>
             <figure v-else>
                 <span v-if="product.type === 'Ticket' || product.type === 'Voucher'" class="icon ticket gray" />

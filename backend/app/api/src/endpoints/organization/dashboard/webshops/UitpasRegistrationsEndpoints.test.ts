@@ -34,6 +34,7 @@ import {
     ProductPrice,
     ResourcePermissions,
     SortItemDirection,
+    TranslatedString,
     UitpasEventResponse,
     UitpasNumberAndPrice,
     WebshopMetaData,
@@ -111,22 +112,25 @@ describe('Endpoint.UitpasRegistrations', () => {
         linked: boolean;
         reduces?: boolean;
     }) {
-        const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+        const basePrice = ProductPrice.create({
+            name: TranslatedString.create('Regular'),
+            price: 20_00_00,
+        });
         return await new WebshopFactory({
             organizationId: organization.id,
             meta: WebshopMetaData.create({
-                name: 'Theatre',
+                name: TranslatedString.create('Theatre'),
                 paymentConfiguration: PaymentConfiguration.create({
                     paymentMethods: [PaymentMethod.PointOfSale],
                 }),
             }),
             products: [
                 Product.create({
-                    name: 'Play',
+                    name: TranslatedString.create('Play'),
                     prices: [
                         basePrice,
                         ProductPrice.create({
-                            name: 'UiTPAS',
+                            name: TranslatedString.create('UiTPAS'),
                             price: 5_00_00,
                             uitpasBaseProductPriceId: basePrice.id,
                             uitpasReducesExtraCosts: reduces,
@@ -136,7 +140,12 @@ describe('Endpoint.UitpasRegistrations', () => {
                     optionMenus: reduces
                         ? [
                               OptionMenu.create({
-                                  options: [Option.create({ name: 'Dinner', price: 10_00_00 })],
+                                  options: [
+                                      Option.create({
+                                          name: TranslatedString.create('Dinner'),
+                                          price: 10_00_00,
+                                      }),
+                                  ],
                               }),
                           ]
                         : [],
@@ -694,7 +703,7 @@ describe('Endpoint.UitpasRegistrations', () => {
         uitpasMocker.ticketSalesUnavailable = true;
         const requests = uitpasMocker.ticketSaleRequests;
         order.data = order.data.clone();
-        order.data.cart.items[0].product.name = 'Other play';
+        order.data.cart.items[0].product.name = TranslatedString.create('Other play');
         await order.save();
         uitpasMocker.ticketSalesUnavailable = false;
 

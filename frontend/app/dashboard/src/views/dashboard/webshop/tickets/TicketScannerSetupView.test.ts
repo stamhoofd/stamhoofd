@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { PrivateWebshop, Product, ProductType, WebshopMetaData, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { PrivateWebshop, Product, ProductType, TranslatedString, WebshopMetaData, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -10,7 +10,7 @@ import TicketScannerSetupView from './TicketScannerSetupView.vue';
 vi.mock('@stamhoofd/frontend-i18n/LocalizedDomains', () => ({ LocalizedDomains: { getDocs: () => '#' } }));
 
 function renderSetupView(loadWebshopIfNeeded: (manager: { webshop: PrivateWebshop | null }) => Promise<PrivateWebshop>, webshop: PrivateWebshop | null = null) {
-    const meta = WebshopMetaData.create({ name: 'Eetfestijn', ticketType: WebshopTicketType.Tickets });
+    const meta = WebshopMetaData.create({ name: TranslatedString.create('Eetfestijn'), ticketType: WebshopTicketType.Tickets });
     const manager = shallowReactive({
         webshop,
         preview: WebshopPreview.create({ meta }),
@@ -50,10 +50,10 @@ function renderSetupView(loadWebshopIfNeeded: (manager: { webshop: PrivateWebsho
 
 function createTicketWebshop() {
     return PrivateWebshop.create({
-        meta: WebshopMetaData.create({ name: 'Eetfestijn', ticketType: WebshopTicketType.Tickets }),
+        meta: WebshopMetaData.create({ name: TranslatedString.create('Eetfestijn'), ticketType: WebshopTicketType.Tickets }),
         products: [
-            Product.create({ name: 'Inkomticket', type: ProductType.Ticket }),
-            Product.create({ name: 'Drankkaart', type: ProductType.Ticket }),
+            Product.create({ name: TranslatedString.create('Inkomticket'), type: ProductType.Ticket }),
+            Product.create({ name: TranslatedString.create('Drankkaart'), type: ProductType.Ticket }),
         ],
     });
 }

@@ -442,6 +442,14 @@ describe('TranslatedRichText.field', () => {
 });
 
 describe('TranslatedRichText.fromTranslatedString', () => {
+    it('keeps a language empty that is not written yet', () => {
+        const text = TranslatedRichText.fromTranslatedString(
+            new TranslatedString({ nl: 'Hallo', fr: '' }),
+        );
+        expect(text.getIfExists(Language.French)?.text).toBe('');
+        expect(text.get(Language.French).text).toBe('Hallo');
+    });
+
     it('keeps an untranslated string untranslated', () => {
         const converted = TranslatedRichText.fromTranslatedString(
             new TranslatedString('Hallo\nWereld'),

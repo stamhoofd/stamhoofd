@@ -4,7 +4,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { CheckoutMethod } from '@stamhoofd/structures';
-import { Address, Checkout, Webshop, WebshopDeliveryMethod, WebshopMetaData, WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
+import { Address, Checkout, TranslatedString, Webshop, WebshopDeliveryMethod, WebshopMetaData, WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
@@ -17,7 +17,7 @@ const address = () => Address.create({ street: 'Dorpsstraat', number: '1', posta
 
 function createMethod(name: string, timeSlots: WebshopTimeSlot[]) {
     return WebshopTakeoutMethod.create({
-        name,
+        name: TranslatedString.create(name),
         address: address(),
         timeSlots: WebshopTimeSlots.create({ timeSlots }),
     });
@@ -100,8 +100,8 @@ test('explains that every checkout method is full instead of continuing', async 
 });
 
 const takeout = () => createMethod('Lokaal', [available()]);
-const delivery = () => WebshopDeliveryMethod.create({ name: 'Aan huis', timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
-const onSite = () => WebshopOnSiteMethod.create({ name: 'Feestzaal', address: address(), timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
+const delivery = () => WebshopDeliveryMethod.create({ name: TranslatedString.create('Aan huis'), timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
+const onSite = () => WebshopOnSiteMethod.create({ name: TranslatedString.create('Feestzaal'), address: address(), timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
 
 test.each([
     { name: 'only takeout', methods: () => [takeout(), takeout()], title: 'Kies je afhaalmethode' },

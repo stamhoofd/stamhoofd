@@ -229,6 +229,15 @@ describe('SQLTranslatedString', () => {
         });
     });
 
+    it('Falls back to the next language when the translation is empty', async () => {
+        await testMatch({
+            language: Language.French,
+            rows: [{ settings: { name: { nl: 'juist', fr: '' } } }],
+            doMatch: [{ 'settings:name': 'juist' }],
+            doNotMatch: [{ 'settings:name': '' }],
+        });
+    });
+
     it('Empty json value should not match filter', async () => {
         await testMatch({
             language: Language.Dutch,

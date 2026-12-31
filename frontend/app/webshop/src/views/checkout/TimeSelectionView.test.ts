@@ -1,4 +1,4 @@
-import { Address, CartItem, Checkout, Product, ProductPrice, ProductType, Webshop, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
+import { Address, CartItem, Checkout, Product, ProductPrice, ProductType, TranslatedString, Webshop, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
@@ -9,11 +9,11 @@ import TimeSelectionView from './TimeSelectionView.vue';
 
 function renderTimeSelectionView(timeSlots: WebshopTimeSlot[], options: { chosen?: WebshopTimeSlot; persons?: boolean } = {}) {
     const checkout = reactive(Checkout.create({
-        checkoutMethod: WebshopTakeoutMethod.create({ name: 'Lokaal', address: Address.create({ street: 'Dorpsstraat', number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium }), timeSlots: WebshopTimeSlots.create({ timeSlots }) }),
+        checkoutMethod: WebshopTakeoutMethod.create({ name: TranslatedString.create('Lokaal'), address: Address.create({ street: 'Dorpsstraat', number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium }), timeSlots: WebshopTimeSlots.create({ timeSlots }) }),
         timeSlot: options.chosen ?? null,
     })) as Checkout;
     if (options.persons) {
-        const product = Product.create({ name: 'Volwassene', type: ProductType.Person, prices: [ProductPrice.create({ price: 1000 })] });
+        const product = Product.create({ name: TranslatedString.create('Volwassene'), type: ProductType.Person, prices: [ProductPrice.create({ price: 1000 })] });
         const webshop = Webshop.create({ products: [product] });
         checkout.cart.addItem(CartItem.createDefault(product, checkout.cart, webshop, { admin: false }), false);
     }

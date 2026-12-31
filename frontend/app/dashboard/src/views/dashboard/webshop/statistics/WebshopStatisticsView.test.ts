@@ -3,7 +3,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Cart, CartItem, CartItemPrice, OrderData, Organization, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { Cart, CartItem, CartItemPrice, OrderData, Organization, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, TicketPrivate, TranslatedString, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -394,7 +394,7 @@ async function openStatistics(organization: Organization | null = null) {
     onTestFinished(async () => {
         await manager.database.delete();
     });
-    const products = [['Toegang', 10_0000], ['Drankkaart', 20_0000]].map(([name, price]) => Product.create({ name: name as string, prices: [ProductPrice.create({ price: price as number })] }));
+    const products = [['Toegang', 10_0000], ['Drankkaart', 20_0000]].map(([name, price]) => Product.create({ name: TranslatedString.create(name as string), prices: [ProductPrice.create({ price: price as number })] }));
     const items = products.map(product => CartItem.create({ product, productPrice: product.prices[0], calculatedPrices: [CartItemPrice.create({ price: product.prices[0].price })] }));
     const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id, data: OrderData.create({ cart: Cart.create({ items }) }) });
     const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1 });
@@ -458,7 +458,7 @@ test('[Regression] shows a changed webshop by itself, also without new orders', 
     const row = page.getByTestId('statistics-product-row');
     await expect.element(row.filter({ hasText: 'Toegang' })).toBeInTheDocument();
     manager.webshop = webshop.clone();
-    manager.webshop.products[0].name = 'Inkom';
+    manager.webshop.products[0].name = TranslatedString.create('Inkom');
     document.dispatchEvent(new Event('visibilitychange'));
     await expect.element(row.filter({ hasText: 'Inkom' })).toBeInTheDocument();
 });
@@ -496,7 +496,7 @@ test('[Regression] trying again waits for an update that is still running', asyn
 
 test('[Regression] the prices of an article that has one price now are no buttons', async () => {
     const { manager, context } = await openStatistics();
-    const product = Product.create({ name: 'Toegang', prices: ['Volwassene', 'Kind'].map(name => ProductPrice.create({ name, price: 10_0000 })) });
+    const product = Product.create({ name: TranslatedString.create('Toegang'), prices: ['Volwassene', 'Kind'].map(name => ProductPrice.create({ name: TranslatedString.create(name), price: 10_0000 })) });
     const items = product.prices.map(productPrice => CartItem.create({ product, productPrice, calculatedPrices: [CartItemPrice.create({ price: 10_0000 })] }));
     await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id, data: OrderData.create({ cart: Cart.create({ items }) }) })]);
     vi.mocked(manager.loadWebshopIfNeeded).mockResolvedValue(PrivateWebshop.create({ products: [Product.create({ ...product, prices: [product.prices[0]] })] }));
@@ -573,16 +573,16 @@ function daysAgo(days: number, hours = 0) {
 /** Two webshops with orders of € 10, with the first one compared with the second one. */
 async function openComparison(dates: Date[], otherDates: Date[], { names = ['', 'Vorig jaar'], comparison, trial }: { names?: [string, string]; comparison?: string | null; trial?: string } = {}) {
     const other = WebshopPreview.create({ id: crypto.randomUUID() });
-    other.meta.name = names[1];
+    other.meta.name = TranslatedString.create(names[1]);
     other.createdAt = daysAgo(400);
     other.meta.ticketType = WebshopTicketType.SingleTicket;
     // A newer webshop without orders
     const trialPreview = WebshopPreview.create({ id: crypto.randomUUID(), createdAt: daysAgo(100) });
-    trialPreview.meta.name = trial ?? '';
+    trialPreview.meta.name = TranslatedString.create(trial ?? '');
     const context = new SessionContext(Organization.create({ webshops: trial ? [trialPreview, other] : [other] }), Platform.create({}));
     const manager = new WebshopManager(context, WebshopPreview.create({ id: crypto.randomUUID() }));
-    manager.preview.meta.name = names[0];
-    const webshop = PrivateWebshop.create({ meta: manager.preview.meta, products: [Product.create({ name: 'Toegang' })] });
+    manager.preview.meta.name = TranslatedString.create(names[0]);
+    const webshop = PrivateWebshop.create({ meta: manager.preview.meta, products: [Product.create({ name: TranslatedString.create('Toegang') })] });
     manager.webshop = webshop;
     const otherManager = new WebshopManager(context, other);
     vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);

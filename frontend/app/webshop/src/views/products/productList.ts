@@ -31,7 +31,7 @@ export function getProductListGroups(webshop: Webshop, options: { title?: string
         if (products.length === 0) {
             return [];
         }
-        return [{ id: category.id, name: category.name, description: category.description, products }];
+        return [{ id: category.id, name: category.name.toString(), description: category.description.toString(), products }];
     });
 
     const rest = visibleProducts.filter(p => !categorised.has(p.id));
@@ -53,7 +53,7 @@ export function getProductListDetails(product: Product, priceText: string) {
         parts.push(Formatter.capitalizeFirstLetter(product.dateRange.toString()));
     }
     if (product.location) {
-        parts.push(product.location.name);
+        parts.push(product.location.name.toString());
     }
     if (priceText) {
         parts.push(priceText);

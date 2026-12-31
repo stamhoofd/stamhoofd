@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Organization, Webshop } from '@stamhoofd/models';
 import { OrderFactory, OrganizationFactory, RegistrationPeriodFactory } from '@stamhoofd/models';
-import { Cart, CartItem, CartItemPrice, OrderData, Permissions, Product, ProductPrice, UserPermissions } from '@stamhoofd/structures';
+import { Cart, CartItem, CartItemPrice, OrderData, Permissions, Product, ProductPrice, TranslatedString, UserPermissions } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DashboardPage, WorkerData } from '../helpers/index.js';
 import { OrdersTable } from '../helpers/page/webshop/OrdersTable.js';
@@ -28,7 +28,7 @@ test.describe('Webshop statistics', () => {
         const { webshop } = await TestWebshops.create({
             organization,
             name,
-            buildProducts: () => products.map((name, index) => Product.create({ name, prices: [ProductPrice.create({ price: (index + 1) * 10_0000 })] })),
+            buildProducts: () => products.map((name, index) => Product.create({ name: TranslatedString.create(name), prices: [ProductPrice.create({ price: (index + 1) * 10_0000 })] })),
         });
         for (const { days, articles } of orders) {
             const items = articles.map((index) => {
@@ -90,7 +90,7 @@ test.describe('Webshop statistics', () => {
         });
 
         await test.step('compare with another webshop', async () => {
-            await statistics.compareWith(otherWebshop.meta.name);
+            await statistics.compareWith(otherWebshop.meta.name.toString());
             await expect(statistics.view.getByRole('tab', { name: 'Omzet' })).toContainText(/€\s40.*100%.*€\s20/);
         });
     });

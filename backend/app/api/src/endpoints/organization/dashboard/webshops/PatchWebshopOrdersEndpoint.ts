@@ -33,7 +33,6 @@ import {
     PaymentMethod,
     PaymentStatus,
     PrivateOrder,
-    TranslatedString,
     Webshop as WebshopStruct,
     WebshopTicketType,
 } from '@stamhoofd/structures';
@@ -270,7 +269,7 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                             balanceItem.orderId = order.id;
                             balanceItem.type = BalanceItemType.Order;
                             balanceItem.unitPrice = totalPrice;
-                            balanceItem.name = webshop.meta.name;
+                            balanceItem.name = webshop.meta.name.toString();
                             balanceItem.pricePaid = 0;
                             balanceItem.organizationId = organization.id;
                             balanceItem.status = BalanceItemStatus.Due;
@@ -279,7 +278,7 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                                     BalanceItemRelationType.Webshop,
                                     BalanceItemRelation.create({
                                         id: webshop.id,
-                                        name: new TranslatedString(webshop.meta.name),
+                                        name: webshop.meta.name,
                                     }),
                                 ],
                             ]);

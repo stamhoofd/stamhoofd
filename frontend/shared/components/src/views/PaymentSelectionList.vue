@@ -169,9 +169,9 @@ function getDescription(paymentMethod: PaymentMethod): string {
 function getWarning(paymentMethod: PaymentMethod): string {
     const settings = props.paymentConfiguration.paymentMethodSettings.get(paymentMethod);
     if (settings) {
-        if (settings.warningText) {
+        if (settings.warningText.length > 0) {
             if (settings.warningAmount === null || settings.warningAmount <= props.amount) {
-                return settings.warningText;
+                return settings.warningText.toString();
             }
         }
     }

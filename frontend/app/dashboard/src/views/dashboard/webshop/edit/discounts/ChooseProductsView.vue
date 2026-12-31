@@ -62,7 +62,6 @@ const categories = computed(() => {
     if (categories.length <= 0) {
         return [
             Category.create({
-                name: '',
                 productIds: props.webshop.products.map(p => p.id),
             }),
         ];

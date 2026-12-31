@@ -3174,7 +3174,7 @@ describe('Endpoint.PatchOrganization', () => {
         });
 
         const stored = await WebshopModel.getByID(webshop.id);
-        expect(stored!.meta.title).toBe('Nieuwe titel');
+        expect(stored!.meta.title.toString()).toBe('Nieuwe titel');
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 

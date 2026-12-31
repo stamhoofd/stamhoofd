@@ -49,7 +49,7 @@ test.describe('Webshop ticket link @webshop-ticket-link', () => {
 
         await expect(page.locator('.ticket-view')).toHaveCount(0);
         await expect(page.getByTestId('detailed-ticket-view')).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: webshop.meta.name, level: 1 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: webshop.meta.name.toString(), level: 1 })).toBeVisible();
     }
 
     test('A link to a ticket that does not exist shows an error and returns to the webshop', async ({ page }) => {

@@ -1,19 +1,23 @@
 import { AutoEncoder, BooleanDecoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { v4 as uuidv4 } from 'uuid';
+import { TranslatedString } from '../TranslatedString.js';
 
 export class WebshopField extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
-    description = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    description = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
-    placeholder = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    placeholder = TranslatedString.create();
 
     @field({ decoder: BooleanDecoder, version: 95 })
     required = true;

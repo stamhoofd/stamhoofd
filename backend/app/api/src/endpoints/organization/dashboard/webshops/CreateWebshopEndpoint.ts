@@ -16,10 +16,7 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Context } from '../../../../helpers/Context.js';
-import {
-    sanitizeRichText,
-    sanitizeTranslatedRichText,
-} from '../../../../helpers/RichTextSanitizer.js';
+import { sanitizeTranslatedRichText } from '../../../../helpers/RichTextSanitizer.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -77,7 +74,7 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
         webshop.privateMeta = request.body.privateMeta;
         webshop.products = request.body.products;
         for (const product of webshop.products) {
-            sanitizeRichText(product.description);
+            sanitizeTranslatedRichText(product.description);
         }
         webshop.categories = request.body.categories;
         webshop.organizationId = organization.id;
@@ -232,7 +229,7 @@ export class CreateWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
                 throw new Error('Unexpected missing permissions');
             }
             const resourcePermissions = ResourcePermissions.create({
-                resourceName: webshop.meta.name,
+                resourceName: webshop.meta.name.toString(),
                 level: PermissionLevel.Full,
             });
             const patch = resourcePermissions.createInsertPatch(

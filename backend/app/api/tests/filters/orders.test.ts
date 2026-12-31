@@ -62,6 +62,7 @@ import { WebshopField, WebshopFieldAnswer } from '@stamhoofd/structures/webshops
 import { Country } from '@stamhoofd/types/Country';
 
 import { orderFilterCompilers } from '../../src/sql-filters/orders.js';
+import { TranslatedString } from '@stamhoofd/structures';
 
 /**
  * These tests pin the in-memory order filters (used in the dashboard on locally cached orders) to the
@@ -765,7 +766,7 @@ describe('Order filters (in-memory vs backend SQL parity)', () => {
         const takeout = (id: string, name = 'Pickup point') =>
             WebshopTakeoutMethod.create({
                 id,
-                name,
+                name: TranslatedString.create(name),
                 address: address(),
             });
 

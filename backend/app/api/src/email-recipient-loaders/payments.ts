@@ -32,6 +32,8 @@ import {
     getEmailReplacementsForPayment,
 } from '../email-replacements/getEmailReplacementsForPayment.js';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
+import { Context } from '../helpers/Context.js';
+import { runWithRecipientLocale } from '../helpers/EmailBuilder.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -39,6 +41,8 @@ type BeforeFetchAllResult = {
     doesIncludePaymentWithoutOrders: boolean;
     areAllPaymentsTransfers: boolean;
 };
+
+type RecipientOptions = Parameters<RecipientLoader['fetch']>[3];
 
 const paymentRecipientLoader: RecipientLoader<BeforeFetchAllResult> = {
     beforeFetchAll: async (query: LimitedFilteredRequest) => {
@@ -101,6 +105,7 @@ async function fetchPaymentRecipients(
     query: LimitedFilteredRequest,
     subfilter: StamhoofdFilter,
     beforeFetchAllResult?: BeforeFetchAllResult,
+    options?: RecipientOptions,
 ) {
     const result = await GetPaymentsEndpoint.buildData(query);
 
@@ -110,6 +115,7 @@ async function fetchPaymentRecipients(
             EmailRecipientFilterType.Payment,
             subfilter,
             beforeFetchAllResult,
+            options,
         ),
         next: result.next,
     });
@@ -188,6 +194,7 @@ async function getRecipients(
     type: EmailRecipientFilterType.Payment | EmailRecipientFilterType.PaymentOrganization,
     subFilter: StamhoofdFilter | null,
     beforeFetchAllResult: BeforeFetchAllResult | undefined,
+    options?: RecipientOptions,
 ) {
     const recipients: EmailRecipient[] = [];
     const userIds: { userId: string; payment: PaymentGeneral }[] = [];
@@ -273,9 +280,9 @@ async function getRecipients(
     const replacementOptions = await buildReplacementOptions(result.results, beforeFetchAllResult);
 
     if (type === EmailRecipientFilterType.Payment) {
-        recipients.push(...(await getUserRecipients(userIds, replacementOptions)));
+        recipients.push(...(await getUserRecipients(userIds, replacementOptions, options)));
         recipients.push(...(await getMemberRecipients(memberIds, replacementOptions)));
-        recipients.push(...(await getOrderRecipients(orderIds, replacementOptions)));
+        recipients.push(...(await getOrderRecipients(orderIds, replacementOptions, options)));
     } else {
         recipients.push(
             ...(await getOrganizationRecipients(organizationIds, replacementOptions, subFilter)),
@@ -288,6 +295,7 @@ async function getRecipients(
 async function getUserRecipients(
     ids: { userId: string; payment: PaymentGeneral }[],
     replacementOptions: ReplacementsOptions,
+    options?: RecipientOptions,
 ): Promise<EmailRecipient[]> {
     if (ids.length === 0) {
         return [];
@@ -302,16 +310,26 @@ async function getUserRecipients(
         const user = users.find((u) => u.id === userId);
 
         if (user) {
-            results.push(
-                EmailRecipient.create({
-                    objectId: payment.id,
-                    userId,
-                    firstName: user.firstName,
-                    lastName: user.lastName,
-                    email: user.email,
-                    language: user.language,
-                    replacements: getEmailReplacementsForPayment(payment, replacementOptions),
-                }),
+            await runWithRecipientLocale(
+                { language: user.language },
+                Context.organization ?? null,
+                () => {
+                    results.push(
+                        EmailRecipient.create({
+                            objectId: payment.id,
+                            userId,
+                            firstName: user.firstName,
+                            lastName: user.lastName,
+                            email: user.email,
+                            language: user.language,
+                            replacements: getEmailReplacementsForPayment(
+                                payment,
+                                replacementOptions,
+                            ),
+                        }),
+                    );
+                },
+                options,
             );
         }
     }
@@ -510,6 +528,7 @@ async function getMemberRecipients(
 async function getOrderRecipients(
     ids: { orderId: string; payment: PaymentGeneral }[],
     replacementOptions: ReplacementsOptions,
+    options?: RecipientOptions,
 ): Promise<EmailRecipient[]> {
     if (ids.length === 0) {
         return [];
@@ -524,15 +543,26 @@ async function getOrderRecipients(
         if (order) {
             const { firstName, lastName, email } = order.data.customer;
 
-            results.push(
-                EmailRecipient.create({
-                    objectId: payment.id,
-                    userId: order.userId,
-                    firstName,
-                    lastName,
-                    email,
-                    replacements: getEmailReplacementsForPayment(payment, replacementOptions),
-                }),
+            await runWithRecipientLocale(
+                { language: order.consumerLanguage },
+                Context.organization ?? null,
+                (i18n) => {
+                    results.push(
+                        EmailRecipient.create({
+                            objectId: payment.id,
+                            userId: order.userId,
+                            firstName,
+                            lastName,
+                            email,
+                            language: i18n.language,
+                            replacements: getEmailReplacementsForPayment(
+                                payment,
+                                replacementOptions,
+                            ),
+                        }),
+                    );
+                },
+                options,
             );
         }
     }

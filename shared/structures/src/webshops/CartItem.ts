@@ -689,7 +689,7 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
     }
 
     getDiffName() {
-        return this.product.name;
+        return this.product.name.toString();
     }
 
     getDiffValue() {
@@ -747,10 +747,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         const descriptions: string[] = [];
 
         if (this.product.prices.length > 1) {
-            descriptions.push(this.productPrice.name);
+            descriptions.push(this.productPrice.name.toString());
         }
         for (const option of this.options) {
-            descriptions.push(option.option.name);
+            descriptions.push(option.option.name.toString());
         }
 
         if (
@@ -774,10 +774,10 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         }
 
         if (this.product.prices.length > 1) {
-            descriptions.push(this.productPrice.name);
+            descriptions.push(this.productPrice.name.toString());
         }
         for (const option of this.options) {
-            descriptions.push(option.option.name);
+            descriptions.push(option.option.name.toString());
         }
 
         for (const a of this.fieldAnswers) {

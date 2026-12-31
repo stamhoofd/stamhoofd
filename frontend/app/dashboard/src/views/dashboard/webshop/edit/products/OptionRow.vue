@@ -6,7 +6,7 @@
         </template>
 
         <h3 class="style-title-list">
-            {{ option.name || 'Naamloos' }}
+            {{ option.name.fallback($t('%CL')) }}
         </h3>
         <p v-if="option.isSoldOut" class="style-description-small">
             {{ $t('%12p') }}
@@ -66,7 +66,7 @@ function moveDown() {
 
 async function doDelete() {
     if (!(await CenteredMessage.confirm({
-        title: props.option.name ? $t('%Zn2', { name: props.option.name }) : $t('Deze keuze verwijderen?'),
+        title: props.option.name.length ? $t('%Zn2', { name: props.option.name }) : $t('Deze keuze verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%6E'),
         availabilityDelay: 2_000,

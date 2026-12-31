@@ -3,7 +3,7 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import ToastBox from '@stamhoofd/components/overlays/ToastBox.vue';
-import { Discount, PrivateWebshop, Product } from '@stamhoofd/structures';
+import { Discount, PrivateWebshop, Product, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -41,7 +41,7 @@ describe('EditDiscountView', () => {
     });
 
     test.each(buttons)('%s opens the editor for a webshop with a product', async (button) => {
-        renderView(PrivateWebshop.create({ products: [Product.create({ name: 'Spaghetti' })] }));
+        renderView(PrivateWebshop.create({ products: [Product.create({ name: TranslatedString.create('Spaghetti') })] }));
 
         await page.getByRole('button', { name: button, exact: true }).click();
 

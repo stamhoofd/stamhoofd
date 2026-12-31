@@ -2,7 +2,7 @@ import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { getTableSort } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { orderStatusGroup } from '@stamhoofd/components/webshops/orderListMetadata';
-import { Address, compileToInMemoryFilter, OrderStatus, PaymentMethod, PrivateOrderWithTickets, privateOrderWithTicketsFilterCompilers, SortItemDirection, WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, OrderStatus, PaymentMethod, PrivateOrderWithTickets, SortItemDirection, TranslatedString, WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlot, compileToInMemoryFilter, privateOrderWithTicketsFilterCompilers } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 import { compareIndexKeys, getOrderIndexKey, groupedOrderKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from './ordersIndexedDBSorters';
 
@@ -19,7 +19,7 @@ function orders() {
         const order = PrivateOrderWithTickets.create({ status, number: i + 1 });
         if (i !== 0) {
             const address = Address.create({});
-            order.data.checkoutMethod = i === 1 ? WebshopOnSiteMethod.create({ address }) : WebshopTakeoutMethod.create({ address, name: 'Locatie ' + i });
+            order.data.checkoutMethod = i === 1 ? WebshopOnSiteMethod.create({ address }) : WebshopTakeoutMethod.create({ address, name: TranslatedString.create('Locatie ' + i) });
             order.data.timeSlot = WebshopTimeSlot.create({
                 date: new Date(2026, 11, 20 - i),
                 startTime: i === 1 ? 480 : 540,
@@ -79,7 +79,7 @@ test('keeps row fields available without offering unavailable grouping options',
 
 test('does not group two pickup locations as distinct checkout methods', () => {
     const address = Address.create({});
-    const methods = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ address, name }));
+    const methods = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ address, name: TranslatedString.create(name) }));
     const column = new Column<PrivateOrderWithTickets, string>({ name: 'checkoutMethod', getValue: () => '' });
     const field = getOrderListFields([column], () => methods).find(item => item.id === 'checkoutMethod')!;
     expect(field.group).toBeUndefined();

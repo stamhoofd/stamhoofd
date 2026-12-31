@@ -108,7 +108,7 @@ export class TranslatedRichText implements Encodeable, Patchable<TranslatedRichT
 
         const translations: RichTextLanguageMap = {};
         for (const language of value.languages) {
-            translations[language] = RichText.fromText(value.get(language));
+            translations[language] = RichText.fromText(value.getIfExists(language) ?? '');
         }
         return TranslatedRichText.create(translations);
     }

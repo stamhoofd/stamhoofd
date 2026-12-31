@@ -321,7 +321,7 @@ export class TicketBuilder {
 
             const checkoutMethod = this.order.data.checkoutMethod;
             if (checkoutMethod) {
-                let str = checkoutMethod.name;
+                let str = checkoutMethod.name.toString();
                 if (checkoutMethod instanceof WebshopTakeoutMethod || checkoutMethod instanceof WebshopOnSiteMethod) {
                     str += '\n' + checkoutMethod.address;
                 }

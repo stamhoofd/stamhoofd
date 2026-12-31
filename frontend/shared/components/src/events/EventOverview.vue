@@ -182,7 +182,7 @@
                                     <template #left>
                                         <img src="@stamhoofd/assets/images/illustrations/cart.svg">
                                     </template>
-                                    <h2 v-if="!webshop || event.name.values.includes(webshop.meta.name)" class="style-title-list">
+                                    <h2 v-if="!webshop || event.name.values.includes(webshop.meta.name.toString())" class="style-title-list">
                                         {{ $t('%1Ag') }}
                                     </h2>
                                     <h2 v-else class="style-title-list">
@@ -651,7 +651,7 @@ async function createWebshop() {
                 {
                     initialWebshop: PrivateWebshop.create({
                         meta: WebshopMetaData.create({
-                            name: props.event.name.toString(),
+                            name: props.event.name.clone(),
                             description: props.event.meta.description,
                             coverPhoto: props.event.meta.coverPhoto,
                             darkMode: DarkMode.Auto,
@@ -719,7 +719,7 @@ async function linkWebshop(event: MouseEvent) {
                 disabled: !org || org.webshops.length === 0,
                 childMenu: new ContextMenu([
                     org.webshops.filter(w => w.meta.status !== WebshopStatus.Archived).map(webshop => new ContextMenuItem({
-                        name: webshop.meta.name,
+                        name: webshop.meta.name.toString(),
                         action: async () => {
                             try {
                                 await directPatch(
@@ -735,7 +735,7 @@ async function linkWebshop(event: MouseEvent) {
                         },
                     })),
                     org.webshops.filter(w => w.meta.status === WebshopStatus.Archived).map(webshop => new ContextMenuItem({
-                        name: webshop.meta.name,
+                        name: webshop.meta.name.toString(),
                         action: async () => {
                             try {
                                 await directPatch(

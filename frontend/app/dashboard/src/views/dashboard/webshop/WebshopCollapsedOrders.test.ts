@@ -10,7 +10,7 @@ import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListF
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, Product, RecordSettings, RecordTextAnswer, RecordType, SortItemDirection, TicketPrivate, Version, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, Product, RecordSettings, RecordTextAnswer, RecordType, SortItemDirection, TicketPrivate, TranslatedString, Version, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot, mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -169,7 +169,7 @@ it.each(detailFilters)('counts hidden orders with missing filter details without
 it.each([false, true])('updates and removes the stored filter details (legacy: %s)', async (legacy) => {
     const { store, manager, order, decodedIds } = useCollapsedOrdersTest();
     const item = order(1, OrderStatus.Created);
-    const product = Product.create({ name: 'Menu' });
+    const product = Product.create({ name: TranslatedString.create('Menu') });
     item.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0] })];
     item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
     item.data.recordAnswers.set('question', RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'question', type: RecordType.Text }), value: 'yes' }));

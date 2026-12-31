@@ -1,3 +1,4 @@
+import { Language } from '@stamhoofd/types/Language';
 import { TranslatedString } from './TranslatedString.js';
 
 describe('TranslatedString.hasMinimumLength', () => {
@@ -30,5 +31,57 @@ describe('TranslatedString.withoutEmptyLanguages', () => {
         expect(new TranslatedString('Kapoenen').withoutEmptyLanguages().toString()).toBe(
             'Kapoenen',
         );
+    });
+});
+
+describe('TranslatedString.isEqual', () => {
+    it('compares the text of every language', () => {
+        const name = new TranslatedString({ nl: 'Eetfestijn', fr: 'Souper' });
+        expect(name.isEqual(new TranslatedString({ fr: 'Souper', nl: 'Eetfestijn' }))).toBe(true);
+        expect(name.isEqual(new TranslatedString({ nl: 'Eetfestijn', fr: 'Repas' }))).toBe(false);
+        expect(name.isEqual(new TranslatedString({ nl: 'Eetfestijn', en: 'Souper' }))).toBe(false);
+        expect(name.isEqual(new TranslatedString({ nl: 'Eetfestijn' }))).toBe(false);
+    });
+
+    it('is not equal to the same text without a language', () => {
+        expect(new TranslatedString('Kamp').isEqual(new TranslatedString('Kamp'))).toBe(true);
+        expect(new TranslatedString('Kamp').isEqual(new TranslatedString({ nl: 'Kamp' }))).toBe(
+            false,
+        );
+    });
+});
+
+describe('TranslatedString.map', () => {
+    it('changes the text of every language', () => {
+        const copy = (text: string) => text + ' 2';
+        expect(new TranslatedString('Kamp').map(copy)).toEqual(new TranslatedString('Kamp 2'));
+        expect(new TranslatedString({ nl: 'Kamp', fr: 'Camp' }).map(copy)).toEqual(
+            new TranslatedString({ nl: 'Kamp 2', fr: 'Camp 2' }),
+        );
+    });
+});
+
+describe('TranslatedString.isEmpty', () => {
+    it('is only empty without a text in any language', () => {
+        expect(new TranslatedString('').isEmpty).toBe(true);
+        expect(new TranslatedString({ nl: '', fr: ' ' }).isEmpty).toBe(true);
+        expect(new TranslatedString({ nl: 'Kamp', fr: '' }).isEmpty).toBe(false);
+    });
+});
+
+describe('TranslatedString.encode', () => {
+    it('never returns its own translations, which can be reactive', () => {
+        const translations = new Proxy({ nl: 'Kamp', fr: 'Camp' }, {});
+        const encoded = new TranslatedString(translations).encode({ version: 0 });
+        expect(structuredClone(encoded)).toEqual({ nl: 'Kamp', fr: 'Camp' });
+    });
+});
+
+describe('TranslatedString.get', () => {
+    it('shows another language while a translation is not written yet', () => {
+        const name = new TranslatedString({ nl: 'Podium', fr: '' });
+        expect(name.get(Language.French)).toBe('Podium');
+        expect(name.getIfExists(Language.French)).toBe('');
+        expect(new TranslatedString({ nl: '', fr: '' }).get(Language.French)).toBe('');
     });
 });
