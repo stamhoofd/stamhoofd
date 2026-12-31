@@ -471,3 +471,10 @@ test('truncates a long name without a value at full width', () => {
     expect(container.querySelector('.operator-segment')!.textContent).toBe('is leeg');
     expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
 });
+
+test('names the remove button of a pill without a name after its label', () => {
+    const { container } = render(STFilterPill, { props: { value: 'Kapoenen', label: 'Leeftijdsgroepen' } });
+
+    expect(container.querySelector('.remove-segment')!.getAttribute('aria-label')).toBe('Leeftijdsgroepen verwijderen');
+    expect(container.textContent).not.toContain('Leeftijdsgroepen');
+});

@@ -75,6 +75,8 @@ const props = withDefaults(defineProps<{
     icon?: string;
     /** Name of the filter. Omit for a filter group, which shows only its conditions. */
     name?: string;
+    /** What the remove button removes, for screen readers, when the pill does not show a name. */
+    label?: string;
     /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
     namePrefix?: string;
     /** Short operator, such as “is” or “≥”. Together with `conditions` it is shown first: the operator of a relation (“Heeft”, “Heeft geen”) or the en/of of a filter group. */
@@ -98,6 +100,7 @@ const props = withDefaults(defineProps<{
 }>(), {
     icon: undefined,
     name: undefined,
+    label: undefined,
     namePrefix: undefined,
     operator: undefined,
     value: undefined,
@@ -127,7 +130,10 @@ const $t = useTranslate();
 const isRelation = computed(() => !!props.conditions && !!props.operator && !!props.name);
 // A relation reads as a sentence with its operator: “Heeft historische inschrijving verwijderen”
 const sentenceName = computed(() => isRelation.value ? `${props.operator} ${props.name}` : props.name);
-const removeLabel = computed(() => sentenceName.value ? $t('%aGZ', { filter: sentenceName.value }) : $t('Filter verwijderen'));
+const removeLabel = computed(() => {
+    const filter = sentenceName.value ?? props.label;
+    return filter ? $t('%aGZ', { filter }) : $t('Filter verwijderen');
+});
 
 const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');

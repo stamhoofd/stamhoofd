@@ -46,7 +46,7 @@
                 :description="useGroupRestriction ? $t('Enkel leden die ingeschreven zijn bij één van deze leeftijdsgroepen kunnen dit tarief kiezen.') : undefined"
                 :disabled="!canChooseGroups"
             >
-                <GroupsInput v-if="canChooseGroups" v-model="groupRestriction" :date="group.settings.startDate" />
+                <GroupsPillInput v-if="canChooseGroups && groupRestriction" v-model="groupRestriction" :default-period-id="group.periodId" />
                 <template v-else>
                     <p class="style-description-small">
                         {{ groupRestriction?.map(g => g.name).join(', ') }}
@@ -160,7 +160,7 @@ import { useErrors } from '../../errors/useErrors';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import NumberInputBox from '../../inputs/NumberInputBox.vue';
-import GroupsInput from '#inputs/GroupsInput.vue';
+import GroupsPillInput from '#inputs/GroupsPillInput.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 
 const props = withDefaults(defineProps<{

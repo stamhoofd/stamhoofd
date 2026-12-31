@@ -237,6 +237,26 @@ describe('RelationFetcher.getVisual', () => {
         expect(fetch).toHaveBeenCalledTimes(2);
     });
 
+    test('uses the objects the list already loaded, without a request', async () => {
+        const fetch = vi.fn();
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: { fetch } as unknown as ObjectFetcher<Item>,
+            getName: item => item.name,
+            getValue: item => item.id,
+            getImage: item => item.photo,
+            valueFilterKey: 'id',
+            keepObjects: true,
+        });
+        expect(relationFetcher.getLoadedObject('kapoenen')).toBeNull();
+
+        relationFetcher.resultsToOptions(items);
+
+        expect(relationFetcher.getLoadedObject('kapoenen')).toBe(items[0]);
+        expect(relationFetcher.getVisual('kapoenen')).toEqual({ image: photo });
+        await Promise.resolve();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
     test('loads nothing without a key to filter on', async () => {
         const fetch = vi.fn();
         const relationFetcher = new RelationFetcher<Item, string>({

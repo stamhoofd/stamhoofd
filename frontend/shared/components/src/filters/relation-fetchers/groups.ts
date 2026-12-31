@@ -195,8 +195,9 @@ export function useGroupsRelationFetcher() {
      * @param showCount Set to false when the table that uses the filter can return fewer members than the group has.
      * @param onlyReadable Only list the groups the admin can read, for a filter on registrations that the server
      * checks (`canFilterOnGroup`).
+     * @param keepObjects See `RelationFetcher`.
      */
-    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds, showCount = true, onlyReadable = false }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[]; showCount?: boolean; onlyReadable?: boolean } = {}) => {
+    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds, showCount = true, onlyReadable = false, keepObjects = false }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[]; showCount?: boolean; onlyReadable?: boolean; keepObjects?: boolean } = {}) => {
         const filter: StamhoofdFilter = {};
 
         if (type) {
@@ -278,6 +279,7 @@ export function useGroupsRelationFetcher() {
             canChoose: onlyReadable ? canChooseGroup : undefined,
             filter,
             subFilter,
+            keepObjects,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],
             compare,
             limit: compare ? 100 : undefined,

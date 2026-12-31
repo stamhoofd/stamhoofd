@@ -3,7 +3,7 @@ import { shallowMount } from '@vue/test-utils';
 import { expect, test, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { Validator } from '../../errors/Validator';
-import GroupsInput from '#inputs/GroupsInput.vue';
+import GroupsPillInput from '#inputs/GroupsPillInput.vue';
 import GroupPriceBox from './GroupPriceBox.vue';
 
 type Options = {
@@ -146,12 +146,12 @@ test('hides the group picker until the EventRegistration price restriction is en
     const { wrapper } = mountPriceBox(GroupType.EventRegistration);
     const row = restrictionRow(wrapper)!;
 
-    expect(wrapper.findComponent(GroupsInput).exists()).toBe(false);
+    expect(wrapper.findComponent(GroupsPillInput).exists()).toBe(false);
 
     await row.find('input[type="checkbox"]').setValue(true);
     const patch = wrapper.emitted('patch:price')?.at(-1)?.[0];
     await wrapper.setProps({ price: wrapper.props('price').patch(patch) });
-    expect(wrapper.findComponent(GroupsInput).exists()).toBe(true);
+    expect(wrapper.findComponent(GroupsPillInput).exists()).toBe(true);
 
     wrapper.unmount();
 });
@@ -173,7 +173,7 @@ test('emits selected groups when enabling and editing the restriction, and null 
     expect(price.patch(enablePatch).groups).toEqual([]);
 
     await wrapper.setProps({ price: price.patch(enablePatch) });
-    wrapper.findComponent(GroupsInput).vm.$emit('update:modelValue', [selectedGroup]);
+    wrapper.findComponent(GroupsPillInput).vm.$emit('update:modelValue', [selectedGroup]);
 
     const selectionPatch = wrapper.emitted('patch:price')?.at(-1)?.[0];
     expect(price.patch(selectionPatch).groups).toEqual([selectedGroup]);
@@ -185,7 +185,7 @@ test('keeps an enabled restriction visible when no groups are currently selected
     const { wrapper } = mountPriceBox(GroupType.EventRegistration, { groups: [] });
 
     expect(restrictionRow(wrapper)).toBeDefined();
-    expect(wrapper.findComponent(GroupsInput).exists()).toBe(true);
+    expect(wrapper.findComponent(GroupsPillInput).exists()).toBe(true);
 
     wrapper.unmount();
 });
@@ -218,7 +218,7 @@ test.each([
     const { wrapper } = mountPriceBox(GroupType.EventRegistration, { groups, signedInOrganizationId });
     expect(restrictionRow(wrapper)!.text()).toContain('Required group');
     expect(restrictionRow(wrapper)!.find('input').element.disabled).toBe(true);
-    expect(wrapper.findComponent(GroupsInput).exists()).toBe(false);
+    expect(wrapper.findComponent(GroupsPillInput).exists()).toBe(false);
     wrapper.unmount();
 
     const { wrapper: unrestricted } = mountPriceBox(GroupType.EventRegistration, { signedInOrganizationId });

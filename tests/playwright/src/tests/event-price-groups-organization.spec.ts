@@ -103,15 +103,29 @@ test.describe('Restrict a price of an activity to groups @event-price-groups', (
 
         await test.step('at least one group is required', async () => {
             await restriction.getByText('Beperk tot bepaalde groepen').click();
-            await expect(restriction.getByText('Welpen')).toBeVisible();
+            await expect(restriction.getByTestId('groups-add')).toBeVisible();
             await priceView.getByTestId('save-button').click();
             await expect(priceView.getByText('Kies minstens één leeftijdsgroep.')).toBeVisible();
         });
 
-        await test.step('choosing a group keeps the restriction enabled', async () => {
-            await restriction.getByRole('heading', { name: 'Welpen' }).click();
-            await restriction.getByRole('heading', { name: 'Kapoenen' }).click();
-            await restriction.getByRole('heading', { name: 'Welpen' }).click();
+        await test.step('choosing groups in the menu keeps the restriction enabled', async () => {
+            await restriction.getByTestId('groups-add').click();
+            const search = page.getByTestId('menu-search');
+            const option = (name: string) => page.getByRole('option', { name });
+            await option('Welpen').click();
+            await option('Kapoenen').click();
+            await search.fill('Welp');
+            await expect(option('Kapoenen')).toHaveCount(0);
+            await option('Welpen').click();
+            // The first Escape clears the search, the second closes the menu
+            await page.keyboard.press('Escape');
+            await expect(search).toHaveValue('');
+            await page.keyboard.press('Escape');
+            await expect(search).toHaveCount(0);
+
+            const pill = restriction.getByTestId('groups-pill');
+            await expect(pill).toContainText('Kapoenen');
+            await expect(pill).not.toContainText('Welpen');
             await expect(restrictionCheckbox).toBeChecked();
             await expect(priceView.getByText('Kies minstens één leeftijdsgroep.')).toHaveCount(0);
             await priceView.getByTestId('save-button').click();

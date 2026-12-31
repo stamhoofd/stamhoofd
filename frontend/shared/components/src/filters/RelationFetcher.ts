@@ -86,14 +86,16 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
+    private readonly keepObjects: boolean;
 
     // The visuals loaded by getVisual. Reactive, so a pill that read a value before it loaded shows it once it arrives.
     private readonly visuals = shallowReactive(new Map<T, FilterOptionVisual>());
     // Not reactive: getVisual adds to them while a pill renders
     private readonly requestedValues = markRaw(new Set<T>());
     private pendingValues = markRaw<T[]>([]);
+    private readonly loadedObjects = markRaw(new Map<T, OBJECT>());
 
-    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, largeImage, getInitials, getIcon, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, largeImage, getInitials, getIcon, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter, keepObjects }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
@@ -120,6 +122,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         /** Orders the loaded values in the list, after the server sorted them with `sort`. */
         compare?: (a: OBJECT, b: OBJECT) => number;
         subFilter?: RelationFetcherSubFilter;
+        /** Keeps the listed objects in memory for `getLoadedObject`, to store more of a chosen object than its name. */
+        keepObjects?: boolean;
     }) {
         this.fetcher = fetcher;
         this.getName = getName;
@@ -138,6 +142,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.limit = limit;
         this.sort = sort;
         this.subFilter = subFilter;
+        this.keepObjects = keepObjects ?? false;
     }
 
     configureInfiniteObjectFetcher(infiniteObjectFetcher: InfiniteObjectFetcher<OBJECT>) {
@@ -174,6 +179,9 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         const choosable = this.canChoose ? results.filter(this.canChoose) : results;
         const sorted = this.compare ? [...choosable].sort(this.compare) : choosable;
         return sorted.map((object) => {
+            if (this.keepObjects) {
+                this.loadedObjects.set(this.getValue(object), object);
+            }
             const option: RelationFilterOption<T> = { name: this.getName(object), value: this.getValue(object) };
             if (this.getListName) {
                 option.listName = this.getListName(object);
@@ -188,6 +196,13 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
             }
             return option;
         });
+    }
+
+    /**
+     * The object of a value the list has shown. Only with `keepObjects`.
+     */
+    getLoadedObject(value: T): OBJECT | null {
+        return this.loadedObjects.get(value) ?? null;
     }
 
     private getVisualOfObject(object: OBJECT): FilterOptionVisual {
@@ -218,6 +233,10 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         // A value null is an option such as “no group”, without an object
         if (value === null || !this.valueFilterKey || (!this.getImage && !this.getInitials)) {
             return null;
+        }
+        const loaded = this.getLoadedObject(value);
+        if (loaded) {
+            return this.getVisualOfObject(loaded);
         }
         if (!this.requestedValues.has(value)) {
             this.requestedValues.add(value);
