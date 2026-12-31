@@ -1,23 +1,27 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { LanguageHelper, RichText, TranslatedRichText, TranslatedString } from '@stamhoofd/structures';
+import { LanguageHelper, RichText, TranslatedString } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 
+import { CenteredMessage } from '../overlays/CenteredMessage';
 import type { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { ModalStackEventBus } from '../overlays/ModalStackEventBus';
-import type { TranslateableValue } from './hooks/useEditorContext';
+import type { TranslateableValue } from './hooks/useListedLanguages';
 import TInputButton from './TInputButton.vue';
 
-const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 function enableMultipleLanguages() {
     TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
 }
 
 function renderButton(modelValue: TranslateableValue, options: { onUpdate?: (value: TranslateableValue) => void } = {}) {
-    render(TInputButton, {
+    return render(TInputButton, {
         props: {
             modelValue,
             'onUpdate:modelValue': options.onUpdate,
@@ -71,44 +75,55 @@ const types = [
     },
 ];
 
-describe.each(types)('the language menu of a $name', ({ create }) => {
-    async function toggle(texts: Texts, language: Language) {
+describe.each(types)('the language menu of a $name', ({ name, create }) => {
+    async function choose(texts: Texts, item: () => string, confirmed = true) {
         enableMultipleLanguages();
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(confirmed);
+        const callsBefore = confirm.mock.calls.length;
         const updates: TranslateableValue[] = [];
-        renderButton(create(texts), { onUpdate: value => updates.push(value) });
-        (await openMenu()).find(item => item.name === LanguageHelper.getName(language))!.action!();
+        const result = renderButton(create(texts), { onUpdate: value => updates.push(value) });
+        await (await openMenu()).find(i => i.name === item())!.action!();
+        await result.unmount();
 
-        expect(updates).toHaveLength(1);
-        const value = updates[0];
-        return value.isDefault
-            ? value.toString()
-            : Object.fromEntries(value.languages.map(language => [language, value.getIfExists(language)!.toString()]));
+        const value = updates.at(-1);
+        return {
+            confirmed: confirm.mock.calls.length > callsBefore,
+            texts: !value || value.isDefault
+                ? value?.toString()
+                : Object.fromEntries(value.languages.map(language => [language, value.getIfExists(language)!.toString()])),
+        };
     }
+    // Functions, because the texts are only loaded when a test runs
+    const french = () => LanguageHelper.getName(Language.French);
+    const noTranslation = () => $t('%14n');
+
+    // Only a long text that can't be restored has to be confirmed
+    const isRichText = name === 'TranslatedRichText';
 
     test('keeps an untranslated text in the chosen language', async () => {
-        expect(await toggle('Bonjour', Language.French)).toEqual({ fr: 'Bonjour' });
+        expect(await choose('Bonjour', french)).toEqual({ texts: { fr: 'Bonjour' }, confirmed: false });
     });
 
     test('adds an empty language and keeps the others', async () => {
-        expect(await toggle({ nl: 'Hallo' }, Language.French)).toEqual({ nl: 'Hallo', fr: '' });
+        expect(await choose({ nl: 'Hallo' }, french)).toEqual({ texts: { nl: 'Hallo', fr: '' }, confirmed: false });
     });
 
     test('removes only the chosen language', async () => {
-        expect(await toggle({ nl: 'Hallo', fr: 'Bonjour' }, Language.French)).toEqual({ nl: 'Hallo' });
+        expect(await choose({ nl: 'Hallo', fr: 'Bonjour' }, french)).toEqual({ texts: { nl: 'Hallo' }, confirmed: isRichText });
+        expect(await choose({ nl: 'Hallo', fr: '' }, french)).toMatchObject({ texts: { nl: 'Hallo' } });
     });
 
     test('keeps the text of the last language as untranslated', async () => {
-        expect(await toggle({ fr: 'Bonjour' }, Language.French)).toBe('Bonjour');
+        expect(await choose({ fr: 'Bonjour' }, french)).toEqual({ texts: 'Bonjour', confirmed: false });
     });
-});
 
-test('switching to no translation keeps the text when the interface language is still empty', async () => {
-    enableMultipleLanguages();
-    const updates: TranslateableValue[] = [];
-    renderButton(TranslatedRichText.create({ [$getLanguage()]: RichText.create({}), [Language.French]: dutch }), { onUpdate: value => updates.push(value) });
+    test('keeps the only text without a language when the interface language is still empty', async () => {
+        expect(await choose({ [$getLanguage()]: '', fr: 'Bonjour' }, noTranslation)).toEqual({ texts: 'Bonjour', confirmed: false });
+    });
 
-    (await openMenu())[0].action!();
-
-    expect((updates[0] as TranslatedRichText).isDefault).toBe(true);
-    expect((updates[0] as TranslatedRichText).text).toBe('Hallo');
+    test.runIf(isRichText)('changes nothing when the user does not confirm', async () => {
+        for (const item of [french, noTranslation]) {
+            expect(await choose({ nl: 'Hallo', fr: 'Bonjour' }, item, false)).toEqual({ texts: undefined, confirmed: true });
+        }
+    });
 });

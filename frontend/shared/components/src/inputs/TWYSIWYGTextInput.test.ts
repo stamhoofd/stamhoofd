@@ -1,5 +1,6 @@
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
-import { RichText, TranslatedRichText } from '@stamhoofd/structures';
+import { RichText } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { userEvent } from 'vitest/browser';
@@ -7,7 +8,6 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { reactive, shallowRef } from 'vue';
 
-import { EditorContext } from './hooks/useEditorContext';
 import TWYSIWYGTextInput from './TWYSIWYGTextInput.vue';
 
 function renderInput(modelValue: TranslatedRichText, onUpdate?: (value: TranslatedRichText) => unknown) {
@@ -19,7 +19,6 @@ function renderInput(modelValue: TranslatedRichText, onUpdate?: (value: Translat
         },
         global: {
             provide: {
-                'editor-context': reactive(new EditorContext()),
             },
             config: {
                 globalProperties: {
@@ -117,21 +116,48 @@ test('TWYSIWYGTextInput edits an untranslated value without adding languages', a
     await result.unmount();
 });
 
-test.each([
-    { name: 'another language', translations: [Language.Dutch, Language.French] },
-    { name: 'only another language', translations: [Language.French] },
-])('TWYSIWYGTextInput keeps $name when only one language is available', async ({ translations }) => {
+test('TWYSIWYGTextInput shows every language of a translated text when only one is available', async () => {
     await loadLanguages([Language.Dutch]);
-    const { result, value } = renderControlledInput(new TranslatedRichText(
-        Object.fromEntries(translations.map(language => [language, RichText.create({ text: language, html: `<p>${language}</p>` })])),
-    ));
+    const { result, value } = renderControlledInput(new TranslatedRichText({
+        [Language.French]: RichText.create({ text: 'Bonjour', html: '<p>Bonjour</p>' }),
+        [Language.Dutch]: RichText.create({ text: 'Hallo', html: '<p>Hallo</p>' }),
+    }));
 
-    await vi.waitFor(() => expect(editors().map(e => e.textContent)).toEqual([translations[0]]));
-    await userEvent.fill(editors()[0], 'Dag');
+    await vi.waitFor(() => expect(editors().map(e => e.textContent)).toEqual(['Hallo', 'Bonjour']));
 
-    await vi.waitFor(() => expect(value.value.getIfExists(Language.Dutch)?.text).toBe('Dag'));
-    expect(value.value.isDefault).toBe(false);
-    expect(value.value.getIfExists(Language.French)?.text).toBe('fr');
+    // Readers would get the French text, so it has to stay visible
+    await userEvent.fill(editors()[0], '');
+    await vi.waitFor(() => expect(value.value.getIfExists(Language.Dutch)?.text).toBe(''));
+    expect(editors().map(e => e.textContent)).toEqual(['', 'Bonjour']);
+    await result.unmount();
+});
+
+test('TWYSIWYGTextInput keeps showing a language that is not available next to one that is', async () => {
+    await loadLanguages();
+    const result = renderInput(new TranslatedRichText({
+        [Language.French]: RichText.create({ text: 'Bonjour', html: '<p>Bonjour</p>' }),
+        [Language.Dutch]: RichText.create({}),
+    }));
+    await vi.waitFor(() => expect(editors().map(e => e.textContent)).toEqual(['', 'Bonjour']));
+    expect(editors().map(e => e.getAttribute('aria-label'))).toEqual(['Beschrijving (NL)', 'Beschrijving (FR)']);
+    await result.unmount();
+});
+
+test('TWYSIWYGTextInput shows a text that was changed outside the editor', async () => {
+    await loadLanguages();
+    const text = reactive(RichText.create({ text: 'Hallo', html: '<p>Hallo</p>' })) as RichText;
+    const { result, value } = renderControlledInput(new TranslatedRichText({ [Language.Dutch]: text }));
+    await vi.waitFor(() => expect(editors().map(e => e.textContent)).toEqual(['Hallo']));
+    const editor = editors()[0];
+
+    // What happens to the edited structure after a save
+    text.deepSet(RichText.create({ text: 'Van een collega', html: '<p>Van een collega</p>' }));
+    await vi.waitFor(() => expect(editor.textContent).toBe('Van een collega'));
+
+    await userEvent.click(editor);
+    await userEvent.keyboard('{End}!');
+    await vi.waitFor(() => expect(value.value.getIfExists(Language.Dutch)?.text).toBe('Van een collega!'));
+    expect(editors()).toEqual([editor]);
     await result.unmount();
 });
 

@@ -4,7 +4,6 @@ import { Language } from '@stamhoofd/types/Language';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
-import { EditorContext } from './hooks/useEditorContext';
 import TTextarea from './TTextarea.vue';
 
 function renderTextarea(initial: TranslatedString) {
@@ -18,7 +17,7 @@ function renderTextarea(initial: TranslatedString) {
         },
     }), {
         global: {
-            provide: { 'editor-context': new EditorContext(), '$context': null },
+            provide: { $context: null },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
             directives: { tooltip: {} },
         },

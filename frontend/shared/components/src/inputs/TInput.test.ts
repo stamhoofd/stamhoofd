@@ -6,9 +6,8 @@ import { userEvent } from 'vitest/browser';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { Component } from 'vue';
-import { defineComponent, h, reactive } from 'vue';
+import { defineComponent, h } from 'vue';
 
-import { EditorContext } from './hooks/useEditorContext';
 import STInputBox from './STInputBox.vue';
 import TInput from './TInput.vue';
 import TTextarea from './TTextarea.vue';
@@ -22,9 +21,6 @@ function renderInput(component: Component, modelValue: TranslatedString) {
         global: {
             components: {
                 STInputBox,
-            },
-            provide: {
-                'editor-context': reactive(new EditorContext()),
             },
             config: {
                 globalProperties: {
@@ -157,6 +153,20 @@ for (const [name, component] of [['TInput', TInput], ['TTextarea', TTextarea]] a
 
         expect(lastModelValue(result)).toBeUndefined();
         expect(languageLabels()).toEqual(['NL']);
+    });
+
+    test(`${name} shows and changes a language that is not available`, async () => {
+        const result = renderInput(component, new TranslatedString({
+            [Language.French]: 'Bonjour',
+            [Language.Dutch]: 'Hallo',
+        }));
+
+        await vi.waitFor(() => expect(fields().map(f => f.value)).toEqual(['Hallo', 'Bonjour']));
+        expect(languageLabels()).toEqual(['NL', 'FR']);
+
+        await userEvent.fill(fields()[1], 'Salut');
+        await vi.waitFor(() => expect(lastModelValue(result)?.getIfExists(Language.French)).toBe('Salut'));
+        expect(lastModelValue(result)?.getIfExists(Language.Dutch)).toBe('Hallo');
     });
 }
 
