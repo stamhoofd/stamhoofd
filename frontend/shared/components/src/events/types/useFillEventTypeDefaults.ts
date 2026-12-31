@@ -2,8 +2,8 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import type { Event, Organization } from '@stamhoofd/structures';
 import { EventMeta, getEventTypeDefaults, Version } from '@stamhoofd/structures';
 import type { EventTypeDefaults } from '@stamhoofd/structures/attendance/EventTypeSettings.js';
-import type { Ref } from 'vue';
-import { ref, watch } from 'vue';
+import type { MaybeRef, Ref } from 'vue';
+import { ref, unref, watch } from 'vue';
 
 type DefaultValues = Pick<EventTypeDefaults, 'attendanceEnabled' | 'attendanceByMembers' | 'attendanceDaysBefore' | 'visible' | 'location'> & Pick<EventMeta, 'showAttendances'>;
 
@@ -26,8 +26,8 @@ export function useFillEventTypeDefaults({ event, organization, hasAttendance, h
     /** The organization of the event. Null while it is loading and for national events. */
     organization: Ref<Organization | null>;
     /** Without attendance or types of events, we don't fill in the values that belong to it. */
-    hasAttendance: boolean;
-    hasEventTypes: boolean;
+    hasAttendance: MaybeRef<boolean>;
+    hasEventTypes: MaybeRef<boolean>;
     addPatch: (patch: AutoEncoderPatchType<Event> | { meta: AutoEncoderPatchType<EventMeta> }) => void;
 }) {
     const { attendanceEnabled, attendanceByMembers, attendanceDaysBefore, showAttendances, visible, location } = event.value.meta;
@@ -39,24 +39,27 @@ export function useFillEventTypeDefaults({ event, organization, hasAttendance, h
         if (event.value.organizationId !== null && !organization.value) {
             return;
         }
+        if (!unref(hasAttendance) && !unref(hasEventTypes)) {
+            return;
+        }
 
         const { meta, typeId, organizationId } = event.value;
         const eventOrganization = organizationId === null ? null : organization.value;
         const typeDefaults = getEventTypeDefaults(typeId, eventOrganization);
         const defaults: DefaultValues = { ...filled };
 
-        if (hasEventTypes) {
+        if (unref(hasEventTypes)) {
             defaults.visible = typeDefaults.visible;
             defaults.location = typeDefaults.location;
         }
 
-        if (hasEventTypes && hasAttendance) {
+        if (unref(hasEventTypes) && unref(hasAttendance)) {
             defaults.attendanceEnabled = typeDefaults.attendanceEnabled;
             defaults.attendanceByMembers = typeDefaults.attendanceByMembers;
             defaults.attendanceDaysBefore = typeDefaults.attendanceDaysBefore;
         }
 
-        if (hasAttendance) {
+        if (unref(hasAttendance)) {
             defaults.showAttendances = eventOrganization?.meta.showAttendances ?? true;
         }
 
@@ -85,6 +88,9 @@ export function useFillEventTypeDefaults({ event, organization, hasAttendance, h
 
     /** Whether the event only differs from the original in its type and what we filled in. */
     function isUntouched(original: Event) {
+        if (!unref(hasAttendance) && !unref(hasEventTypes)) {
+            return false;
+        }
         const untouched = original.patch({ typeId: event.value.typeId, meta: EventMeta.patch({ ...filled }) });
         return isSameEvent(untouched, event.value);
     }

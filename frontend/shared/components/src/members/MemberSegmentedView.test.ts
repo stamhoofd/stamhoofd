@@ -100,7 +100,7 @@ test('opens the menu when its actions still have to load', async () => {
     await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
 });
 
-test('unsubscribing a new member only ends the current registrations at this organization', async () => {
+test('unsubscribing a new member only ends the current registrations at this organization that the administrator can change', async () => {
     const organization = Organization.create({ name: 'Koor', privateMeta: OrganizationPrivateMetaData.create({ featureFlags: [attendanceFeatureFlag] }) });
     const other = Organization.create({ name: 'Fanfare' });
     const day = 24 * 60 * 60 * 1000;
@@ -114,9 +114,10 @@ test('unsubscribing a new member only ends the current registrations at this org
     register('Vorig werkjaar', { organizationId: organization.id, periodId: 'previous' }, -60);
     // The organization already uses the next period, but this one did not end yet
     register('Jeugdkoor', { organizationId: organization.id, periodId: 'ending' }, 60);
+    register('Bestuur', { organizationId: organization.id, periodId: 'ending' }, 60);
     const { wrapper } = mountView(member, {
         organization,
-        auth: { hasAccessRight: () => false, canAccessPlatformMember: () => true, canAccessMemberOfOrganization: () => true },
+        auth: { hasAccessRight: () => false, canAccessPlatformMember: () => true, canAccessMemberOfOrganization: () => true, canAccessRegistration: ({ group }: Registration) => group.settings.name.toString() !== 'Bestuur' },
         authenticatedServer: { request: vi.fn().mockResolvedValue({ data: MemberTrustDetails.create({ registeredAt: new Date() }) }) },
     });
     await vi.waitFor(() => expect(wrapper.findComponent(NewMemberNotice).exists()).toBe(true));

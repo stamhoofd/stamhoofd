@@ -158,7 +158,10 @@ function getBuilder(groups = member.value.filterGroups({ currentPeriod: true, in
 
 /** Only from this organization: a checkout can't change the registrations of more than one. */
 async function unsubscribe() {
-    await getBuilder(currentGroups.value).deleteRegistration([member.value]);
+    // The server refuses all of them when one is in a group this administrator can only read
+    const groups = currentGroups.value.filter(group => member.value.filterRegistrations({ groups: [group] })
+        .some(registration => auth.canAccessRegistration(registration, organization.value!, PermissionLevel.Write)));
+    await getBuilder(groups.length ? groups : currentGroups.value).deleteRegistration([member.value]);
 }
 
 const objectFetcher = useMembersObjectFetcher();

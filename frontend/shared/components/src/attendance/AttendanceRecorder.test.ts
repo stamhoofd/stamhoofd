@@ -154,6 +154,21 @@ test('one person who can not be saved does not lose the others', async () => {
     expect(recorder.hasUnsavedChanges).toBe(false);
 });
 
+test('says who was refused, also when the connection is lost right after', async () => {
+    const { recorder, requests, onError } = init();
+    recorder.set(['amira', 'bram'], true);
+    const error = new SimpleError({ code: 'not_found', message: 'Member not found', statusCode: 404 });
+    requests[0].reject(error);
+    await settle();
+    requests[1].reject(error);
+    await settle();
+    requests[2].reject(networkError());
+    await settle();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(recorder.isPresent('amira')).toBe(false);
+    expect(recorder.hasFailed('bram')).toBe(true);
+});
+
 test('the first person who is present records everyone, until that is saved', async () => {
     const { recorder, requests } = init();
     recorder.set(['amira'], true);

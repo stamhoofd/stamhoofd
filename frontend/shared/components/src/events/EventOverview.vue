@@ -250,7 +250,6 @@ import { useAuth } from '#hooks/useAuth.ts';
 import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
 import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { useContext } from '#hooks/useContext.ts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -274,7 +273,7 @@ import { useGetEventPeriodProblem } from './composables/useEventPeriodProblem';
 import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
 import { hasAttendanceAnswers, isAttendanceAnswerOpen } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import AttendanceOverviewBox from '../attendance/AttendanceOverviewBox.vue';
 import { confirmTakeAttendance } from '../attendance/confirmTakeAttendance.ts';
 import { useAttendanceEmails } from '../attendance/useAttendanceEmails.ts';
@@ -300,7 +299,6 @@ const createEventGroup = useCreateEventGroup();
 const eventOrganization: Ref<Organization | null> = ref(null);
 const getEventPeriodProblem = useGetEventPeriodProblem(eventOrganization);
 const owner = useRequestOwner();
-const featureFlag = useFeatureFlag();
 const invitationsCount = ref<number | null>(props.event.group ? null : 0);
 
 // @ts-ignore Something wrong with Vue converting structures to refs, causes too large types and causes a ts error "Type instantiation is excessively deep and possibly infinite."
@@ -464,7 +462,10 @@ enum Routes {
 const attendances = useEventAttendances(props.event);
 const { invite: inviteForAttendance, email: emailAttendances } = useAttendanceEmails();
 // National events don't have attendance: a member would see thousands of strangers
-const hasAttendance = computed(() => props.event.organizationId !== null && props.event.meta.attendanceEnabled && featureFlag(attendanceFeatureFlag));
+const hasAttendance = computed(() => props.event.organizationId !== null && props.event.meta.attendanceEnabled && hasAttendanceFeature({
+    platform: platform.value,
+    organization: eventOrganization.value ?? (props.event.organizationId === organization.value?.id ? organization.value : null),
+}));
 async function takeAttendance() {
     if (await confirmTakeAttendance(props.event)) {
         await $navigate(Routes.TakeAttendance);

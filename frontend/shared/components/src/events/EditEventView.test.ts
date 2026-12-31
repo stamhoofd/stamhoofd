@@ -183,10 +183,15 @@ test('an activity that hides who is coming still does when attendance is turned 
     expect({ attendanceEnabled, showAttendances }).toEqual({ attendanceEnabled: true, showAttendances: false });
 });
 
-test('the admin app waits for the organization of an activity, and closes the form once it is saved', async () => {
+test.each(['platform', 'organization'])('the admin app waits for the organization of an activity, and closes the form once it is saved (flags of the %s)', async (flagsOf) => {
     TestUtils.setEnvironment('userMode', 'platform');
-    const organization = Organization.create({ name: 'Demokoor', meta: OrganizationMetaData.create({ eventTypes: [rehearsal], showAttendances: false }) });
-    const context = new SessionContext(null, Platform.create({ config: PlatformConfig.create({ featureFlags: [attendanceFeatureFlag] }) }));
+    const flags = [attendanceFeatureFlag, eventTypesFeatureFlag];
+    const organization = Organization.create({
+        name: 'Demokoor',
+        meta: OrganizationMetaData.create({ eventTypes: [rehearsal, concert], showAttendances: false }),
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags: flagsOf === 'organization' ? flags : [] }),
+    });
+    const context = new SessionContext(null, Platform.create({ config: PlatformConfig.create({ featureFlags: flagsOf === 'platform' ? flags : [] }) }));
     context.user = UserWithMembers.create({ email: 'beheerder@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
     let respondOrganization = (_: unknown) => {};
     const request = vi.fn(({ path, body }: { path: string; body: any }) => {
@@ -199,13 +204,16 @@ test('the admin app waits for the organization of an activity, and closes the fo
     vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue(server);
     vi.spyOn(context, 'getOptionalAuthenticatedServerForOrganization').mockReturnValue(server);
     const callback = vi.fn();
-    const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, typeId: rehearsal.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22) });
-    renderView({ event, isNew: true, callback }, context, 'admin');
+    const event = Event.create({ name: TranslatedString.create('Voorjaarsconcert'), organizationId: organization.id, typeId: concert.id, startDate: new Date(2027, 0, 12, 19), endDate: new Date(2027, 0, 12, 22) });
+    renderView({ event, isNew: true, fillTypeDefaults: true, callback }, context, 'admin');
 
     await vi.waitFor(() => expect(request).toHaveBeenCalled());
     expect(page.getByTestId('attendance-enabled').elements()).toHaveLength(0);
     respondOrganization({ data: organization });
-    await page.getByText($t('Aanwezigheden bijhouden')).click();
+    // The defaults of the type and the organization
+    await expect.element(page.getByTestId('attendance-enabled').getByRole('checkbox')).toHaveProperty('checked', true);
+    await expect.element(page.getByTestId('attendance-by-members').getByRole('checkbox')).toHaveProperty('checked', false);
+    await page.getByTestId('attendance-by-members').click();
     await expect.element(page.getByTestId('show-attendances').getByRole('checkbox')).toHaveProperty('checked', false);
 
     await page.getByTestId('save-button').click();

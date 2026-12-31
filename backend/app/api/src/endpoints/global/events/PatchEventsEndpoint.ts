@@ -9,6 +9,7 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Database } from '@stamhoofd/node-database';
 import type { User } from '@stamhoofd/models';
+import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { Event, Group, Platform, RegistrationPeriod, Webshop } from '@stamhoofd/models';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -378,7 +379,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             );
             // An event of an earlier period would give access to who registered back then
             if (
-                patch.typeId &&
+                (patch.typeId || patch.organizationId) &&
                 (event.startDate > new Date() || (await Context.auth.isEventPeriodInUse(event)))
             ) {
                 await this.grantAccessToAuthor(event, user);
@@ -424,19 +425,36 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             sanitizeTranslatedRichText(event.meta.description);
         }
 
+        const changesOrganization =
+            patch.organizationId !== undefined && patch.organizationId !== event.organizationId;
         if (patch.organizationId !== undefined) {
             event.organizationId = patch.organizationId;
+        }
+        if (
+            changesOrganization &&
+            (await Attendance.select().where('eventId', event.id).first(false))
+        ) {
+            // The other organization would see the names, answers and reasons of members it has no access to
+            throw new SimpleError({
+                code: 'has_attendance',
+                message: 'Can not change the organization of an event with attendance',
+                human: $t(
+                    'Je kan de organisator niet meer aanpassen, want er zijn al antwoorden of aanwezigheden van leden bewaard.',
+                ),
+                field: 'organizationId',
+            });
         }
 
         PatchEventsEndpoint.validateOrCorrectEventMeta(event);
 
-        // The type decides which rules apply, so another type needs the same access as adding an event of that type
+        // The type decides which rules apply, so another type needs the same access as adding an event of that type. The
+        // same for another organization.
         const changesType = !!patch.typeId && patch.typeId !== event.typeId;
         if (patch.typeId) {
             event.typeId = patch.typeId;
         }
         const eventOrganization = await Context.auth.checkEventAccess(event, {
-            create: changesType,
+            create: changesType || changesOrganization,
         });
         if (eventOrganization) {
             event.meta.organizationCache = NamedObject.create({

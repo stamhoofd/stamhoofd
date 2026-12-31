@@ -114,6 +114,10 @@ export class EventAttendances {
         if (this.list) {
             const changed = new Map(response.data.attendances.map(a => [a.id, a]));
             const sent = new Set(changes.map(c => c.memberId));
+            if (response.data.isTaken !== this.list.isTaken && !isEveryone) {
+                // Someone else recorded everyone in the meantime, so the others are outdated too
+                this.loadedAt = 0;
+            }
             this.list.isTaken = response.data.isTaken;
             const known = new Set(this.list.attendances.map(a => a.id));
             this.list.attendances = [

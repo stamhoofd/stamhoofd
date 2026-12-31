@@ -4,6 +4,7 @@ import type { Organization, User } from '@stamhoofd/models';
 import {
     EventFactory,
     GroupFactory,
+    MemberFactory,
     OrganizationFactory,
     OrganizationRegistrationPeriodFactory,
     Platform,
@@ -12,6 +13,7 @@ import {
     RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
+import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import {
     Event,
@@ -26,7 +28,9 @@ import {
     Permissions,
     ResourcePermissions,
     TranslatedString,
+    UserPermissions,
 } from '@stamhoofd/structures';
+import { AttendanceAnswer } from '@stamhoofd/structures/attendance/Attendance.js';
 import {
     EventTypeDefaults,
     PlatformEventTypeSettings,
@@ -406,6 +410,67 @@ describe('Event types of an organization', () => {
         await expect(
             edit(Event.patch({ id: old.id, name: 'Aangepast' }), user, organization),
         ).rejects.toThrow();
+    });
+
+    describe('Moving an event to another organization', () => {
+        async function initMove(accessRights: AccessRight[]) {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const type = await new PlatformEventTypeFactory({}).create();
+            const from = await new OrganizationFactory({}).create();
+            const to = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({}).create();
+            const resources = new Map([
+                [
+                    PermissionsResourceType.EventTypes,
+                    new Map([
+                        [
+                            type.id,
+                            ResourcePermissions.create({
+                                level: PermissionLevel.Write,
+                                accessRights,
+                            }),
+                        ],
+                    ]),
+                ],
+            ]);
+            user.permissions = UserPermissions.create({
+                organizationPermissions: new Map([
+                    [from.id, Permissions.create({ level: PermissionLevel.Full })],
+                    [to.id, Permissions.create({ resources })],
+                ]),
+            });
+            await user.save();
+            const event = await new EventFactory({
+                organization: from,
+                typeId: type.id,
+                startDate: new Date(Date.now() + day),
+                endDate: new Date(Date.now() + 2 * day),
+            }).create();
+            const move = async () =>
+                await edit(Event.patch({ id: event.id, organizationId: to.id }), user, from);
+            return { from, to, event, move };
+        }
+
+        test('needs the right to create events there', async () => {
+            const { move } = await initMove([]);
+            await expect(move()).rejects.toThrow(
+                STExpect.simpleError({ code: 'permission_denied' }),
+            );
+        });
+
+        test('is possible with that right, but not once members answered', async () => {
+            const { from, to, event, move } = await initMove([AccessRight.EventWrite]);
+            const attendance = new Attendance();
+            attendance.eventId = event.id;
+            attendance.memberId = (await new MemberFactory({ organization: from }).create()).id;
+            attendance.answer = AttendanceAnswer.Present;
+            await attendance.save();
+            await expect(move()).rejects.toThrow(STExpect.simpleError({ code: 'has_attendance' }));
+
+            await attendance.delete();
+            const [moved] = await move();
+            expect(moved.organizationId).toBe(to.id);
+        });
     });
 
     test('Validates the types in the settings', async () => {

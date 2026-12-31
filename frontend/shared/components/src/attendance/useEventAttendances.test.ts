@@ -64,6 +64,22 @@ test.each([true, false])('removes who left once everyone is recorded again (whil
     }
 });
 
+test('loads again when someone else started recording in the meantime', async () => {
+    const { attendances, requests, results } = init();
+    const first = attendances.load();
+    requests[0].respond(list({ id: 'amira' }, { id: 'bram' }));
+    await first;
+    const changing = attendances.change([AttendanceChange.create({ memberId: 'amira', answer: AttendanceAnswer.Maybe })]);
+    requests[1].respond(EventAttendanceList.create({ ...list({ id: 'amira', result: AttendanceResult.Absent }), isTaken: true }));
+    await changing;
+
+    const loading = attendances.load({ maxAge: 10_000 });
+    expect(requests).toHaveLength(3);
+    requests[2].respond(EventAttendanceList.create({ ...list({ id: 'amira', result: AttendanceResult.Absent }, { id: 'bram', result: Present }), isTaken: true, isEveryone: true }));
+    await loading;
+    expect(results()).toEqual([['amira', AttendanceResult.Absent], ['bram', Present]]);
+});
+
 test('who is excused afterwards is no longer expected', () => {
     const { Absent, Excused } = AttendanceResult;
     const create = (answer: AttendanceAnswer, result: AttendanceResult) => createResultChange(EventAttendance.create({ id: 'amira', answer }), result);

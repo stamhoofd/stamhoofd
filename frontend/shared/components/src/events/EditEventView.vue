@@ -324,7 +324,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { Organization } from '@stamhoofd/structures';
-import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -383,8 +383,6 @@ const present = usePresent();
 const platform = usePlatform();
 const eventPermissions = useEventPermissions();
 const getFeatureFlag = useFeatureFlag();
-const hasAttendance = getFeatureFlag(attendanceFeatureFlag);
-const hasEventTypes = getFeatureFlag(eventTypesFeatureFlag);
 
 const { externalOrganization, choose: chooseOrganizer } = useExternalOrganization(
     computed({
@@ -394,6 +392,10 @@ const { externalOrganization, choose: chooseOrganizer } = useExternalOrganizatio
         }),
     }),
 );
+
+// In the admin app, the organization of the event is not the one of the context
+const hasAttendance = computed(() => hasAttendanceFeature({ platform: platform.value, organization: externalOrganization.value }));
+const hasEventTypes = computed(() => getFeatureFlag(eventTypesFeatureFlag) || !!externalOrganization.value?.privateMeta?.featureFlags.includes(eventTypesFeatureFlag));
 
 async function viewAudit() {
     await present({
@@ -485,7 +487,7 @@ watchEffect(() => {
     }
 });
 
-const { locationFillCount, isUntouched } = props.fillTypeDefaults && (hasAttendance || hasEventTypes)
+const { locationFillCount, isUntouched } = props.fillTypeDefaults
     ? useFillEventTypeDefaults({ event: patched, organization: externalOrganization, hasAttendance, hasEventTypes, addPatch })
     : { locationFillCount: 0, isUntouched: () => false };
 
@@ -734,7 +736,7 @@ const showAttendances = computed({
     }),
 });
 
-const needsCreateAccess = computed(() => props.isNew || patched.value.typeId !== props.event.typeId);
+const needsCreateAccess = computed(() => props.isNew || patched.value.typeId !== props.event.typeId || patched.value.organizationId !== props.event.organizationId);
 const hasGroupRestrictions = computed(() => !isNationalActivity.value && organization.value && !eventPermissions.canWriteAllGroupEvents() && !eventPermissions.canWriteEventResource(patched.value, { create: needsCreateAccess.value }));
 const hasTagRestrictions = computed(() => isNationalActivity.value && !eventPermissions.canWriteAllTagEvents() && !eventPermissions.canWriteEventResource(patched.value));
 

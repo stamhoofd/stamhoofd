@@ -2,7 +2,7 @@ import type { Event, NamedObject, Organization, OrganizationTag, StamhoofdFilter
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { EventPeriodHelper, PermissionsResourceKey } from '@stamhoofd/structures';
+import { EventPeriodHelper, getEventTypes, PermissionsResourceKey } from '@stamhoofd/structures';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -21,7 +21,8 @@ export function useEventPermissions() {
 
         return permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.OrganizationTags, AccessRight.EventWrite)
             || permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.Groups, AccessRight.EventWrite)
-            || permissions.hasAccessRightForSomeResourceOfType(PermissionsResourceType.EventTypes, AccessRight.EventWrite)
+            // A role keeps the access to a type that was deleted
+            || getEventTypes({ platform: platform.value, organization: organization.value }).some(({ id }) => permissions.hasResourceAccessRight(PermissionsResourceType.EventTypes, id, AccessRight.EventWrite))
             || permissions.hasResourceAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod, PermissionLevel.Write);
     }
 

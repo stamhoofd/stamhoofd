@@ -154,6 +154,10 @@ export class AttendanceRecorder {
                     await this.send(new Map([result]));
                 } catch (error) {
                     if (isTemporaryError(error)) {
+                        if (firstError) {
+                            // The others are sent again later, but not who was refused
+                            this.onError(firstError);
+                        }
                         throw error;
                     }
                     firstError ??= error as Error;

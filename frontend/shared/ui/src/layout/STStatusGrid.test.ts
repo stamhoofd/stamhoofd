@@ -123,6 +123,17 @@ test('shows it with a tap too, and nothing for an empty cell', async () => {
     await vi.waitFor(() => expect(document.querySelector('.st-tooltip')).toBeNull());
 });
 
+test('hides it when the arrow keys move to another status', async () => {
+    const { status } = await renderGrid();
+    const cell = status(1, 3)!.closest<HTMLElement>('.cell')!;
+    cell.focus();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(document.querySelector('.st-tooltip')?.textContent).toContain('Repetitie 3'));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).not.toBe(cell);
+    await vi.waitFor(() => expect(document.querySelector('.st-tooltip')).toBeNull());
+});
+
 test('selects a status only in a column that allows it, also after scrolling', async () => {
     const { status, scroll, onSelect } = await renderGrid({ columns: createColumns(300).map((column, index) => ({ ...column, isSelectable: index % 2 === 0 })) });
     await scroll(150 * 44, 100 * 44);

@@ -1,5 +1,5 @@
 <template>
-    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" :role="isInteractive ? 'grid' : 'table'" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick" @keydown="onKeydown">
+    <div ref="scroller" class="st-status-grid" :class="{ 'scrolled-x': scrolledX, 'scrolled-y': scrolledY }" :style="{ '--name-text-width': nameTextWidth }" :role="isInteractive ? 'grid' : 'table'" :aria-rowcount="rows.length + 1" :aria-colcount="columns.length + 1" @scroll.passive="onScroll" @pointerover="onHover" @pointerleave="hideTooltip" @click="onClick" @keydown="onKeydown" @focusout="hideTooltip">
         <div class="header" role="row" :style="{ minWidth: totalWidth }">
             <span class="name" role="columnheader" :aria-label="rowsLabel">
                 <span ref="names" v-memo="[rows]" class="all-names" aria-hidden="true">

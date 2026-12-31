@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { TestUtils } from '@stamhoofd/test-utils';
-import { Event, Organization, Permissions, PermissionsResourceKey, Platform, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Event, Organization, OrganizationEventType, OrganizationMetaData, Permissions, PermissionsResourceKey, Platform, ResourcePermissions, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -11,7 +11,7 @@ import { useEventPermissions } from './useEventPermissions';
 
 type Grant = [type: PermissionsResourceType, id: string, level: PermissionLevel, right?: AccessRight];
 
-const organization = Organization.create({ name: 'Demokoor' });
+const organization = Organization.create({ name: 'Demokoor', meta: OrganizationMetaData.create({ eventTypes: ['rehearsal', 'concert'].map(id => OrganizationEventType.create({ id, name: id })) }) });
 const event = Event.create({ id: 'event', organizationId: organization.id, typeId: 'rehearsal', startDate: new Date(), endDate: new Date() });
 const { EventTypes, Events, Groups } = PermissionsResourceType;
 const { None, Read, Write, Full } = PermissionLevel;
@@ -48,6 +48,7 @@ test.each<[string, Grant[], boolean]>([
     ['no access', [], false],
     ['the right to create a type', [[EventTypes, 'rehearsal', None, AccessRight.EventWrite]], true],
     ['full access to a type', [[EventTypes, 'rehearsal', Full]], true],
+    ['full access to a deleted type', [[EventTypes, 'deleted', Full]], false],
     ['write access to a type', [[EventTypes, 'rehearsal', Write]], false],
     ['the right to create events for a group', [[Groups, 'group', None, AccessRight.EventWrite]], true],
     ['write access to all events of the current period', [[Events, PermissionsResourceKey.CurrentPeriod, Write]], true],
