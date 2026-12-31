@@ -85,7 +85,10 @@
                 {{ selectedSeats.length > 1 ? $t('%ad0') : $t('%ah6') }}
             </STButton>
         </div>
-        <div v-if="marquee" class="seat-marquee" :style="marquee" />
+        <!-- Inside a view, a fixed position starts at the corner of the view instead of the screen -->
+        <Teleport to="body">
+            <div v-if="marquee" class="seat-marquee" :style="marquee" data-testid="seat-selection-rectangle" />
+        </Teleport>
         <p v-if="!zone && !isMobile" class="style-description-small">
             {{ $t('%UV') }} <template v-if="$isMac || $isIOS">
                 {{ $t('%2P') }}
