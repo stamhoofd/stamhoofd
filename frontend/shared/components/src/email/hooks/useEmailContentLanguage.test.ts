@@ -7,6 +7,7 @@ import { Language } from '@stamhoofd/types/Language';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { describe, expect, test, vi } from 'vitest';
+import { SmartButtonInlineNode, SmartButtonNode } from '../../editor/EditorSmartButton';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { shallowRef } from 'vue';
 import type { EmailContentHolder, EmailContentPatch } from './useEmailContentLanguage';
@@ -419,10 +420,10 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         expect(hook.languages.value).toEqual([Language.Dutch, Language.French, Language.English]);
     });
 
-    function createEditorHook(getBody: (language: Language) => unknown) {
+    function createEditorHook(getBody: (language: Language) => unknown, text: object = { type: 'text', text: 'Hallo' }) {
         TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
-        const editor = new Editor({ extensions: [StarterKit] });
-        const json = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hallo' }] }] };
+        const editor = new Editor({ extensions: [StarterKit, SmartButtonNode, SmartButtonInlineNode] });
+        const json = { type: 'doc', content: [{ type: 'paragraph', content: [text] }] };
         const { email, hook } = createHook(Email.create({ subject: 'Onderwerp', json, language: Language.Dutch }), request => Promise.resolve(TranslateResponse.create({
             translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([
                 ['subject', `${language}: Onderwerp`],
@@ -446,6 +447,34 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
             { type: 'paragraph' },
         ]);
         expect(editor.getText()).toBe('Hallo');
+        editor.destroy();
+    });
+
+    test('translates an email with an empty button, which the editor can make', async () => {
+        const emptyButton = { type: 'smartButtonInline', attrs: { id: 'unsubscribeUrl' } };
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language }, emptyButton] }],
+        }), emptyButton);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.translations.get(Language.French)!.json.content[0].content).toEqual([
+            { type: 'text', text: 'fr' },
+            expect.objectContaining({ type: 'smartButtonInline' }),
+        ]);
+        editor.destroy();
+    });
+
+    test('can not be edited while a translation is running', async () => {
+        const editable: boolean[] = [];
+        const { hook, editor } = createEditorHook(() => {
+            editable.push(editor.isEditable);
+            return { type: 'doc', content: [{ type: 'paragraph' }] };
+        });
+        await hook.translateToOtherLanguages();
+
+        expect(editable).toEqual([false, false]);
+        expect(editor.isEditable).toBe(true);
         editor.destroy();
     });
 

@@ -162,7 +162,7 @@ export class TranslationService {
         translated: unknown,
     ): TranslatableValue {
         if (typeof original === 'string') {
-            if (typeof translated !== 'string') {
+            if (typeof translated !== 'string' || (original.trim() && !translated.trim())) {
                 throw this.invalidOutputError(`Missing or invalid translation for "${key}"`);
             }
             return translated;
@@ -171,25 +171,55 @@ export class TranslationService {
         if (!isTipTapDocument(translated) || translated.type !== original.type) {
             throw this.invalidOutputError(`Missing or invalid document translation for "${key}"`);
         }
-        return this.removeEmptyTexts(key, translated);
+
+        const document = this.removeEmptyTexts(translated);
+        if (this.getText(original).trim() && !this.getText(document).trim()) {
+            throw this.invalidOutputError(`Empty document translation for "${key}"`);
+        }
+        if (this.countEmptyButtons(document) > this.countEmptyButtons(original)) {
+            throw this.invalidOutputError(
+                `Missing text of a button in the translation for "${key}"`,
+            );
+        }
+        return document;
+    }
+
+    private static getChildren(node: TipTapDocument): TipTapDocument[] {
+        return Array.isArray(node.content) ? node.content.filter((c) => isTipTapDocument(c)) : [];
+    }
+
+    private static getText(node: TipTapDocument): string {
+        const text = typeof node.text === 'string' ? node.text : '';
+        return (
+            text +
+            this.getChildren(node)
+                .map((child) => this.getText(child))
+                .join('')
+        );
+    }
+
+    /**
+     * An email could be sent without a visible unsubscribe link when the text of a button gets lost.
+     */
+    private static countEmptyButtons(node: TipTapDocument): number {
+        const isEmptyButton = node.type.startsWith('smartButton') && !this.getText(node).trim();
+        return this.getChildren(node).reduce(
+            (count, child) => count + this.countEmptyButtons(child),
+            isEmptyButton ? 1 : 0,
+        );
     }
 
     /**
      * A text can become empty when the target language doesn't need it. The editor can't load a document
-     * with an empty text node, and would show nothing at all. A button without a text is not usable.
+     * with an empty text node, and would show nothing at all.
      */
-    private static removeEmptyTexts(key: string, node: TipTapDocument): TipTapDocument {
+    private static removeEmptyTexts(node: TipTapDocument): TipTapDocument {
         if (!Array.isArray(node.content)) {
             return node;
         }
         const content = (node.content as TipTapDocument[])
             .filter((child) => !(child?.type === 'text' && child.text === ''))
-            .map((child) => (isTipTapDocument(child) ? this.removeEmptyTexts(key, child) : child));
-        if (content.length === 0 && node.type.startsWith('smartButton')) {
-            throw this.invalidOutputError(
-                `Missing text of a button in the translation for "${key}"`,
-            );
-        }
+            .map((child) => (isTipTapDocument(child) ? this.removeEmptyTexts(child) : child));
         return { ...node, content };
     }
 

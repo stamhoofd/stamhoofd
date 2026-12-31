@@ -10,6 +10,7 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { EmailStyler } from '../../editor/EmailStyler';
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { EmailTranslator } from './useEmailTranslator';
@@ -389,9 +390,13 @@ export function useEmailContentLanguage(options: {
         const isDocument = isTipTapDocument(json);
         suppressUpdate = true;
         try {
-            editor.commands.setContent(json as JSONContent, { errorOnInvalidContent: isDocument });
+            if (isDocument) {
+                // Not the stricter errorOnInvalidContent: the editor itself can make e.g. an empty button
+                editor.schema.nodeFromJSON(json);
+            }
+            editor.commands.setContent(json as JSONContent);
         } catch (e) {
-            console.error('Invalid document in a translation', e);
+            reportBrowserException('browser.components.email_translation', e);
             throw new SimpleError({
                 code: 'translation_invalid_output',
                 message: 'The editor can not load the translated document',
@@ -434,6 +439,8 @@ export function useEmailContentLanguage(options: {
         }
 
         switching.value = true;
+        // What is typed now would be lost when the editor is restored
+        options.editor()?.setEditable(false, false);
         const toast = new Toast($t('%Znw'), 'spinner').setHide(null).show();
         try {
             await flush();
@@ -479,6 +486,7 @@ export function useEmailContentLanguage(options: {
             Toast.fromError(e).show();
         } finally {
             loadEditor(source);
+            options.editor()?.setEditable(true, false);
             toast.hide();
             switching.value = false;
         }
