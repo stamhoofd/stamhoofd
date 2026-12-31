@@ -306,7 +306,7 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             const dashboard = new DashboardPage(page);
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
-            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
             await page.getByTestId('open-seating-button').click();
             const view = page.locator('.webshop-seating-view');
             await expect(view.getByTestId('seating-masterplan')).toBeVisible();

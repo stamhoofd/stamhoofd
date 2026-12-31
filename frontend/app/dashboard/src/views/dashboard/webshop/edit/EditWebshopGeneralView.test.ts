@@ -5,6 +5,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Organization, Platform, PrivateWebshop, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h } from 'vue';
@@ -22,7 +23,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function renderView(webshop: PrivateWebshop) {
+function renderView(webshop: PrivateWebshop, props: { isCopy?: boolean } = {}) {
     const organization = Organization.create({ name: 'Voorbeeldvereniging' });
 
     const Wrapper = defineComponent({
@@ -30,6 +31,7 @@ function renderView(webshop: PrivateWebshop) {
             return () => h(EditWebshopGeneralView, {
                 webshopManager: { webshop } as any,
                 forceType: null,
+                ...props,
             });
         },
     });
@@ -112,4 +114,16 @@ test('enabling the closing date again does not restore a saved date that has pas
 
     closingDateCheckbox().click();
     await expect.poll(shownClosingDate).toBe('12 februari 2026 23:59');
+});
+
+test('a copy only gets a new name in the languages that have one', async ({ onTestFinished }) => {
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    vi.stubGlobal('STAMHOOFD', { ...STAMHOOFD, locales: { BE: [Language.Dutch, Language.French] } });
+    const name = TranslatedString.create({ [Language.Dutch]: 'Eetfestijn', [Language.French]: '' });
+    renderView(PrivateWebshop.create({ meta: WebshopMetaData.create({ name }) }), { isCopy: true });
+
+    const getNames = () => [...document.querySelectorAll<HTMLInputElement>('input[type="text"]')].map(input => input.value).filter(value => value.includes('kopie'));
+    await expect.poll(getNames).toEqual([$t('%a1v', { name: 'Eetfestijn' })]);
 });

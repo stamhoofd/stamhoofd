@@ -320,7 +320,7 @@ onMounted(() => {
     if (props.isCopy) {
         addPatch(PrivateWebshop.patch({
             meta: WebshopMetaData.patch({
-                name: originalWebshop.meta.name.map(name => $t('%a1v', { name })),
+                name: originalWebshop.meta.name.withoutEmptyLanguages().map(name => $t('%a1v', { name })),
             }),
         }));
     }

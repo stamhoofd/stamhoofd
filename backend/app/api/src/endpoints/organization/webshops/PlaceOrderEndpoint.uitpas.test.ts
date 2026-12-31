@@ -382,13 +382,8 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
         expect(uitpasMocker.ticketSales).toEqual([]);
     });
 
-    test('Ticket sales are not registered again in another language', async () => {
+    test('Ticket sales are not registered again after adding a translation', async () => {
         const webshop = await createWebshop({ linked: true, reduces: true });
-        webshop.products[0].name = TranslatedString.create({
-            [Language.Dutch]: 'Toneel',
-            [Language.English]: 'Play',
-        });
-        await webshop.save();
         const order = await placeOrder(webshop, [8_75_00, 7_50_00], null, Language.English);
         const getIds = async () =>
             (await WebshopUitpasNumber.select().where('orderId', order.id).fetch()).map(
@@ -400,7 +395,12 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
             'Play - Regular',
         ]);
 
-        await I18n.runWithLocale(new I18n(Language.Dutch, Country.Belgium), async () => {
+        // An administrator who changes the order also updates its articles
+        order.data.cart.items[0].product.name = TranslatedString.create({
+            [Language.Dutch]: 'Play',
+            [Language.English]: 'Theatre play',
+        });
+        await I18n.runWithLocale(new I18n(Language.English, Country.Belgium), async () => {
             await UitpasService.updateTicketSales(order);
         });
 

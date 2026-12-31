@@ -487,7 +487,6 @@ import TimeInput from '@stamhoofd/components/inputs/TimeInput.vue';
 import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
 import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
-import WYSIWYGTextInput from '@stamhoofd/components/inputs/WYSIWYGTextInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';

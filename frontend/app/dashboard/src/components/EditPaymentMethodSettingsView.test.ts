@@ -139,3 +139,13 @@ test('the warning can be translated', async ({ onTestFinished }) => {
 
     await expect.element(page.getByRole('button', { name: $t('%14d') })).toBeVisible();
 });
+
+test('[Regression] an existing warning can be cleared to write another one', async () => {
+    const { getSavedSettings } = renderView(PaymentMethodSettings.create({ warningText: TranslatedString.create('Betaal ter plaatse') }));
+
+    const input = page.getByRole('textbox').first();
+    await userEvent.clear(input);
+    await userEvent.fill(input, 'Betaal aan de kassa');
+    (page.getByTestId('save-view').element() as HTMLFormElement).requestSubmit();
+    expect((await getSavedSettings()).warningText.toString()).toBe('Betaal aan de kassa');
+});

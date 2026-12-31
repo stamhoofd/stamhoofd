@@ -192,7 +192,8 @@ const warningAmount = computed({
     set: warningAmount => addPatchSettings({ warningAmount }),
 });
 
-const cachedUseWarning = ref(false);
+// Stays on while the text is empty, to write a new one
+const cachedUseWarning = ref(!settings.value.warningText.isEmpty);
 
 const useWarning = computed({
     get: () => !settings.value.warningText.isEmpty || cachedUseWarning.value,

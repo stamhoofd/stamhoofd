@@ -11,7 +11,7 @@ import type {
     UitpasClientCredentialsStatus,
     UitpasOrganizersResponse,
 } from '@stamhoofd/structures';
-import type { Language } from '@stamhoofd/types/Language';
+import { Language } from '@stamhoofd/types/Language';
 import { OrderStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
@@ -116,11 +116,7 @@ function getUitpasTicketSales(order: Order): UitpasTicketSale[] {
                     human: $t('%1DP'),
                 });
             }
-            const label = makeBaseProductPriceLabel(
-                item.product,
-                baseProductPrice,
-                order.consumerLanguage,
-            );
+            const label = makeBaseProductPriceLabel(item.product, baseProductPrice);
             for (const [index, uitpasNumber] of item.uitpasNumbers.entries()) {
                 const basePrice = item.getUitpasRegularPrice(index) ?? baseProductPrice.price;
                 if (basePrice === 0) {
@@ -161,15 +157,12 @@ function toError(e: unknown): Error {
 }
 
 /**
- * Registered ticket sales are found back with this label, so it can't depend on the language of the request
+ * Registered ticket sales are found back with this label, and registered again when it changes. So it is in Dutch,
+ * and not in the language of the request or the customer. A name without Dutch uses another language.
  */
-function makeBaseProductPriceLabel(
-    product: Product,
-    productPrice: ProductPrice,
-    language: Language,
-): string {
+function makeBaseProductPriceLabel(product: Product, productPrice: ProductPrice): string {
     const label = [product.name, productPrice.name]
-        .map((name) => name.get(language))
+        .map((name) => name.get(Language.Dutch))
         .filter((name) => name)
         .join(' - ');
     return label.slice(0, 255); // Length of the column

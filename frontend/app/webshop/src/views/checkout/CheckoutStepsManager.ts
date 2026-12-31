@@ -109,14 +109,15 @@ export class CheckoutStepsManager {
 
         for (const product of seatedProducts) {
             const id = CheckoutStepsManager.seatsStepId(product);
-            // E.g. the same show on two dates: told apart by the date, and the url needs to stay unique
+            // E.g. the same show on two dates: told apart by the date
             const sameName = seatedProducts.filter(p => p.name.toString() === product.name.toString()).length > 1;
             const date = sameName && product.dateRange ? ' ' + Formatter.date(product.dateRange.startDate) : '';
             steps.push(new CheckoutStep({
                 id,
                 // With more than one seated product, the steps are told apart by product
                 title: seatedProducts.length > 1 ? product.name + date : $t('%sB'),
-                url: '/checkout/seats/' + Formatter.slug(product.name) + (sameName ? '-' + product.id.slice(0, 8) : ''),
+                // Not the name in the url of a step: it depends on the language, and the page can open again in another one
+                url: '/checkout/seats/' + product.id,
                 getComponent: () => import(/* webpackChunkName: "Checkout", webpackPrefetch: true */ './BulkSeatsView.vue').then(m => new ComponentWithProperties(m.default, {
                     product,
                     continueCheckout: (navigate: NavigationActions) => this.goNext(id, navigate),
@@ -262,7 +263,7 @@ export class CheckoutStepsManager {
 
         for (const category of webshop.meta.recordCategories) {
             const id = `category-${category.id}`;
-            const url = '/checkout/' + Formatter.slug(category.name);
+            const url = '/checkout/questions/' + category.id;
 
             steps.push(new CheckoutStep({
                 id,

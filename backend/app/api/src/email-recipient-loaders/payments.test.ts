@@ -129,5 +129,10 @@ describe('EmailRecipientLoader.Payment', () => {
             language: Language.French,
             table: expect.stringContaining('Planche de fromages'),
         });
+        expect(await getRecipient([Language.Dutch])).toEqual({
+            email: user.email,
+            language: Language.Dutch,
+            table: expect.stringContaining('Kaasplank'),
+        });
     });
 });

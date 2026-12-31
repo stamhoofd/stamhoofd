@@ -1,4 +1,6 @@
+import type { RecipientLoader } from '@stamhoofd/models';
 import { Email, WebshopDiscountCode } from '@stamhoofd/models';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import {
     CountFilteredRequest,
     EmailRecipient,
@@ -13,6 +15,8 @@ import {
     getEmailReplacementsForDiscountCode,
 } from '../email-replacements/getEmailReplacementsForDiscountCode.js';
 import { GetWebshopDiscountCodesEndpoint } from '../endpoints/organization/dashboard/webshops/GetDiscountCodesEndpoint.js';
+import { Context } from '../helpers/Context.js';
+import { runWithRecipientLocale } from '../helpers/EmailBuilder.js';
 import { LimitedFilteredRequestHelper } from '../helpers/LimitedFilteredRequestHelper.js';
 import { discountCodeSorters } from '../sql-sorters/discount-codes.js';
 
@@ -38,7 +42,12 @@ function withEmailFilter(query: LimitedFilteredRequest): LimitedFilteredRequest 
     });
 }
 
-async function fetch(query: LimitedFilteredRequest) {
+async function fetch(
+    query: LimitedFilteredRequest,
+    _subfilter: StamhoofdFilter | null,
+    _beforeFetchAllResult?: unknown,
+    options?: Parameters<RecipientLoader['fetch']>[3],
+) {
     const request = withEmailFilter(query);
     const sqlQuery = await GetWebshopDiscountCodesEndpoint.buildQuery(request, {
         webshopIds: await GetWebshopDiscountCodesEndpoint.getManagedWebshopIds(),
@@ -60,25 +69,32 @@ async function fetch(query: LimitedFilteredRequest) {
         sorters: discountCodeSorters,
     });
 
-    return new PaginatedResponse({
-        results: discountCodes.flatMap((discountCode) => {
-            if (!discountCode.email || discountCode.email.trim().length === 0) {
-                return [];
-            }
+    // The language of the receiver is not known, but the text of the email has to match the name of the webshop
+    const results = await runWithRecipientLocale(
+        { language: null },
+        Context.organization ?? null,
+        (i18n) =>
+            discountCodes.flatMap((discountCode) => {
+                if (!discountCode.email || discountCode.email.trim().length === 0) {
+                    return [];
+                }
 
-            return [
-                EmailRecipient.create({
-                    objectId: discountCode.id,
-                    email: discountCode.email,
-                    replacements: getEmailReplacementsForDiscountCode(
-                        discountCode,
-                        replacementOptions,
-                    ),
-                }),
-            ];
-        }),
-        next,
-    });
+                return [
+                    EmailRecipient.create({
+                        objectId: discountCode.id,
+                        email: discountCode.email,
+                        language: i18n.language,
+                        replacements: getEmailReplacementsForDiscountCode(
+                            discountCode,
+                            replacementOptions,
+                        ),
+                    }),
+                ];
+            }),
+        options,
+    );
+
+    return new PaginatedResponse({ results, next });
 }
 
 async function count(query: LimitedFilteredRequest) {

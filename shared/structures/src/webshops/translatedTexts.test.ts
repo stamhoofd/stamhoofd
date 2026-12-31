@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { PaymentMethodSettings } from '../PaymentConfiguration.js';
 import { Policy } from '../Policy.js';
 import { TransferSettings } from './TransferSettings.js';
+import { RichText } from '../RichText.js';
+import { TranslatedRichText } from '../TranslatedRichText.js';
 import { TranslatedString } from '../TranslatedString.js';
 import { Version } from '../Version.js';
 import { Category } from './Category.js';
@@ -51,6 +53,45 @@ describe.each(fields.flatMap(({ type, names }) => names.map((name) => ({ type, n
             );
         });
 
+        it('is one text for an older client', () => {
+            const text = TranslatedString.create({
+                [Language.Dutch]: 'Eetfestijn',
+                [Language.French]: 'Souper',
+            });
+            expect(encode(text, versionBeforeTranslations)[name]).toBe('Eetfestijn');
+        });
+
+        it('saves a patch of an older client', () => {
+            const text = TranslatedString.create({
+                [Language.Dutch]: 'Eetfestijn',
+                [Language.French]: 'Souper',
+            });
+            const patch = (data: Record<string, unknown>) =>
+                (
+                    type
+                        .create({ [name]: text })
+                        .patch(
+                            type
+                                .patchType()
+                                .decode(
+                                    new ObjectData(
+                                        { _isPatch: true, id: 'id', ...data },
+                                        { version: versionBeforeTranslations },
+                                    ),
+                                ) as any,
+                        ) as Record<string, any>
+                )[name];
+
+            expect(patch({ [name]: 'Kaasplank' })).toEqual(
+                TranslatedString.create({
+                    [Language.Dutch]: 'Kaasplank',
+                    [Language.French]: 'Souper',
+                }),
+            );
+            expect(patch({ [name]: '' })).toEqual(TranslatedString.create());
+            expect(patch({})).toEqual(text);
+        });
+
         it('keeps every translation', () => {
             const text = TranslatedString.create({
                 [Language.Dutch]: 'Eetfestijn',
@@ -76,7 +117,53 @@ describe('A patch for a client from before the translations', () => {
     });
 });
 
+describe('A translation that is removed', () => {
+    it('is also removed after sending the patch', () => {
+        const all = {
+            [Language.Dutch]: 'Soep',
+            [Language.French]: 'Soupe',
+            [Language.English]: 'Soup',
+        };
+        const { [Language.English]: _, ...withoutEnglish } = all;
+        const category = Category.create({ name: TranslatedString.create(all) });
+        const data = Category.patch({
+            id: category.id,
+            name: TranslatedString.create(withoutEnglish),
+        }).encode({ version: Version });
+        const patch = Category.patchType().decode(new ObjectData(data, { version: Version }));
+
+        expect(category.patch(patch).name).toEqual(TranslatedString.create(withoutEnglish));
+    });
+});
+
+describe('Product.description', () => {
+    it('upgrades a text without a language', () => {
+        const data = Product.create({
+            description: TranslatedRichText.create(
+                RichText.create({ text: 'Kaas', html: '<p>Kaas</p>' }),
+            ),
+        }).encode({ version: versionBeforeTranslations });
+        const product = Product.decode(
+            new ObjectData(data, { version: versionBeforeTranslations }),
+        );
+        expect(product.description.toRichText().html).toBe('<p>Kaas</p>');
+    });
+});
+
 describe('ProductDiscountSettings.cartLabel', () => {
+    it('can be cleared by an older client', () => {
+        const settings = ProductDiscountSettings.create({
+            cartLabel: TranslatedString.create('Actie'),
+        });
+        const patch = ProductDiscountSettings.patchType().decode(
+            new ObjectData(
+                { _isPatch: true, id: settings.id, cartLabel: null },
+                { version: versionBeforeTranslations },
+            ),
+        );
+        expect(settings.patch(patch).cartLabel).toEqual(TranslatedString.create());
+    });
+
     it('was null without a label before it could be translated', () => {
         const data = ProductDiscountSettings.create({}).encode({
             version: versionBeforeTranslations,

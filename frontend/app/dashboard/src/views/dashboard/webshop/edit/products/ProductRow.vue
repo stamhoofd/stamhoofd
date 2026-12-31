@@ -86,7 +86,7 @@ function duplicate() {
     let counter = 0;
     while (props.webshop.products.find(p => p.name.toString() === duplicatedProduct.name.toString()) && counter < 100) {
         const endNumber = parseInt(duplicatedProduct.name.match(/\d+$/)?.[0] ?? '1');
-        duplicatedProduct.name = duplicatedProduct.name.map(name => name.replace(/\d+$/, '') + (endNumber + 1));
+        duplicatedProduct.name = duplicatedProduct.name.withoutEmptyLanguages().map(name => name.replace(/\d+$/, '') + (endNumber + 1));
         counter++;
     }
 

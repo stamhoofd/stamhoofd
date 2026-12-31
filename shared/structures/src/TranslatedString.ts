@@ -321,8 +321,12 @@ export class TranslatedString
             decoder: TranslatedStringDecoder,
             upgrade: TranslatedString.upgrade,
             downgrade: TranslatedString.downgrade,
-            upgradePatch: (str: PatchType<string>): PatchType<TranslatedString> => {
-                if (!str || typeof str !== 'string') {
+            upgradePatch: (str: PatchType<string> | null): PatchType<TranslatedString> => {
+                if (str === '' || str === null) {
+                    // Cleared: without a language, because another translation would be shown otherwise
+                    return new TranslatedStringPatch('');
+                }
+                if (typeof str !== 'string') {
                     return new TranslatedStringPatch({});
                 }
                 return new TranslatedStringPatch({ [Language.Dutch]: str }); // Note: before the version we expect the string to be in Dutch

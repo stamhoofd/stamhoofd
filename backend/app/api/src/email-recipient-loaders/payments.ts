@@ -313,7 +313,7 @@ async function getUserRecipients(
             await runWithRecipientLocale(
                 { language: user.language },
                 Context.organization ?? null,
-                () => {
+                (i18n) => {
                     results.push(
                         EmailRecipient.create({
                             objectId: payment.id,
@@ -321,7 +321,7 @@ async function getUserRecipients(
                             firstName: user.firstName,
                             lastName: user.lastName,
                             email: user.email,
-                            language: user.language,
+                            language: i18n.language,
                             replacements: getEmailReplacementsForPayment(
                                 payment,
                                 replacementOptions,
