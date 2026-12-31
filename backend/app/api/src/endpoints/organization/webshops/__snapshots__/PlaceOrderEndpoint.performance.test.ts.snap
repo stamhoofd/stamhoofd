@@ -35,6 +35,7 @@ exports[`PlaceOrderEndpoint performance > An online payment 1`] = `
   "1× no queue | INSERT INTO \`balance_items\` SET ?",
   "1× no queue | INSERT INTO \`payments\` SET ?",
   "1× no queue | INSERT INTO \`stripe_payment_intents\` SET ?",
+  "1× no queue | SELECT \`credit_accounts\`.* FROM \`credit_accounts\` WHERE \`credit_accounts\`.\`organizationId\` = ? AND \`credit_accounts\`.\`payingOrganizationId\` = ? ORDER BY \`credit_accounts\`.\`createdAt\` ASC",
   "1× no queue | SELECT \`organizations\`.* FROM \`organizations\` WHERE \`organizations\`.\`id\` = ? LIMIT 1",
   "1× no queue | SELECT \`stripe_accounts\`.* FROM \`stripe_accounts\` WHERE \`stripe_accounts\`.\`id\` = ? LIMIT 1",
   "1× no queue | UPDATE \`webshop_orders\` SET ? WHERE \`id\` = ?",
