@@ -9,6 +9,10 @@
             <span class="occupied" />
             <span>{{ $t('%aiG') }}</span>
         </li>
+        <li v-if="showScanned" data-testid="scanned-legend">
+            <span class="occupied scanned" />
+            <span>{{ $t('%V1') }}</span>
+        </li>
         <li v-for="marking of accessibility" :key="marking" data-testid="accessibility-legend">
             <STIcon :name="seatMarkingIcons[marking]" size="small" />
             <span>{{ getSeatMarkingName(marking) }}</span>
@@ -34,11 +38,14 @@ const props = withDefaults(defineProps<{
     floating?: boolean;
     /** Explains the gray seats that somebody else already has */
     showOccupied?: boolean;
+    /** Explains the outline around the seats of scanned tickets */
+    showScanned?: boolean;
 }>(), {
     admin: false,
     getExtraCost: (price: number) => price,
     floating: false,
     showOccupied: false,
+    showScanned: false,
 });
 
 const categories = computed(() => {
@@ -58,7 +65,7 @@ const categories = computed(() => {
 
 const showCategories = computed(() => categories.value.length > 1 || categories.value.some(c => c.price !== 0));
 const accessibility = computed(() => props.seatingPlan.masterplan ? props.seatingPlan.accessibility : []);
-const visible = computed(() => showCategories.value || accessibility.value.length > 0 || props.showOccupied);
+const visible = computed(() => showCategories.value || accessibility.value.length > 0 || props.showOccupied || props.showScanned);
 </script>
 
 <style lang="scss">
@@ -117,6 +124,12 @@ const visible = computed(() => showCategories.value || accessibility.value.lengt
         height: 11px;
         border-radius: 2px 2px 4px 4px;
         background-color: $color-gray-1;
+
+        &.scanned {
+            // Like on the plan, where the outline makes it stand out
+            background-color: $color-border;
+            box-shadow: 0 0 0 1.5px $color-primary;
+        }
     }
 
     .price {

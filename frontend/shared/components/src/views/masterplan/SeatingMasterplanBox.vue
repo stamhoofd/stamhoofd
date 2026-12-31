@@ -44,7 +44,7 @@
             <div v-if="!readonly" ref="legend" class="legend" :class="{ closed: !showLegend }">
                 <div class="legend-box">
                     <div class="legend-content" :inert="!showLegend">
-                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
+                        <SeatCategoryLegend floating :show-occupied="hasOccupiedSeats" :show-scanned="hasScannedSeats" :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
                         <STButton v-tooltip="$t('%acY')" variant="icon" size="small" icon="close-filled" class="close-legend" :label="$t('%acY')" data-testid="close-legend-button" @click="toggleLegend(false)" />
                     </div>
                     <STButton v-tooltip="$t('%agw')" variant="icon" icon="info-circle" class="open-legend" :label="$t('%agw')" :disabled="showLegend" data-testid="open-legend-button" @click="toggleLegend(true)" />
@@ -100,7 +100,7 @@ const props = withDefaults(defineProps<{
     amount?: number | null;
     seats?: ReservedSeat[];
     reservedSeats?: ReservedSeat[];
-    /** Taken by the customer in another item of the cart */
+    /** Taken by the customer in another item of the cart, or scanned in the occupancy */
     highlightSeats?: ReservedSeat[];
     /** Without it and without `onClickSeat`, the plan only shows where `seats` are, such as for a ticket */
     setSeats?: ((seats: ReservedSeat[]) => void) | null;
@@ -177,6 +177,7 @@ function isOccupied(seat: SceneSeat) {
 
 /** Also seats that only administrators can choose */
 const hasOccupiedSeats = computed(() => scene.value.seats.some(isOccupied));
+const hasScannedSeats = computed(() => !!props.onClickSeat && scene.value.seats.some(s => isOccupied(s) && highlightedKeys.value.has(s.key)));
 
 // -- Zones
 
@@ -1868,6 +1869,19 @@ onBeforeUnmount(() => {
 });
 
 watch([scene, selectedKeys, reservedKeys, highlightedKeys], requestDraw);
+// The orders can load after the plan is visible, and then the legend becomes larger
+watch([hasOccupiedSeats, hasScannedSeats], () => {
+    if (!size.width) {
+        return;
+    }
+    // Not while somebody clicks, because then another seat would be under the pointer
+    const canMove = !pointers.size && isAtUsualCamera();
+    measureControls();
+    if (canMove && !isAtUsualCamera()) {
+        stopHover();
+        moveTo(getUsualCamera());
+    }
+}, { flush: 'post' });
 watch(hasLights, () => {
     resizeCanvases();
     requestDraw();

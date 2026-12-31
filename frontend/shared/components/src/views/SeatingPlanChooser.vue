@@ -43,7 +43,7 @@ const props = withDefaults(defineProps<{
     seats: ReservedSeat[];
     amount?: number;
     reservedSeats: ReservedSeat[];
-    /** Taken by the customer in another item of the cart */
+    /** Taken by the customer in another item of the cart, or scanned in the occupancy */
     highlightSeats?: ReservedSeat[];
     setSeats?: (seats: ReservedSeat[]) => void;
     /** Instead of `setSeats`, to see who has which seat: every seat can be clicked and nothing is chosen */
