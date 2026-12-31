@@ -62,9 +62,10 @@ const organization = useOrganization();
 const platform = usePlatform();
 const $navigate = useNavigate();
 const memberManager = useMemberManager();
-const ownAttendances = useOwnAttendances();
-
 const organizations = computed(() => organization.value ? [organization.value] : (memberManager.family.organizations ?? []));
+const hasAttendance = computed(() => hasAttendanceFeature({ platform: platform.value })
+    || organizations.value.some(organization => hasAttendanceFeature({ platform: platform.value, organization })));
+const ownAttendances = useOwnAttendances(hasAttendance);
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organizations.value, app: useAppContext() });
 
 let recommendedFilter = filterBuilders.value[0].fromFilter(memberManager.family.getRecommendedEventsFilter());
@@ -159,13 +160,11 @@ watchEffect(() => {
 });
 
 function getRequiredFilter(): StamhoofdFilter | null {
-    const hasAttendance = hasAttendanceFeature({ platform: platform.value })
-        || organizations.value.some(organization => hasAttendanceFeature({ platform: platform.value, organization }));
     const filter: StamhoofdFilter = {
         '$or': [
             { startDate: { $gt: new Date() } },
             // Members can still answer
-            ...(hasAttendance ? [{ 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
+            ...(hasAttendance.value ? [{ 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
         ],
         'meta.visible': true,
     };

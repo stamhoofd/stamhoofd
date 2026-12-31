@@ -850,13 +850,20 @@ export class AttendanceService {
      */
     static async getOwnUpcoming(): Promise<OwnAttendance[]> {
         const members = await this.getOwnMembers();
-        const organizationIds = Context.organization
+        const allOrganizationIds = Context.organization
             ? [Context.organization.id]
             : Formatter.uniqueArray(
                   members.flatMap((m) =>
                       this.getActiveRegistrations(m).map((r) => r.organizationId),
                   ),
               );
+        const organizationIds: string[] = [];
+        for (const id of allOrganizationIds) {
+            const organization = await Context.auth.getOrganization(id);
+            if (hasAttendanceFeature({ platform: Context.auth.platform, organization })) {
+                organizationIds.push(id);
+            }
+        }
         if (members.length === 0 || organizationIds.length === 0) {
             return [];
         }
@@ -1202,6 +1209,7 @@ export class AttendanceService {
                 await row.save();
                 continue;
             }
+            const hasSameResult = !!row.result && row.result === existing.result;
             if (
                 row.result &&
                 (!existing.result ||
@@ -1219,6 +1227,12 @@ export class AttendanceService {
                 existing.answer = row.answer;
                 existing.answeredAt = row.answeredAt;
                 existing.answeredBy = row.answeredBy;
+                if (row.reason || !existing.result) {
+                    existing.reason = row.reason;
+                    existing.reasonBy = row.reasonBy;
+                }
+            }
+            if (hasSameResult && !existing.reason) {
                 existing.reason = row.reason;
                 existing.reasonBy = row.reasonBy;
             }

@@ -7,19 +7,26 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { OwnAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import type { Ref } from 'vue';
-import { onMounted, ref } from 'vue';
+import { ref, watch } from 'vue';
 
 /** Sent with the OwnAttendance[] of one event, after the user answered or opened that event. */
 export const ownAttendancesChanged = 'own-attendances-changed';
 
-/** Whether the members of the current user are coming to the upcoming events. */
-export function useOwnAttendances(): Ref<OwnAttendance[]> {
+/**
+ * Whether the members of the current user are coming to the upcoming events.
+ *
+ * @param isEnabled whether one of the organizations of the user has attendance
+ */
+export function useOwnAttendances(isEnabled: Ref<boolean>): Ref<OwnAttendance[]> {
     const context = useContext();
     const owner = useRequestOwner();
     const attendances = ref([]) as Ref<OwnAttendance[]>;
     const changedEvents = new Set<string>();
 
     async function load() {
+        if (!isEnabled.value) {
+            return;
+        }
         changedEvents.clear();
         try {
             const response = await context.value.authenticatedServer.request({
@@ -42,7 +49,8 @@ export function useOwnAttendances(): Ref<OwnAttendance[]> {
         }
     }
 
-    onMounted(load);
+    // The organizations of the user can change after loading
+    watch(isEnabled, load, { immediate: true });
     // Someone who registered can answer for more events
     useGlobalEventListener('members-added', load);
 

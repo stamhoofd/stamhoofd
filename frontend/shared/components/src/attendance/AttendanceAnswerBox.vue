@@ -13,7 +13,7 @@
                 :model-value="own[0].answer"
                 :options="getOwnAnswerOptions({ allowMaybe })"
                 :label="$t('Kom je?')"
-                :disabled="!canAnswer"
+                :disabled="isDisabled"
                 @update:model-value="answer(own[0], $event)"
                 @choose="askQuestions(own[0], $event)"
             />
@@ -33,7 +33,7 @@
                         :model-value="member.answer"
                         :options="getAnswerOptions({ allowMaybe })"
                         :label="member.isSelf ? $t('Kom je?') : $t('Komt {name}?', { name: member.firstName })"
-                        :disabled="!canAnswer"
+                        :disabled="isDisabled"
                         @update:model-value="answer(member, $event)"
                         @choose="askQuestions(member, $event)"
                     />
@@ -99,6 +99,8 @@ const labels = computed(() => {
 });
 const own = computed(() => props.attendance.data?.own ?? []);
 const canAnswer = computed(() => props.attendance.data?.canAnswer ?? false);
+// An administrator who looks at the account can't answer for the member
+const isDisabled = computed(() => !canAnswer.value || !!user.value?.impersonatedBy);
 
 const periodText = computed(() => {
     if (!canAnswer.value) {

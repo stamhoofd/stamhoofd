@@ -1,6 +1,6 @@
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { render } from 'vitest-browser-vue';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -215,14 +215,16 @@ test.each([true, false])('loads again after the user registered in another tab, 
     const { unmount } = render(defineComponent({
         setup() {
             useMemberEventAttendance(event);
-            useOwnAttendances();
+            useOwnAttendances(ref(attendanceEnabled));
             return () => null;
         },
     }), { global: { provide: { $context: { authenticatedServer: { request } } } } });
     const count = (path: string) => request.mock.calls.filter(([r]) => r.path === path).length;
-    await vi.waitFor(() => expect(count('/user/attendances')).toBe(1));
-    await GlobalEventBus.sendEvent('members-added', []);
-    await vi.waitFor(() => expect(count('/user/attendances')).toBe(2));
-    expect(count('/events/event/attendance')).toBe(attendanceEnabled ? 2 : 0);
+    for (const times of [1, 2]) {
+        for (const path of ['/user/attendances', '/events/event/attendance']) {
+            await vi.waitFor(() => expect(count(path)).toBe(attendanceEnabled ? times : 0));
+        }
+        await GlobalEventBus.sendEvent('members-added', []);
+    }
     await unmount();
 });

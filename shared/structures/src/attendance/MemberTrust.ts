@@ -12,7 +12,10 @@ export enum MemberTrustStatus {
     Trusted = 'Trusted',
     /** An administrator does not trust the member yet. The automatic rules then no longer apply. */
     Declined = 'Declined',
-    /** An administrator unsubscribed the member. No decision: someone who registers again starts as a new member. */
+    /**
+     * An administrator unsubscribed the member. No decision: someone who registers again starts as a new member. Not
+     * stored for a member an administrator confirmed, declined or registered before: that decision stays.
+     */
     Unsubscribed = 'Unsubscribed',
 }
 

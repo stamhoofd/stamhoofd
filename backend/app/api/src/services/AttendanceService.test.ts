@@ -71,6 +71,7 @@ import { GetMemberTrustEndpoint } from '../endpoints/global/members/GetMemberTru
 import { PostMemberTrustEndpoint } from '../endpoints/global/members/PostMemberTrustEndpoint.js';
 import { RegisterMembersEndpoint } from '../endpoints/global/registration/RegisterMembersEndpoint.js';
 import { mergeTwoMembers } from '../helpers/MemberMerger.js';
+import { AttendanceService } from './AttendanceService.js';
 import { MemberTrustService } from './MemberTrustService.js';
 import { SessionService } from './SessionService.js';
 
@@ -1257,6 +1258,35 @@ describe('AttendanceService', () => {
             );
         });
 
+        test.each(['confirmed', 'registered'])(
+            'Someone an administrator %s stays trusted after being unsubscribed',
+            async (decision) => {
+                const { organization, group, admin, event, user, member, registration } =
+                    await initNewMember();
+                group.settings.prices[0].price.price = 0;
+                await group.save();
+                if (decision === 'confirmed') {
+                    await decideTrust(member.id, admin, organization, true);
+                } else {
+                    await MemberTrustService.onRegisteredByAdmin(
+                        [member.id],
+                        organization.id,
+                        admin.id,
+                    );
+                }
+                await checkout(admin, organization, {
+                    memberId: member.id,
+                    unsubscribe: [registration!.id],
+                });
+                expect((await getForMember(event.id, user, organization)).attendees).toEqual([]);
+
+                await checkout(user, organization, { memberId: member.id, group, asAdmin: false });
+                expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                    AttendeesVisibility.Visible,
+                );
+            },
+        );
+
         test('Only administrators of the member see the trust and the attendance of a member', async () => {
             const { organization, member } = await initNewMember();
             const { admin: stranger, organization: otherOrganization } = await init();
@@ -2407,6 +2437,41 @@ describe('AttendanceService', () => {
                 ).toEqual(expected === null ? [] : [[base.member.id, expected]]);
             },
         );
+
+        test.each([
+            {
+                name: 'the reason of an administrator, when the double answered later',
+                base: { result: AttendanceResult.Excused, reason: 'Ziek' },
+                other: { answer: AttendanceAnswer.Present },
+            },
+            {
+                name: 'the only reason, when both have the same result',
+                base: { result: AttendanceResult.Excused },
+                other: { result: AttendanceResult.Excused, reason: 'Ziek' },
+            },
+        ])('Merging members keeps $name', async ({ base, other }) => {
+            const { organization, group } = await init();
+            const event = await createEvent(organization, [group]);
+            const members = [
+                await createMember(organization, group, 'Amira'),
+                await createMember(organization, group, 'Amira'),
+            ];
+            for (const [index, values] of [base, other].entries()) {
+                const row = new Attendance();
+                Object.assign(row, { eventId: event.id, memberId: members[index].member.id });
+                Object.assign(row, 'answer' in values ? { answeredAt: new Date() } : {}, values);
+                await row.save();
+            }
+            await AttendanceService.merge(members[0].member.id, members[1].member.id);
+            const rows = await Attendance.select().where('eventId', event.id).fetch();
+            expect(rows).toEqual([
+                expect.objectContaining({
+                    memberId: members[0].member.id,
+                    result: AttendanceResult.Excused,
+                    reason: 'Ziek',
+                }),
+            ]);
+        });
 
         test('Merging with a new registration does not bring back the trust of before an unsubscribe', async () => {
             const { organization, group, admin } = await init();
