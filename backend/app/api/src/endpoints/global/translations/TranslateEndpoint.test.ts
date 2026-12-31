@@ -236,6 +236,11 @@ describe('Endpoint.Translate', () => {
                 doc('Hallo', button('smartButtonInline', ['Uitschrijven'])),
                 doc('Bonjour', button('smartButtonInline')),
             ],
+            [
+                'a removed smartButton',
+                doc('Hallo', button('smartButton', ['Uitschrijven'])),
+                doc('Bonjour'),
+            ],
         ])(
             'fails when the text of %s is empty in the translation',
             async (_, original, translated) => {

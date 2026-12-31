@@ -1,6 +1,6 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" class="mail-view" :loading="sending || (!willSend && !!savingPatch)" :replacements="replacements" :title="title" :action="sendAction" @save="send">
+        <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" class="mail-view" :loading="sending || (!willSend && !!savingPatch) || contentLanguage.switching.value" :replacements="replacements" :title="title" :action="sendAction" @save="send">
             <template #navigation-buttons>
                 <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.email_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.email_view'))" />
             </template>
@@ -734,6 +734,10 @@ let isPreparingToSend = false;
 async function send() {
     if (isPreparingToSend) {
         // A second click would ask every confirmation twice
+        return;
+    }
+    if (contentLanguage.switching.value) {
+        // The email would be sent without the translations that are being made
         return;
     }
     isPreparingToSend = true;

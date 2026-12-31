@@ -465,16 +465,32 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         editor.destroy();
     });
 
-    test('can not be edited while a translation is running', async () => {
-        const editable: boolean[] = [];
-        const { hook, editor } = createEditorHook(() => {
-            editable.push(editor.isEditable);
-            return { type: 'doc', content: [{ type: 'paragraph' }] };
+    test.each([
+        ['is applied', (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })],
+        ['fails', () => undefined],
+    ])('keeps what is typed while a translation is running that %s', async (_, getBody) => {
+        vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const { email, hook, editor } = createEditorHook((language) => {
+            editor.commands.setContent('<p>Hallo daar</p>');
+            return getBody(language);
         });
         await hook.translateToOtherLanguages();
 
-        expect(editable).toEqual([false, false]);
-        expect(editor.isEditable).toBe(true);
+        expect(editor.getText()).toBe('Hallo daar');
+        expect(email.value.json.content[0].content[0].text).toBe('Hallo daar');
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test('changes nothing when a translation is missing', async () => {
+        const error = vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const body = { type: 'doc', content: [{ type: 'paragraph' }] };
+        const { email, hook, editor } = createEditorHook(language => language === Language.French ? body : undefined);
+        await hook.translateToOtherLanguages();
+
+        expect(error).toHaveBeenCalledOnce();
+        expect(email.value.translations.size).toBe(0);
+        vi.restoreAllMocks();
         editor.destroy();
     });
 
@@ -511,7 +527,7 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         const { email, hook } = createTranslatedHook(async (request) => {
             requests.push(request);
             return TranslateResponse.create({
-                translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['subject', `${language}: Onderwerp`]])])),
+                translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['subject', `${language}: Onderwerp`], ['body', { type: 'doc' }]])])),
             });
         });
 

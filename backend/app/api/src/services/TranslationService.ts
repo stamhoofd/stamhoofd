@@ -176,7 +176,8 @@ export class TranslationService {
         if (this.getText(original).trim() && !this.getText(document).trim()) {
             throw this.invalidOutputError(`Empty document translation for "${key}"`);
         }
-        if (this.countEmptyButtons(document) > this.countEmptyButtons(original)) {
+        // An email could be sent without a visible unsubscribe link when a button gets lost
+        if (this.countButtonsWithText(document) < this.countButtonsWithText(original)) {
             throw this.invalidOutputError(
                 `Missing text of a button in the translation for "${key}"`,
             );
@@ -198,14 +199,11 @@ export class TranslationService {
         );
     }
 
-    /**
-     * An email could be sent without a visible unsubscribe link when the text of a button gets lost.
-     */
-    private static countEmptyButtons(node: TipTapDocument): number {
-        const isEmptyButton = node.type.startsWith('smartButton') && !this.getText(node).trim();
+    private static countButtonsWithText(node: TipTapDocument): number {
+        const isButton = node.type.startsWith('smartButton') && !!this.getText(node).trim();
         return this.getChildren(node).reduce(
-            (count, child) => count + this.countEmptyButtons(child),
-            isEmptyButton ? 1 : 0,
+            (count, child) => count + this.countButtonsWithText(child),
+            isButton ? 1 : 0,
         );
     }
 

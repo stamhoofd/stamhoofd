@@ -4,7 +4,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { EmailContent, LanguageHelper } from '@stamhoofd/structures';
 import { isTipTapDocument, TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
-import type { TranslatableValue } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
+import type { TranslatableValue, TranslateResponse } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { Language } from '@stamhoofd/types/Language';
 import type { Editor, JSONContent } from '@tiptap/core';
 import type { Ref } from 'vue';
@@ -14,6 +14,14 @@ import { reportBrowserException } from '#errors/reportCaughtException';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { EmailTranslator } from './useEmailTranslator';
+
+function invalidTranslationError(message: string) {
+    return new SimpleError({
+        code: 'translation_invalid_output',
+        message,
+        human: $t('%Znh'),
+    });
+}
 
 /**
  * The fields shared by the Email and EmailTemplate structures that make up the translatable content.
@@ -397,11 +405,7 @@ export function useEmailContentLanguage(options: {
             editor.commands.setContent(json as JSONContent);
         } catch (e) {
             reportBrowserException('browser.components.email_translation', e);
-            throw new SimpleError({
-                code: 'translation_invalid_output',
-                message: 'The editor can not load the translated document',
-                human: $t('%Znh'),
-            });
+            throw invalidTranslationError('The editor can not load the translated document');
         } finally {
             suppressUpdate = false;
         }
@@ -439,8 +443,6 @@ export function useEmailContentLanguage(options: {
         }
 
         switching.value = true;
-        // What is typed now would be lost when the editor is restored
-        options.editor()?.setEditable(false, false);
         const toast = new Toast($t('%Znw'), 'spinner').setHide(null).show();
         try {
             await flush();
@@ -457,20 +459,29 @@ export function useEmailContentLanguage(options: {
                 return;
             }
 
-            const response = await translate(TranslateRequest.create({
-                inputs,
-                sourceLanguage: source,
-                targetLanguages,
-            }));
+            let response: TranslateResponse;
+            try {
+                response = await translate(TranslateRequest.create({
+                    inputs,
+                    sourceLanguage: source,
+                    targetLanguages,
+                }));
+            } finally {
+                // The user can keep typing while the translation is running
+                const editor = options.editor();
+                if (editor) {
+                    applyContentPatch(source, { json: editor.getJSON() });
+                }
+            }
 
             const translations = new PatchMap<Language, EmailContent>();
             for (const language of targetLanguages) {
                 const translated = response.translations.get(language);
-                if (!translated) {
-                    continue;
+                const subject = translated?.get('subject');
+                const json = translated?.get('body');
+                if ((inputs.has('subject') && !subject) || (inputs.has('body') && !json)) {
+                    throw invalidTranslationError(`Missing translation for ${language}`);
                 }
-                const subject = translated.get('subject');
-                const json = translated.get('body');
                 const translatedContent = await deriveContent(
                     typeof subject === 'string' ? subject : content.subject,
                     json ?? content.json,
@@ -486,7 +497,6 @@ export function useEmailContentLanguage(options: {
             Toast.fromError(e).show();
         } finally {
             loadEditor(source);
-            options.editor()?.setEditable(true, false);
             toast.hide();
             switching.value = false;
         }
