@@ -553,9 +553,67 @@ describe('DocumentRenderService', () => {
                 ).resolves.toBe('Scouts vzw|0123456749|Gent');
             }
         });
+
+        test('A custom layout can still print the full name of the contact person', async () => {
+            const organization = await createOrganizationWithCompany();
+            const document = await createTemplate(organization, { type: 'fiscal' });
+            const template = (await DocumentTemplate.getByID(document.templateId))!;
+            template.html = '{{organization.contactName}}';
+            const textAnswer = (id: string, value: string) =>
+                RecordTextAnswer.create({
+                    settings: RecordSettings.create({ id, type: RecordType.Text }),
+                    value,
+                });
+            for (const answer of [
+                textAnswer(FiscalOrganiserField.ContactFirstName, 'Els'),
+                textAnswer(FiscalOrganiserField.ContactLastName, 'Van den Berg'),
+            ]) {
+                template.settings.fieldAnswers.set(answer.settings.id, answer);
+            }
+            await template.save();
+
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, organization),
+            ).resolves.toBe('Els Van den Berg');
+
+            // Built before the name was split and changed
+            document.data.fieldAnswers.set(
+                FiscalOrganiserField.ContactName,
+                textAnswer(FiscalOrganiserField.ContactName, 'Jan Peeters'),
+            );
+            await expect(
+                DocumentRenderService.getRenderedHtml(document, organization),
+            ).resolves.toBe('Els Van den Berg');
+        });
     });
 
     describe('getRenderedXml', () => {
+        test('The XML export of years before 2026 still uses the single contact name', async () => {
+            const template = await new DocumentTemplateFactory({
+                groups: [],
+                type: 'fiscal',
+                year: 2025,
+            }).createWithoutSave();
+            template.privateSettings.templateDefinition.xmlExport =
+                '<contact>{{organization.contactName}}</contact>';
+            template.settings.fieldAnswers.set(
+                FiscalOrganiserField.ContactName,
+                RecordTextAnswer.create({
+                    settings: RecordSettings.create({
+                        id: FiscalOrganiserField.ContactName,
+                        type: RecordType.Text,
+                    }),
+                    value: 'Jane Doe',
+                }),
+            );
+            await template.save();
+            const organization = (await Organization.getByID(template.organizationId))!;
+
+            await expect(
+                DocumentRenderService.getRenderedXml(template, organization),
+            ).resolves.toBe('<contact>Jane Doe</contact>');
+        });
+
         test('It renumbers the published documents to be strictly increasing and saves them', async () => {
             const { template, organization, documents } = await createTemplateWithDocuments([
                 1, 3, 7,
