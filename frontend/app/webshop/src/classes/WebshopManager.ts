@@ -6,6 +6,8 @@ import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Platform } from '@stamhoofd/structures';
 import { DarkMode, Webshop } from '@stamhoofd/structures';
+import type { OrderedAmount } from '@stamhoofd/structures/webshops/OrderLimit.js';
+import { toRaw } from 'vue';
 
 /**
  * Convenient access to the organization of the current session
@@ -86,6 +88,19 @@ export class WebshopManager {
             path: '/webshop/' + this.webshop.id,
             decoder: Webshop as Decoder<Webshop>,
         });
+        // The webshop comes without it (see CheckoutManager.updateCustomer)
+        response.data.orderedAmounts = toRaw(this.webshop).orderedAmounts;
         this.webshop = response.data;
+    }
+
+    /**
+     * What the signed in customer already ordered, which counts towards the order limits
+     */
+    setOrderedAmounts(orderedAmounts: OrderedAmount[]) {
+        // Never changed in place: the product lists only recalculate when the webshop is replaced
+        // The copy would contain reactive products otherwise, which makes long lists slow
+        const webshop = toRaw(this.webshop).patch({});
+        webshop.orderedAmounts = orderedAmounts;
+        this.webshop = webshop;
     }
 }

@@ -1,8 +1,11 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder, ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
+import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { reportException } from '@stamhoofd/common-errors';
-import { Checkout, DiscountCode, Version } from '@stamhoofd/structures';
+import type { DiscountCode } from '@stamhoofd/structures';
+import { Checkout, Version } from '@stamhoofd/structures';
+import { WebshopCustomer } from '@stamhoofd/structures/webshops/WebshopCustomer.js';
+import { Formatter } from '@stamhoofd/utility';
 
 import { logger } from '../logger';
 import type { WebshopManager } from './WebshopManager';
@@ -19,6 +22,9 @@ export class CheckoutManager {
     pendingCartError: SimpleError | SimpleErrors | null = null;
 
     $webshopManager: WebshopManager;
+
+    /** These requests run one after the other: each one starts from the codes the previous one returned */
+    private customerRequest: Promise<unknown> = Promise.resolve();
 
     constructor($webshopManager: WebshopManager) {
         this.$webshopManager = $webshopManager;
@@ -39,24 +45,23 @@ export class CheckoutManager {
         return this.checkout.cart;
     }
 
-    async validateCodes() {
-        if (this.checkout.discountCodes.length === 0) {
-            return;
+    /**
+     * Checks what depends on the customer: the codes they entered, and what they ordered earlier.
+     *
+     * @returns whether something can be changed: the cart has to be validated again
+     */
+    async updateCustomer(): Promise<boolean> {
+        const { webshop, preview, $context } = this.$webshopManager;
+        const countsEarlierOrders = webshop.meta.countsEarlierOrders && $context.isComplete() && !preview;
+        if (this.checkout.discountCodes.length === 0 && !countsEarlierOrders) {
+            return false;
         }
         try {
-            // Validate code
-            const response = await this.$webshopManager.optionalAuthenticatedServer.request({
-                method: 'POST',
-                path: '/webshop/' + this.$webshopManager.webshop.id + '/discount-codes',
-                body: this.checkout.discountCodes.map(c => c.code),
-                decoder: new ArrayDecoder(DiscountCode as Decoder<DiscountCode>),
-            });
-
-            this.checkout.discountCodes = response.data;
-            this.checkout.update(this.$webshopManager.webshop);
-            this.saveCheckout();
+            await this.loadCustomer();
+            return true;
         } catch (e) {
             // ignore
+            return false;
         }
     }
 
@@ -64,24 +69,47 @@ export class CheckoutManager {
      * @returns whether the code is valid
      */
     async applyCode(code: string) {
-        const response = await this.$webshopManager.optionalAuthenticatedServer.request({
-            method: 'POST',
-            path: '/webshop/' + this.$webshopManager.webshop.id + '/discount-codes',
-            body: [...this.checkout.discountCodes.map(c => c.code), code],
-            decoder: new ArrayDecoder(DiscountCode as Decoder<DiscountCode>),
-        });
-
-        this.checkout.discountCodes = response.data;
-        this.checkout.update(this.$webshopManager.webshop);
-        this.saveCheckout();
-
+        await this.loadCustomer(code);
         return !!this.checkout.discountCodes.find(c => c.code === code);
     }
 
-    removeCode(discountCode: DiscountCode) {
-        this.checkout.discountCodes = this.checkout.discountCodes.filter(c => c.id !== discountCode.id);
-        this.checkout.update(this.$webshopManager.webshop);
+    private async loadCustomer(addedCode?: string) {
+        const load = async () => {
+            const getCodes = () => this.checkout.discountCodes.map(c => c.code);
+            let codes: string[];
+            let customer: WebshopCustomer;
+            do {
+                codes = getCodes();
+                customer = await this.fetchCustomer(Formatter.uniqueArray(addedCode ? [addedCode, ...codes] : codes));
+                // Again when a code was removed, or the cart was cleared, in the meantime
+            } while (getCodes().join() !== codes.join());
+            if (!this.$webshopManager.preview) {
+                this.$webshopManager.setOrderedAmounts(customer.orderedAmounts);
+            }
+            this.setDiscountCodes(customer.discountCodes);
+        };
+        const request = this.customerRequest.then(load);
+        this.customerRequest = request.catch(() => {});
+        await request;
+    }
+
+    private async fetchCustomer(codes: string[]) {
+        const response = await this.$webshopManager.optionalAuthenticatedServer.request({
+            method: 'POST',
+            path: '/webshop/' + this.$webshopManager.webshop.id + '/customer',
+            body: codes,
+            decoder: WebshopCustomer as Decoder<WebshopCustomer>,
+        });
+        return response.data;
+    }
+
+    private setDiscountCodes(discountCodes: DiscountCode[]) {
+        this.checkout.discountCodes = discountCodes;
         this.saveCheckout();
+    }
+
+    removeCode(discountCode: DiscountCode) {
+        this.setDiscountCodes(this.checkout.discountCodes.filter(c => c.id !== discountCode.id));
     }
 
     loadCheckout() {
@@ -122,7 +150,6 @@ export class CheckoutManager {
 
     clear() {
         this.cart.clear();
-        this.checkout.discountCodes = [];
-        this.saveCheckout();
+        this.setDiscountCodes([]);
     }
 }

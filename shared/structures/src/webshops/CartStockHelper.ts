@@ -2,6 +2,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import type { Cart } from './Cart.js';
 import type { CartItem, CartItemOption } from './CartItem.js';
+import type { OrderLimit } from './OrderLimit.js';
 import type { Option, Product, ProductPrice } from './Product.js';
 import type { Webshop } from './Webshop.js';
 
@@ -26,6 +27,11 @@ export type StockDefinition = {
     remaining: number | null;
     text: string | null;
     shortText?: string | null; // Context aware text
+
+    /**
+     * Keep the items in the cart when nothing remains, so the customer sees why they can't be ordered
+     */
+    recoverable?: boolean;
 };
 
 export class CartStockHelper {
@@ -420,6 +426,86 @@ export class CartStockHelper {
         };
     }
 
+    /**
+     * The maximum of every group of products that includes this product. The earlier orders of the customer count too.
+     */
+    static getOrderLimits(data: StockLookupData): StockDefinition[] {
+        const { product, webshop, admin } = data;
+        if (admin) {
+            return [];
+        }
+        return webshop.meta.orderLimits
+            .filter((limit) => limit.includes(product.id, webshop))
+            .map((limit) => this.getOrderLimit(limit, data));
+    }
+
+    private static getOrderLimit(
+        limit: OrderLimit,
+        { amount, oldItem, cart, product, webshop }: StockLookupData,
+    ): StockDefinition {
+        let inCart = 0;
+        for (const item of cart.items) {
+            if (item.id !== oldItem?.id && limit.includes(item.product.id, webshop)) {
+                inCart += Math.max(0, item.amount);
+            }
+        }
+
+        let ordered = 0;
+        for (const { productId, amount } of webshop.orderedAmounts) {
+            if (limit.includes(productId, webshop)) {
+                ordered += amount;
+            }
+        }
+
+        const remaining = Math.max(0, limit.maximum - ordered - inCart);
+        return {
+            stock: limit.maximum,
+            remaining,
+            text:
+                amount === undefined || remaining <= amount
+                    ? this.getOrderLimitText(limit, { product, webshop, ordered, inCart })
+                    : null,
+            // The earlier order can be the one of this cart, that still waits for its payment
+            recoverable: ordered > 0,
+        };
+    }
+
+    private static getOrderLimitText(
+        limit: OrderLimit,
+        {
+            product,
+            webshop,
+            ordered,
+            inCart,
+        }: { product: Product; webshop: Webshop; ordered: number; inCart: number },
+    ) {
+        const maximum = product.getRemainingStockText(limit.maximum);
+        const products = limit.getDescription(webshop);
+        const text = products
+            ? $t('Je kan maximaal {5-items-or-persons-or-tickets} bestellen van {products}', {
+                  '5-items-or-persons-or-tickets': maximum,
+                  products,
+              })
+            : $t('Je kan in totaal maximaal {5-items-or-persons-or-tickets} bestellen', {
+                  '5-items-or-persons-or-tickets': maximum,
+              });
+
+        const reasons: string[] = [];
+        if (ordered > 0) {
+            reasons.push($t('Je bestelde er eerder al {4}.', { '4': Formatter.integer(ordered) }));
+        }
+        if (inCart > 0) {
+            reasons.push(
+                inCart === 1
+                    ? $t('In jouw winkelmandje zit er al één.')
+                    : $t('In jouw winkelmandje zitten er al {4}.', {
+                          '4': Formatter.integer(inCart),
+                      }),
+            );
+        }
+        return reasons.length > 0 ? `${text}. ${reasons.join(' ')}` : text;
+    }
+
     static getAllowMultiple({
         amount,
         oldItem,
@@ -485,6 +571,8 @@ export class CartStockHelper {
             if (orderMaximum) {
                 definitions.push(orderMaximum);
             }
+
+            definitions.push(...CartStockHelper.getOrderLimits(data));
 
             const allowMultiple = CartStockHelper.getAllowMultiple(data);
             if (allowMultiple) {

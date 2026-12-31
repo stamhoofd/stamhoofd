@@ -15,6 +15,7 @@ import type { DNSRecord } from '../DNSRecord.js';
 import { appToUri } from '../AppType.js';
 import type { Organization } from '../Organization.js';
 import { Category } from './Category.js';
+import { OrderedAmount } from './OrderLimit.js';
 import { Product } from './Product.js';
 import {
     WebshopMetaData,
@@ -222,6 +223,13 @@ export class Webshop extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(Category) })
     categories: Category[] = [];
 
+    /**
+     * Not writeable, and not returned with the webshop. What the signed in customer already ordered in earlier orders, which
+     * counts towards meta.orderLimits.
+     */
+    @field({ decoder: new ArrayDecoder(OrderedAmount), ...NextVersion })
+    orderedAmounts: OrderedAmount[] = [];
+
     get hasSingleTickets() {
         return this.meta.hasSingleTickets;
     }
@@ -300,6 +308,20 @@ export class Webshop extends AutoEncoder {
      */
     allowsMultiple(product: Product) {
         return product.allowMultiple ?? this.orderMode !== WebshopOrderMode.Single;
+    }
+
+    /**
+     * Whether the form of a product asks for an amount
+     */
+    asksAmount(product: Product, { admin }: { admin: boolean }) {
+        return (
+            product.maxPerOrder !== 1 &&
+            (admin ||
+                !this.meta.orderLimits.some(
+                    (l) => l.maximum === 1 && l.includes(product.id, this),
+                )) &&
+            this.allowsMultiple(product)
+        );
     }
 
     get shouldEnableCart() {

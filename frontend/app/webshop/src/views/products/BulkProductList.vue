@@ -9,7 +9,7 @@
 
             <div class="boxed">
                 <STList>
-                    <STListItem v-for="product of group.products" :key="product.id" data-testid="bulk-product-row" :class="{ 'amount-focused': getPrices(product).length === 1 && focusedAmountKey === amountKey(product, getPrices(product)[0]) }" :selectable="isCheckboxRow(product) && canOrderProduct(product)" :element-name="isCheckboxRow(product) ? 'label' : 'article'" :for="isCheckboxRow(product) ? checkboxId(group, product) : undefined">
+                    <STListItem v-for="product of group.products" :key="product.id" data-testid="bulk-product-row" :class="{ 'amount-focused': getPrices(product).length === 1 && focusedAmountKey === amountKey(product, getPrices(product)[0]) }" :selectable="isCheckboxRow(product) && canSelectProduct(product, getPrices(product)[0])" :element-name="isCheckboxRow(product) ? 'label' : 'article'" :for="isCheckboxRow(product) ? checkboxId(group, product) : undefined">
                         <h3 class="style-title-list bolder">
                             {{ product.name }}
                             <button v-if="!product.description.isEmpty || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="bulk-product-info" @click.stop.prevent="showProductInfo(product)" />
@@ -28,9 +28,9 @@
 
                         <div v-if="getPrices(product).length > 1" class="stacked-box">
                             <STList>
-                                <STListItem v-for="price of getPrices(product)" :key="price.id" class="no-border" :class="{ 'amount-focused': focusedAmountKey === amountKey(product, price) }" :selectable="!webshop.allowsMultiple(product) && canOrderProduct(product)" :element-name="!webshop.allowsMultiple(product) ? 'label' : 'article'">
+                                <STListItem v-for="price of getPrices(product)" :key="price.id" class="no-border" :class="{ 'amount-focused': focusedAmountKey === amountKey(product, price) }" :selectable="!webshop.allowsMultiple(product) && canSelectProduct(product, price)" :element-name="!webshop.allowsMultiple(product) ? 'label' : 'article'">
                                     <template v-if="!webshop.allowsMultiple(product)" #left>
-                                        <Radio :model-value="getSelectedPriceId(product)" :value="price.id" :name="product.id + '-price'" :disabled="!canOrderProduct(product)" @update:model-value="selectPrice(product, price)" />
+                                        <Radio :model-value="getSelectedPriceId(product)" :value="price.id" :name="product.id + '-price'" :disabled="!canSelectProduct(product, price)" @update:model-value="selectPrice(product, price)" />
                                     </template>
                                     <h4 class="style-title-list">
                                         {{ price.name || $t('%CL') }}
@@ -40,7 +40,7 @@
                                     </p>
                                     <PriceInputBox v-if="price.allowCustomPrice && getAmount(product, price) > 0" :model-value="getCustomPrice(product, price)" class="max custom-price-box" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" :validator="null" data-testid="custom-price-input" @update:model-value="setCustomPrice(product, price, $event)" />
                                     <template v-if="webshop.allowsMultiple(product)" #right>
-                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, price) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name + ' ' + (price.name || $t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="focusedAmountKey = null" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmountText(product, price)" placeholder="0" :aria-label="$t('%aMv', { product: product.name + ' ' + (price.name || $t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="onAmountBlur" @input="typedAmount = ($event.target as HTMLInputElement).value" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                                         <StepperInput :model-value="getAmount(product, price)" :min="0" :max="getMaximum(product, price)" data-testid="bulk-stepper" @update:model-value="setAmount(product, price, $event)" />
                                     </template>
                                 </STListItem>
@@ -50,9 +50,9 @@
                         <PriceInputBox v-else-if="getPrices(product)[0]?.allowCustomPrice && getAmount(product, getPrices(product)[0]) > 0" :model-value="getCustomPrice(product, getPrices(product)[0])" class="max custom-price-box" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" :validator="null" data-testid="custom-price-input" @update:model-value="setCustomPrice(product, getPrices(product)[0], $event)" />
 
                         <template v-if="getPrices(product).length === 1" #right>
-                            <input v-if="webshop.allowsMultiple(product)" class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, getPrices(product)[0]) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, getPrices(product)[0])" @blur="focusedAmountKey = null" @change="onAmountInput(product, getPrices(product)[0], $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+                            <input v-if="webshop.allowsMultiple(product)" class="amount-input" type="text" inputmode="numeric" :value="getAmountText(product, getPrices(product)[0])" placeholder="0" :aria-label="$t('%aMv', { product: product.name })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, getPrices(product)[0])" @blur="onAmountBlur" @input="typedAmount = ($event.target as HTMLInputElement).value" @change="onAmountInput(product, getPrices(product)[0], $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                             <StepperInput v-if="webshop.allowsMultiple(product)" :model-value="getAmount(product, getPrices(product)[0])" :min="0" :max="getMaximum(product, getPrices(product)[0])" data-testid="bulk-stepper" @update:model-value="setAmount(product, getPrices(product)[0], $event)" />
-                            <STCheckbox v-else :id="checkboxId(group, product)" :model-value="getAmount(product, getPrices(product)[0]) > 0" :disabled="!canOrderProduct(product)" data-testid="bulk-checkbox" @update:model-value="setAmount(product, getPrices(product)[0], $event ? 1 : 0)" />
+                            <STCheckbox v-else :id="checkboxId(group, product)" :model-value="getAmount(product, getPrices(product)[0]) > 0" :disabled="!canSelectProduct(product, getPrices(product)[0])" data-testid="bulk-checkbox" @update:model-value="setAmount(product, getPrices(product)[0], $event ? 1 : 0)" />
                         </template>
                         <template v-else-if="!webshop.allowsMultiple(product) && getSelectedPriceId(product)" #right>
                             <button class="button icon trash gray" type="button" :aria-label="$t('%aOk')" data-testid="bulk-clear-product" @click="clearProduct(product)" />
@@ -87,7 +87,7 @@ import { Cart, CartItem, CartStockHelper, ProductPrice } from '@stamhoofd/struct
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onMounted, ref, useId } from 'vue';
+import { computed, onMounted, ref, toRaw, useId } from 'vue';
 
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useWebshopManager } from '../../composables/useWebshopManager';
@@ -102,7 +102,8 @@ const props = defineProps<{
 
 const webshopManager = useWebshopManager();
 const checkoutManager = useCheckoutManager();
-const webshop = computed(() => webshopManager.webshop);
+// Not reactive itself, because it is always replaced: tracking every property makes long lists slow
+const webshop = computed(() => toRaw(webshopManager.webshop));
 const cart = computed(() => checkoutManager.cart);
 
 const visibleProducts = computed(() => getVisibleProducts(webshop.value));
@@ -163,8 +164,11 @@ function getSelectedPriceId(product: Product) {
     return cart.value.items.find(i => i.product.id === product.id)?.productPrice.id ?? '';
 }
 
+// Once per change: every row uses its tag a few times
+const stockTags = computed(() => new Map(visibleProducts.value.map(product => [product.id, getProductStockTag({ product, webshop: webshop.value, cart: cart.value, admin: false, editExisting: false })])));
+
 function getStockTag(product: Product) {
-    return getProductStockTag({ product, webshop: webshop.value, cart: cart.value, admin: false, editExisting: false });
+    return stockTags.value.get(product.id) ?? null;
 }
 
 function getErrors(product: Product) {
@@ -189,9 +193,22 @@ function getMaximum(product: Product, price: ProductPrice): number | null {
     return remaining;
 }
 
+/**
+ * Whether a non-multiple product can be selected or changed: an already selected product always can
+ */
+function canSelectProduct(product: Product, price: ProductPrice) {
+    return canOrderProduct(product) && (!!getSelectedPriceId(product) || getMaximum(product, price) !== 0);
+}
+
 const showProductInfo = useShowProductInfo();
 
 const focusedAmountKey = ref<string | null>(null);
+const typedAmount = ref<string | null>(null);
+
+function onAmountBlur() {
+    focusedAmountKey.value = null;
+    typedAmount.value = null;
+}
 
 function amountKey(product: Product, price: ProductPrice) {
     return product.id + '-' + price.id;
@@ -210,6 +227,7 @@ function onAmountInput(product: Product, price: ProductPrice, event: Event) {
         amount = max;
         Toast.warning($t('%zD')).show();
     }
+    typedAmount.value = null;
     setAmount(product, price, amount);
     input.value = amount ? amount.toString() : '';
 }
@@ -218,6 +236,14 @@ function createItem(product: Product, price: ProductPrice) {
     // Clone: a custom price is stored on the cart item, never on the webshop. New units reuse the price the visitor already entered.
     const existing = getItems(product, price)[0];
     return CartItem.create({ product, productPrice: existing ? existing.productPrice.clone() : price.clone(), amount: 1 });
+}
+
+function getAmountText(product: Product, price: ProductPrice) {
+    // Keep what is being typed when the list updates, e.g. because the earlier orders of the customer are loaded
+    if (typedAmount.value !== null && focusedAmountKey.value === amountKey(product, price)) {
+        return typedAmount.value;
+    }
+    return getAmount(product, price) || '';
 }
 
 function setAmount(product: Product, price: ProductPrice, amount: number) {

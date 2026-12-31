@@ -57,6 +57,8 @@ export function forceWebshopOpenForPreview(webshop: Webshop): Webshop {
     const open = webshop.clone();
     open.meta.status = WebshopStatus.Open;
     open.meta.openAt = null;
+    // The orders of the administrator don't count
+    open.orderedAmounts = [];
     // Only an end date that passed still closes it: one in the future keeps its warning that the webshop closes soon
     if (open.isClosed()) {
         open.meta.availableUntil = null;

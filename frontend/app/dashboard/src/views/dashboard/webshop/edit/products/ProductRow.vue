@@ -37,7 +37,8 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { Product } from '@stamhoofd/structures';
-import { Category, PrivateWebshop } from '@stamhoofd/structures';
+import { Category, PrivateWebshop, WebshopMetaData } from '@stamhoofd/structures';
+import { OrderLimit, OrderLimitSelection } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { v4 as uuidv4 } from 'uuid';
 
 import { computed } from 'vue';
@@ -101,6 +102,19 @@ function duplicate() {
         });
         categoryPatch.productIds.addPut(duplicatedProduct.id, props.product.id);
         webshopPatch.categories.addPatch(categoryPatch);
+    }
+
+    // The copy counts towards the same maximums
+    const meta = WebshopMetaData.patch({});
+    for (const limit of props.webshop.meta.orderLimits) {
+        if (limit.selection?.productIds.includes(props.product.id)) {
+            const selection = OrderLimitSelection.patch({});
+            selection.productIds.addPut(duplicatedProduct.id);
+            meta.orderLimits.addPatch(OrderLimit.patch({ id: limit.id, selection }));
+        }
+    }
+    if (meta.orderLimits.changes.length > 0) {
+        webshopPatch.meta = meta;
     }
     emits('patch', webshopPatch);
 }
