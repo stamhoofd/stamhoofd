@@ -235,7 +235,9 @@ describe('OrderService', () => {
             expect(notification!.html).toContain('FR ');
 
             // The orderUrl of the notification points at the dashboard, not at the webshop order page
-            expect(notification!.html).toContain('/webshops/');
+            expect(notification!.html).toContain(
+                `/beheerders/${organization.uri}/webshops/${webshop.id}/bestellingen`,
+            );
 
             // The customer still receives their own confirmation
             expect(customerEmail!.subject).toBe('Bevestiging');
