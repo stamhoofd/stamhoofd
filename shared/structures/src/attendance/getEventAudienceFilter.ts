@@ -78,7 +78,10 @@ export function getEventAttendanceListFilter(
             attendances: {
                 $elemMatch: {
                     eventId: event.id,
-                    ...(event.meta.allowNonMembers ? {} : { result: { $neq: null } }),
+                    // The row of someone without a result or answer stays, but tells nothing
+                    ...(event.meta.allowNonMembers
+                        ? { $or: [{ result: { $neq: null } }, { answer: { $neq: null } }] }
+                        : { result: { $neq: null } }),
                 },
             },
         },

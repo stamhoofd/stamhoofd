@@ -63,9 +63,15 @@ const platform = usePlatform();
 const $navigate = useNavigate();
 const memberManager = useMemberManager();
 const organizations = computed(() => organization.value ? [organization.value] : (memberManager.family.organizations ?? []));
-const hasAttendance = computed(() => hasAttendanceFeature({ platform: platform.value })
-    || organizations.value.some(organization => hasAttendanceFeature({ platform: platform.value, organization })));
-const ownAttendances = useOwnAttendances(hasAttendance);
+/** Filter on the organizations with attendance. National events never have it. Null when there are none. */
+const attendanceOrganizationFilter = computed(() => {
+    if (hasAttendanceFeature({ platform: platform.value })) {
+        return { $neq: null };
+    }
+    const ids = organizations.value.filter(organization => hasAttendanceFeature({ platform: platform.value, organization })).map(o => o.id);
+    return ids.length ? { $in: ids } : null;
+});
+const ownAttendances = useOwnAttendances(computed(() => attendanceOrganizationFilter.value !== null));
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organizations.value, app: useAppContext() });
 
 let recommendedFilter = filterBuilders.value[0].fromFilter(memberManager.family.getRecommendedEventsFilter());
@@ -164,7 +170,7 @@ function getRequiredFilter(): StamhoofdFilter | null {
         '$or': [
             { startDate: { $gt: new Date() } },
             // Members can still answer
-            ...(hasAttendance.value ? [{ 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
+            ...(attendanceOrganizationFilter.value ? [{ 'organizationId': attendanceOrganizationFilter.value, 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
         ],
         'meta.visible': true,
     };
