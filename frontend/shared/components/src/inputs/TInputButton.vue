@@ -1,6 +1,6 @@
 <template>
     <template v-if="hasLanguages || value.languages.length > 0">
-        <button class="button icon translate small gray" type="button" @click="showMenu" />
+        <button class="button icon translate small gray" type="button" :aria-label="$t('%14d')" @click="showMenu" />
     </template>
 </template>
 

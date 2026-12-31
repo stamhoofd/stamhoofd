@@ -26,6 +26,9 @@ function renderButton(modelValue: TranslateableValue, options: { onUpdate?: (val
             modelValue,
             'onUpdate:modelValue': options.onUpdate,
         },
+        global: {
+            config: { globalProperties: { $t } as any },
+        },
     });
 }
 
@@ -53,6 +56,12 @@ async function openMenu(): Promise<ContextMenuItem[]> {
         ModalStackEventBus.removeListener(owner);
     }
 }
+
+test('the button has an accessible name', () => {
+    setLanguages();
+    const result = renderButton(new TranslatedString('Hallo'));
+    expect(result.getByRole('button', { name: $t('%14d') }).query()).toBe(queryButton());
+});
 
 type Texts = string | { [key in Language]?: string };
 
