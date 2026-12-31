@@ -1,4 +1,4 @@
-import { SeatingMasterplanElement, SeatingMasterplanElementType } from '@stamhoofd/structures';
+import { SeatingMasterplanElement, SeatingMasterplanElementType, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
 import { addLinePoint, bendLine, cropElement, fitText, getFigurePath, getLineMiddles, getLinePoints, getSignScale, getUprightAngle, mirrorElement, resizeElement, setLinePoints, splitLayers } from './figures.ts';
@@ -89,13 +89,22 @@ describe('lines', () => {
 
 describe('texts and icons on the plan', () => {
     test('a text is as wide as its letters', () => {
-        const text = SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Text, fixed: true, label: 'Bar', height: 40 });
+        const text = SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Text, fixed: true, label: TranslatedString.create('Bar'), height: 40 });
         fitText(text);
         const short = text.width;
-        text.label = 'Bar and cloakroom';
+        text.label = TranslatedString.create('Bar and cloakroom');
         fitText(text);
         expect(text.width).toBeGreaterThan(short * 2);
         expect(text.height).toBe(40);
+    });
+
+    test('a text is wide enough for every language', () => {
+        const getWidth = (label: TranslatedString) => {
+            const text = SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Text, fixed: true, label, height: 40 });
+            fitText(text);
+            return text.width;
+        };
+        expect(getWidth(TranslatedString.create({ nl: 'Bar', fr: 'Bar et vestiaire' }))).toBe(getWidth(TranslatedString.create('Bar et vestiaire')));
     });
 
     test('they keep the size they have in the overview, unless they scale with the plan', () => {

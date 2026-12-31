@@ -101,7 +101,13 @@ describe('Endpoint.PlaceOrderEndpoint with a UiTPAS tariff on options and seats'
     }) {
         const seatingPlan = SeatingPlan.create({
             name: 'Hall',
-            categories: [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })],
+            categories: [
+                SeatingPlanCategory.create({
+                    id: 'vip',
+                    name: TranslatedString.create('VIP'),
+                    price: 5_00_00,
+                }),
+            ],
             sections: [
                 SeatingPlanSection.create({
                     rows: [

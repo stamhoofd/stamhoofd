@@ -30,7 +30,7 @@
                     <STTitle :level="2">
                         {{ $t('%aco') }}
                     </STTitle>
-                    <LayerRow v-for="{ zone, section, seatCount } of zones" :key="zone.sectionId" :name="section.name || $t('%abh')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
+                    <LayerRow v-for="{ zone, section, seatCount } of zones" :key="zone.sectionId" :name="section.name.toString() || $t('%abh')" icon="seat" :selected="isSelected('zone', zone.sectionId)" data-testid="masterplan-zone-row" @click="selectLayer('zone', zone.sectionId)" @contextmenu.prevent="openRowMenu($event, 'zone', zone.sectionId)">
                         <template #right>
                             <span class="count">{{ seatCount }}</span>
                         </template>
@@ -43,7 +43,7 @@
                     </STTitle>
                     <STSecondaryText class="unplaced-hint" :label="$t('%afp')" />
                     <div v-for="section of unplaced" :key="section.id" class="unplaced-zone">
-                        <LayerRow :name="section.name || $t('%ahd')" icon="add" data-testid="unplaced-zone-row" @click="drawZone(section)" />
+                        <LayerRow :name="section.name.toString() || $t('%ahd')" icon="add" data-testid="unplaced-zone-row" @click="drawZone(section)" />
                         <STButton variant="icon" icon="trash" size="small" :label="$t('%CJ')" @click="deleteSection(section)" />
                     </div>
                 </template>
@@ -194,9 +194,9 @@
                     </STTitle>
 
                     <div v-if="!isShowLights" class="name-field">
-                        <STInput v-if="selectedZone" v-model="zoneName" class="name" :label="$t('%adC')" :placeholder="$t('%adC')" autocomplete="off" data-testid="zone-name-input" />
-                        <STInput v-else v-model="elementLabel" class="name" :label="$t('%af2')" :placeholder="$t('%aaQ')" autocomplete="off" data-testid="element-label-input" />
-                        <STSecondaryText v-if="sameName" :label="$t('%aar')" />
+                        <TInput v-if="selectedZone" v-model="zoneName" :title="$t('%adC')" :placeholder="$t('%adC')" data-testid="zone-name-input" />
+                        <TInput v-else v-model="elementLabel" :title="$t('%af2')" :placeholder="$t('%aaQ')" data-testid="element-label-input" />
+                        <STSecondaryText v-if="sameNameHint" :label="sameNameHint" data-testid="same-name-hint" />
                     </div>
                     <div v-if="arrangeCommands.length" class="tools" role="toolbar" :aria-label="$t('%afn')" data-testid="arrange-tools">
                         <button v-for="item of arrangeCommands" :key="item.id" v-tooltip="item.name" type="button" class="tool" :aria-label="item.name" :disabled="!!item.disabled" :data-testid="'arrange-' + item.id" @click="item.action()">
@@ -227,7 +227,7 @@
                         </div>
                     </section>
 
-                    <section v-if="selectedElement && (selectedElement.label || selectedElement.type === SeatingMasterplanElementType.Icon)">
+                    <section v-if="selectedElement && (!selectedElement.label.isEmpty || selectedElement.type === SeatingMasterplanElementType.Icon)">
                         <STList>
                             <STCheckboxListItem v-if="selectedElement.type === SeatingMasterplanElementType.Text" :model-value="selectedElement.fixed" :title="$t('%aeX')" :description="$t('%acV')" data-testid="fixed-checkbox" @update:model-value="setFixed" />
                             <STCheckboxListItem v-if="isSign(selectedElement)" :model-value="selectedElement.scales" :title="$t('%agK')" :description="selectedElement.scales ? $t('%aia') : $t('%aiL')" data-testid="scales-checkbox" @update:model-value="updateElement(e => e.scales = $event)" />
@@ -312,7 +312,7 @@ import type { Rect } from '@stamhoofd/components/views/masterplan/placeLabels.ts
 import { getBoundingRect, overlaps, placeZoneNames, separateBoxes } from '@stamhoofd/components/views/masterplan/placeLabels.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { ReservedSeat } from '@stamhoofd/structures';
-import { isFullCircle, ResolutionRequest, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanSection, seatingGridSize } from '@stamhoofd/structures';
+import { isFullCircle, ResolutionRequest, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanSection, seatingGridSize, TranslatedString } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -322,7 +322,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
-import STInput from '@stamhoofd/ui/inputs/STInput.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { getPickerIcons } from '@stamhoofd/ui/inputs/getPickerIcons.ts';
 import type { PickedIcon } from '@stamhoofd/ui/inputs/PickedIcon.ts';
 import type { ImageCrop } from '@stamhoofd/ui/inputs/imageCrop.ts';
@@ -520,8 +520,16 @@ const showPoints = computed(() => isLine.value && (editingPoints.value || select
 const hasColor = computed(() => !!selectedElement.value && selectedElement.value.type !== SeatingMasterplanElementType.Image && !isFloatingText.value);
 const hasLineWidth = computed(() => hasColor.value && !isShowLights.value && !isFilled(selectedElement.value!) && !isSign(selectedElement.value!));
 const hasRoundness = computed(() => !!selectedElement.value && (selectedElement.value.type === SeatingMasterplanElementType.Rectangle || (isSign(selectedElement.value) && isFilled(selectedElement.value))));
-const sameName = computed(() => zones.value.filter(z => z.section.name === selectedSection.value?.name).length > 1);
-const firstLandmark = computed(() => masterplan.value.elements.find(e => e.landmark && e.label));
+const sameNameHint = computed(() => {
+    const selected = selectedSection.value;
+    const names = zones.value.filter(z => selected && z.section.id !== selected.id && z.section.name.isEqualInSomeLanguage(selected.name)).map(z => z.section.name);
+    if (!selected || !names.length) {
+        return null;
+    }
+    // Customers only see one zone in the languages in which the names are equal
+    return names.every(name => name.isEqualInEveryLanguage(selected.name)) ? $t('%aar') : $t('Een andere zone heeft maar in sommige talen dezelfde naam. Enkel in die talen zijn ze voor bestellers één deel van de zaal.');
+});
+const firstLandmark = computed(() => masterplan.value.elements.find(e => e.landmark && !e.label.isEmpty));
 
 const selectedBox = computed<Box | null>(() => {
     if (selectedZone.value) {
@@ -548,7 +556,7 @@ function getElementIcon(element: SeatingMasterplanElement) {
 }
 
 function getElementName(element: SeatingMasterplanElement) {
-    return element.label || (element.type === SeatingMasterplanElementType.Icon && [...iconSuggestions, ...getPickerIcons($t)].find(o => o.name === element.icon)?.label) || getElementType(element);
+    return element.label.toString() || (element.type === SeatingMasterplanElementType.Icon && [...iconSuggestions, ...getPickerIcons($t)].find(o => o.name === element.icon)?.label) || getElementType(element);
 }
 
 function getElementType(element: SeatingMasterplanElement) {
@@ -563,14 +571,14 @@ watch(() => selection.value?.id, () => editingPoints.value = false);
 // -- Properties of the selection
 
 const zoneName = computed({
-    get: () => selectedSection.value?.name ?? '',
-    set: (name: string) => {
+    get: () => selectedSection.value?.name ?? TranslatedString.create(),
+    set: (name: TranslatedString) => {
         const p = SeatingPlan.patch({});
         p.sections.addPatch(SeatingPlanSection.patch({ id: selection.value!.id, name }));
         commit(p, 'name ' + selection.value!.id);
     },
 });
-const elementLabel = computed({ get: () => selectedElement.value?.label ?? '', set: label => updateElement((e) => {
+const elementLabel = computed({ get: () => selectedElement.value?.label ?? TranslatedString.create(), set: (label: TranslatedString) => updateElement((e) => {
     e.label = label;
     if (e.fixed) {
         fitText(e);
@@ -917,7 +925,7 @@ function getLayerItem({ kind, id }: Layer) {
     const element = kind === 'element' ? masterplan.value.elements.find(e => e.id === id) : null;
     const section = patched.value.sections.find(s => s.id === id);
     return new ContextMenuItem({
-        name: element ? getElementName(element) : (section?.name || $t('%abh')),
+        name: element ? getElementName(element) : (section?.name.toString() || $t('%abh')),
         icon: element ? getElementIcon(element) : 'seat',
         selected: isSelected(kind, id),
         action: () => select(kind, id),
@@ -1048,7 +1056,7 @@ function setSeatGap(seatGap: number, sectionId: string) {
 const newCategory = 'new';
 
 const categoryOptions = computed<DropdownOption<string>[]>(() => [
-    ...patched.value.categories.map(c => ({ value: c.id, label: c.name || $t('%CL'), description: c.price ? Formatter.priceChange(c.price) : undefined })),
+    ...patched.value.categories.map(c => ({ value: c.id, label: c.name.toString() || $t('%CL'), description: c.price ? Formatter.priceChange(c.price) : undefined })),
     { value: newCategory, label: $t('%LN'), icon: 'add' },
 ]);
 
@@ -1174,7 +1182,7 @@ const drawnBox = shallowRef<Box | null>(null);
 
 const tools = computed(() => [
     { id: 'zone', name: $t('%abh'), icon: 'seat', action: chooseZone },
-    { id: 'stage', name: $t('%a4K'), icon: 'flag', action: () => drawElement('stage', $t('%aaV'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true }) },
+    { id: 'stage', name: $t('%a4K'), icon: 'flag', action: () => drawElement('stage', $t('%aaV'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: TranslatedString.create($t('%a4K')), landmark: true }) },
     { id: 'show-lights', name: $t('Showlichten'), icon: 'spotlight', action: () => drawElement('show-lights', $t('Sleep op het plan om de showlichten te tekenen'), { type: SeatingMasterplanElementType.ShowLights, width: 8 * seatingGridSize, height: 5 * seatingGridSize, color: showLightsColor }) },
     { id: 'figure', name: $t('%agv'), icon: 'square', action: chooseFigure },
     { id: 'line', name: $t('%adN'), icon: 'pencil', action: drawLine },
@@ -1196,7 +1204,7 @@ function drawEllipse() {
 
 /** Texts and icons start with a readable size, how far you are zoomed in */
 function drawLabel() {
-    drawElement('label', $t('%adq'), { type: SeatingMasterplanElementType.Text, label: $t('%aap'), fixed: true, filled: false, color: signColor, roundness: 40, height: 22 / camera.scale });
+    drawElement('label', $t('%adq'), { type: SeatingMasterplanElementType.Text, label: TranslatedString.create($t('%aap')), fixed: true, filled: false, color: signColor, roundness: 40, height: 22 / camera.scale });
 }
 
 async function drawIcon(picked: PickedIcon, color: string | null) {
@@ -1359,7 +1367,7 @@ async function chooseZone(event: MouseEvent) {
     await new ContextMenu([
         [new ContextMenuItem({ name: $t('%aeg'), icon: 'add', action: () => drawZone() })],
         unplaced.value.map(section => new ContextMenuItem({
-            name: section.name || $t('%ahd'),
+            name: section.name.toString() || $t('%ahd'),
             description: formatSeatCount(section.seatCount),
             action: () => drawZone(section),
         })),
@@ -1404,9 +1412,10 @@ function addZone(box: Box, existing?: SeatingPlanSection) {
     focusText();
 }
 
-function getNewZoneName(original?: string) {
-    const isTaken = (name: string) => patched.value.sections.some(s => s.name === name);
-    const getName = (number: number) => original ? `${original.replace(/ \d+$/, '')} ${number}` : $t('%agA', { number: number.toString() });
+function getNewZoneName(copied?: TranslatedString) {
+    const original = copied && !copied.isEmpty ? copied.withoutEmptyLanguages() : null;
+    const isTaken = (name: TranslatedString) => patched.value.sections.some(s => s.name.isEqualInSomeLanguage(name));
+    const getName = (number: number) => original ? original.map(name => `${name.replace(/ \d+$/, '')} ${number}`) : TranslatedString.create($t('%agA', { number: number.toString() }));
     let number = original ? 2 : 1;
     while (isTaken(getName(number))) {
         number++;
@@ -1807,7 +1816,7 @@ const zoneTags = computed(() => {
     // The name of the selected zone is in the panel, and its handles need the room
     const all = zones.value.filter(({ zone, seatCount }) => !seatCount || !isSelected('zone', zone.sectionId)).map(({ zone, section, seatCount }) => {
         const detail = seatCount ? null : $t('%aeY');
-        const name = section.name || $t('%abh');
+        const name = section.name.toString() || $t('%abh');
         const width = Math.max(measureText(name, 13), detail ? measureText(detail, 12) : 0) + 20;
         return { id: section.id, zone, section, name, detail, width, height: detail ? 40 : 26, ...toScreen(getZoneMiddle(zone)) };
         // Without the ones outside of the view, which would otherwise stick to its edge
@@ -1839,12 +1848,12 @@ const zoneTags = computed(() => {
 const visibleLabels = computed(() => {
     const taken: Rect[] = zoneTags.value.map(t => ({ left: t.x - t.width / 2, right: t.x + t.width / 2, top: t.y - t.height / 2, bottom: t.y + t.height / 2 }));
     return masterplan.value.elements
-        .filter(e => e.label && !e.fixed)
+        .filter(e => e.label.length > 0 && !e.fixed)
         // Below an icon, on other elements
         .map(element => ({ element, screen: toScreen({ x: element.x, y: element.y + (element.type === SeatingMasterplanElementType.Icon ? element.height / 2 + 13 / camera.scale : 0) }), selected: isSelected('element', element.id) }))
         .sort((a, b) => Number(b.selected) - Number(a.selected) || Number(b.element.landmark) - Number(a.element.landmark))
         .filter(({ element, screen, selected }) => {
-            const width = measureText(element.label, 15) / 2 + 3;
+            const width = measureText(element.label.toString(), 15) / 2 + 3;
             const rect = { left: screen.x - width, right: screen.x + width, top: screen.y - 11, bottom: screen.y + 11 };
             const visible = selected || ((isZoomedIn.value || element.labelVisibility === SeatingMasterplanLabelVisibility.Always) && !taken.some(t => overlaps(t, rect)));
             if (visible) {
@@ -2167,7 +2176,7 @@ function onPointerUp(event: PointerEvent) {
 
 /** The name of what was just added is the first thing to change */
 function focusText() {
-    nextTick(() => document.querySelector<HTMLInputElement>('.seating-masterplan-editor .panel .input.name')?.select()).catch(console.error);
+    nextTick(() => document.querySelector<HTMLInputElement>('.seating-masterplan-editor .panel .name-field input')?.select()).catch(console.error);
 }
 
 function onDoubleClick() {
@@ -2360,7 +2369,7 @@ async function save() {
     }
     // A label without a text is not visible, so nobody would find it again
     const { elements } = masterplan.value;
-    const visible = elements.filter(e => e.type !== SeatingMasterplanElementType.Text || e.label.trim());
+    const visible = elements.filter(e => e.type !== SeatingMasterplanElementType.Text || !e.label.isEmpty);
     if (visible.length !== elements.length) {
         addPatch(SeatingPlan.patch({ masterplan: SeatingMasterplan.create({ zones: masterplan.value.zones, elements: visible }) }));
     }
@@ -2465,12 +2474,6 @@ defineExpose({ shouldNavigateAway });
 
         .name-field {
             margin-bottom: 14px;
-        }
-
-        .input.name {
-            width: 100%;
-            max-width: none;
-            box-sizing: border-box;
         }
 
         .fields {

@@ -4,6 +4,7 @@ import {
     SeatingMasterplan,
     SeatingMasterplanElement,
     SeatingPlan,
+    TranslatedString,
     Version,
     WebshopMetaData,
     WebshopPrivateMetaData,
@@ -48,8 +49,11 @@ describe('Endpoint.GetWebshopFromDomain', () => {
     test('Pictures to trace a hall are not sent to visitors', async () => {
         const organization = await new OrganizationFactory({}).create();
         const elements = [
-            SeatingMasterplanElement.create({ label: 'Podium' }),
-            SeatingMasterplanElement.create({ label: 'Floor plan', onlyInEditor: true }),
+            SeatingMasterplanElement.create({ label: TranslatedString.create('Podium') }),
+            SeatingMasterplanElement.create({
+                label: TranslatedString.create('Floor plan'),
+                onlyInEditor: true,
+            }),
         ];
         const createWebshop = async (domain: string, domainUri: string | null) => {
             const webshop = await new WebshopFactory({
@@ -70,7 +74,7 @@ describe('Endpoint.GetWebshopFromDomain', () => {
             return (await testServer.test(endpoint, r)).body;
         };
         const getLabels = (webshop: { meta: WebshopMetaData } | null) =>
-            webshop?.meta.seatingPlans[0].masterplan!.elements.map((e) => e.label);
+            webshop?.meta.seatingPlans[0].masterplan!.elements.map((e) => e.label.toString());
 
         // One webshop on a custom domain
         const single = 'single-' + organization.id + '.example.com';

@@ -55,7 +55,7 @@
                         <template #left>
                             <STIcon name="seat" />
                         </template>
-                        <STListItemTitle :title="section.name || $t('%ahd')" />
+                        <STListItemTitle :title="section.name.toString() || $t('%ahd')" />
                         <STSecondaryText :label="unplaced.includes(section) ? $t('%acP') : (section.seatCount ? formatSeatCount(section.seatCount) : $t('%aeY'))" />
                     </STListItem>
                 </template>
@@ -70,7 +70,7 @@
                 <template #left>
                     <span class="icon dot gray custom-color" :style="{'--color': patchedSeatingPlan.getCategoryColor(category.id)}" />
                 </template>
-                <STListItemTitle :title="category.name || $t('%CL')" />
+                <STListItemTitle :title="category.name.toString() || $t('%CL')" />
                 <STSecondaryText v-if="canUseMasterplan && category.price" :label="formatPriceChange(category.price)" />
             </STListItem>
             <STListItem :selectable="true" element-name="button" @click="addCategory">
@@ -89,9 +89,7 @@
                 {{ $t('%adG') }}
             </STTitle>
             <p>{{ $t(`%age`) }}</p>
-            <STInputBox v-for="marking of patchedSeatingPlan.accessibility" :key="marking" :title="getSeatMarkingName(marking)" error-fields="accessibility" :error-box="errors.errorBox" class="max">
-                <STTextarea :model-value="getAccessibilityPolicy(patchedSeatingPlan, marking)" :label="getSeatMarkingName(marking)" size="small" :placeholder="getDefaultAccessibilityPolicy(marking)" :data-testid="'accessibility-policy-' + marking" @update:model-value="setPolicy(marking, $event ?? '')" />
-            </STInputBox>
+            <TTextarea v-for="marking of patchedSeatingPlan.accessibility" :key="marking" :model-value="getAccessibilityPolicy(patchedSeatingPlan, marking)" :title="getSeatMarkingName(marking)" error-fields="accessibility" :error-box="errors.errorBox" class="max" :placeholder="getDefaultAccessibilityPolicy(marking)" :data-testid="'accessibility-policy-' + marking" @update:model-value="setPolicy(marking, $event)" />
         </template>
 
         <template v-if="canUseMasterplan && !patchedSeatingPlan.masterplan && isNew">
@@ -105,15 +103,13 @@
         <div v-for="section of patchedSeatingPlan.masterplan ? [] : patchedSeatingPlan.sections" :key="section.id" class="container">
             <hr>
             <h2 v-if="patchedSeatingPlan.sections.length > 1" class="style-with-button">
-                <div>{{ section.name||'Zone' }}</div>
+                <div>{{ section.name.toString() || $t('%abh') }}</div>
                 <div>
                     <button type="button" class="button icon trash" @click="deleteSection(section)" />
                 </div>
             </h2>
 
-            <STInputBox v-if="patchedSeatingPlan.sections.length > 1" :error-box="errors.errorBox" :error-fields="'sections['+section.id+'].name'" :title="$t(`%1Os`)">
-                <input :value="section.name" class="input" type="text" :placeholder="$t(`%Uh`)" autocomplete="off" enterkeyhint="next" @input="setSectionName(section, ($event as any).target.value)">
-            </STInputBox>
+            <TInput v-if="patchedSeatingPlan.sections.length > 1" :model-value="section.name" :error-box="errors.errorBox" :error-fields="'sections['+section.id+'].name'" :title="$t(`%1Os`)" :placeholder="$t(`%Uh`)" enterkeyhint="next" @update:model-value="setSectionName(section, $event)" />
 
             <EditSeatingPlanSectionBox :seating-plan="patchedSeatingPlan" :seating-plan-section="section" :validator="errors.validator" @patch="addPatch($event)" />
         </div>
@@ -142,6 +138,10 @@ import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewA
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
+import { useProvideTranslatable } from '@stamhoofd/components/inputs/hooks/useTranslatable.ts';
+import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -150,7 +150,6 @@ import { getAccessibilityPolicy, getDefaultAccessibilityPolicy } from '@stamhoof
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { getSeatMarkingName } from '@stamhoofd/components/views/masterplan/masterplanIcons.ts';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
-import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
@@ -159,7 +158,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
-import { PrivateWebshop, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSection, SeatMarkings, Version, WebshopMetaData } from '@stamhoofd/structures';
+import { PrivateWebshop, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSection, SeatMarkings, Version, WebshopMetaData, TranslatedString } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -194,6 +193,9 @@ const { patch: patchWebshop, patched: patchedWebshop, addPatch: addWebshopPatch,
 const { patch: patchSeatingPlan, patched: patchedSeatingPlan, addPatch, hasChanges: hasSeatingPlanChanges } = usePatch(props.seatingPlan);
 const hasChanges = computed(() => hasWebshopChanges.value || hasSeatingPlanChanges.value);
 
+const organization = useOrganization();
+useProvideTranslatable(computed(() => patchedWebshop.value.meta.getFixedLanguage(organization.value?.language ?? null) === null));
+
 const getFeatureFlag = useFeatureFlag();
 /** A plan that already has a masterplan can always be changed, also when the feature is turned off later */
 const canUseMasterplan = computed(() => getFeatureFlag(seatingMasterplanFeatureFlag) || !!patchedSeatingPlan.value.masterplan || !!props.seatingPlan.masterplan);
@@ -210,11 +212,11 @@ const requireOptimalReservation = computed({
     set: (value: boolean) => addPatch(SeatingPlan.patch({ requireOptimalReservation: value })),
 });
 
-function setPolicy(marking: SeatMarkings, policy: string) {
+function setPolicy(marking: SeatMarkings, policy: TranslatedString) {
     addPatch(SeatingPlan.patch(marking === SeatMarkings.DisabledPerson ? { wheelchairPolicy: policy } : { limitedMobilityPolicy: policy }));
 }
 
-function setSectionName(section: SeatingPlanSection, value: string) {
+function setSectionName(section: SeatingPlanSection, value: TranslatedString) {
     const p = SeatingPlan.patch({});
     p.sections.addPatch(SeatingPlanSection.patch({ id: section.id, name: value }));
     addPatch(p);
@@ -244,7 +246,7 @@ async function save() {
     if (patchedSeatingPlan.value.sections.length > 1) {
         // Check unique names and non empty
         for (const section of patchedSeatingPlan.value.sections) {
-            if (section.name.length < 1) {
+            if (!section.name.hasMinimumLength(1)) {
                 errors.errorBox = new ErrorBox(
                     new SimpleError({
                         code: 'invalid_field',
@@ -255,7 +257,7 @@ async function save() {
                 return;
             }
             // Blocks with the same name are one part of the hall on the masterplan
-            if (!patchedSeatingPlan.value.masterplan && patchedSeatingPlan.value.sections.filter(s => s.name === section.name).length > 1) {
+            if (!patchedSeatingPlan.value.masterplan && patchedSeatingPlan.value.sections.filter(s => s.name.isEqualInSomeLanguage(section.name)).length > 1) {
                 errors.errorBox = new ErrorBox(
                     new SimpleError({
                         code: 'invalid_field',
@@ -271,7 +273,7 @@ async function save() {
     // Without a masterplan the seats are in this view, which marks the wrong ones
     const problem = patchedSeatingPlan.value.masterplan ? findMasterplanProblem(patchedSeatingPlan.value, patchedSeatingPlan.value.sections.map(s => s.id)) : null;
     if (problem) {
-        const zone = patchedSeatingPlan.value.sections.find(s => s.id === problem.sectionId)!.name;
+        const zone = patchedSeatingPlan.value.sections.find(s => s.id === problem.sectionId)!.name.toString();
         errors.errorBox = new ErrorBox(new SimpleError({ code: 'invalid_field', message: 'Invalid zone', human: zone ? zone + ': ' + problem.message : problem.message }));
         return;
     }
@@ -335,7 +337,7 @@ function addSection() {
 
 async function deleteSection(section: SeatingPlanSection) {
     if (!(await CenteredMessage.confirm({
-        title: section.name ? $t('%Zn2', { name: section.name }) : $t('%act'),
+        title: section.name.length > 0 ? $t('%Zn2', { name: section.name.toString() }) : $t('%act'),
         confirmText: $t('%CJ'),
         description: $t('%Zn7'),
         availabilityDelay: 2_000,
@@ -365,7 +367,7 @@ async function removeMasterplan() {
         description: $t('%aht'),
     })) {
         const { masterplan, sections } = patchedSeatingPlan.value;
-        const stage = masterplan!.elements.find(e => e.landmark && e.label)?.label;
+        const stage = masterplan!.elements.find(e => e.landmark && e.label.length > 0)?.label.toString();
         const p = SeatingPlan.patch({ masterplan: null });
         for (const section of sections) {
             const isPlaced = section.seatCount && masterplan!.zones.some(z => z.sectionId === section.id);
@@ -457,7 +459,7 @@ function addCategory() {
     const category = SeatingPlanCategory.create({
         id: patchedSeatingPlan.value.getNewCategoryId(knownCategoryIds),
         // With a masterplan the name is empty, because it is the first thing to type
-        name: canUseMasterplan.value ? '' : $t('%CL'),
+        name: TranslatedString.create(canUseMasterplan.value ? '' : $t('%CL')),
     });
     const patch = SeatingPlan.patch({});
     patch.categories.addPut(category);

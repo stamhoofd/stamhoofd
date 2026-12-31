@@ -37,7 +37,7 @@ export function describeSeats(seatingPlan: SeatingPlan, seats: ReservedSeat[]): 
     }
     return [...rows.values()].map((inRow) => {
         const { section, row } = inRow[0];
-        const zone = seatingPlan.sections.length > 1 ? seatingPlan.sections.find(s => s.id === section)?.name : undefined;
+        const zone = seatingPlan.sections.length > 1 ? seatingPlan.sections.find(s => s.id === section)?.name.toString() : undefined;
         const numbers = inRow.map(s => s.seat).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ');
         if (!row) {
             return zone ? $t('{zone}, zetel {seats}', { zone, seats: numbers }) : getSeatLabel(row, numbers);

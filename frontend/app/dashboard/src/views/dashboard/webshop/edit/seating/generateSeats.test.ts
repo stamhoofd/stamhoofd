@@ -1,5 +1,5 @@
 import { getLocalSeats, getSeatGrid, getSeatsExtent, getTableOutlines, getZoneBox, getZoneExtent, seatSize } from '@stamhoofd/components/views/masterplan/geometry.ts';
-import { SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import { SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
 import type { SeatLayout } from './generateSeats.ts';
@@ -9,7 +9,7 @@ import { defaultSeatNumbering } from './numbering.ts';
 const rowNumbering = { first: 'A', fromBack: false, skipLetters: '' };
 
 function createPlan(zone: Partial<SeatingMasterplanZone> = {}, elements: SeatingMasterplanElement[] = []) {
-    const section = SeatingPlanSection.create({ name: 'Parterre' });
+    const section = SeatingPlanSection.create({ name: TranslatedString.create('Parterre') });
     const place = SeatingMasterplanZone.create({ sectionId: section.id, width: 1500, height: 700, ...zone });
     return {
         zone: place,

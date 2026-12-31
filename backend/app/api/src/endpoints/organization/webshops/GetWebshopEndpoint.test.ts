@@ -6,6 +6,7 @@ import {
     SeatingMasterplan,
     SeatingMasterplanElement,
     SeatingPlan,
+    TranslatedString,
     WebshopAuthType,
     WebshopMetaData,
 } from '@stamhoofd/structures';
@@ -57,8 +58,11 @@ describe('Endpoint.GetWebshop', () => {
     test('Pictures to trace a hall are only visible to admins', async () => {
         const organization = await new OrganizationFactory({}).create();
         const elements = [
-            SeatingMasterplanElement.create({ label: 'Podium' }),
-            SeatingMasterplanElement.create({ label: 'Floor plan', onlyInEditor: true }),
+            SeatingMasterplanElement.create({ label: TranslatedString.create('Podium') }),
+            SeatingMasterplanElement.create({
+                label: TranslatedString.create('Floor plan'),
+                onlyInEditor: true,
+            }),
         ];
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
@@ -80,7 +84,9 @@ describe('Endpoint.GetWebshop', () => {
                 r.headers.authorization = 'Bearer ' + accessToken;
             }
             const response = await testServer.test(endpoint, r);
-            return response.body.meta.seatingPlans[0].masterplan!.elements.map((e) => e.label);
+            return response.body.meta.seatingPlans[0].masterplan!.elements.map((e) =>
+                e.label.toString(),
+            );
         };
 
         expect(await getLabels()).toEqual(['Podium']);

@@ -323,7 +323,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             await expect(page.getByTestId('seating-plan-row')).toHaveCount(2);
             expect(await getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'New hall' });
             const created = (await Webshop.getByID(webshop.id))!.meta.seatingPlans.find(plan => plan.name === 'New hall')!;
-            expect(created.sections.map(section => section.name)).toEqual(['Stalls', 'Balcony']);
+            expect(created.sections.map(section => section.name.toString())).toEqual(['Stalls', 'Balcony']);
         });
 
         test('A zone that is removed after saving failed is not saved', async ({ page }) => {

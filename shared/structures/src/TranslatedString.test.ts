@@ -85,3 +85,34 @@ describe('TranslatedString.get', () => {
         expect(new TranslatedString({ nl: '', fr: '' }).get(Language.French)).toBe('');
     });
 });
+
+describe('TranslatedString.isEqualInEveryLanguage', () => {
+    it.each([
+        ['Balkon', 'Balkon', true],
+        ['Balkon', 'Zaal', false],
+        ['Balkon', { nl: 'Balkon', fr: 'Balcon' }, false],
+        ['Balkon', { nl: 'Balkon', fr: 'Balkon' }, true],
+        [{ nl: 'Balkon', fr: 'Balcon' }, { fr: 'Balcon', nl: 'Balkon' }, true],
+        [{ nl: 'Balkon', fr: 'Balcon' }, { nl: 'Loge', fr: 'Balcon' }, false],
+    ])('compares %j and %j', (a, b, expected) => {
+        expect(new TranslatedString(a).isEqualInEveryLanguage(new TranslatedString(b))).toBe(
+            expected,
+        );
+    });
+});
+
+describe('TranslatedString.isEqualInSomeLanguage', () => {
+    const isEqual = (
+        a: ConstructorParameters<typeof TranslatedString>[0],
+        b: ConstructorParameters<typeof TranslatedString>[0],
+    ) => new TranslatedString(a).isEqualInSomeLanguage(new TranslatedString(b));
+
+    it('compares what is visible in every language', () => {
+        expect(isEqual('Balkon', 'Balkon')).toBe(true);
+        expect(isEqual('Balkon', 'Zaal')).toBe(false);
+        expect(isEqual({ nl: 'Balkon', fr: 'Balcon' }, { nl: 'Loge', fr: 'Balcon' })).toBe(true);
+        expect(isEqual({ nl: 'Balkon', fr: 'Balcon' }, { nl: 'Loge', fr: 'Loge' })).toBe(false);
+        // Without a translation everyone sees the same text
+        expect(isEqual('Balcon', { nl: 'Loge', fr: 'Balcon' })).toBe(true);
+    });
+});

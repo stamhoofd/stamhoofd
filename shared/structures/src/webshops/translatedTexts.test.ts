@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import { PaymentMethodSettings } from '../PaymentConfiguration.js';
 import { Policy } from '../Policy.js';
+import {
+    SeatingMasterplanElement,
+    SeatingPlan,
+    SeatingPlanCategory,
+    SeatingPlanSection,
+} from '../SeatingPlan.js';
 import { TransferSettings } from './TransferSettings.js';
 import { RichText } from '../RichText.js';
 import { TranslatedRichText } from '../TranslatedRichText.js';
@@ -23,6 +29,10 @@ const versionBeforeTranslations = 434;
  */
 const fields: { type: typeof AutoEncoder; names: string[] }[] = [
     { type: Category, names: ['name', 'description'] },
+    { type: SeatingPlan, names: ['wheelchairPolicy', 'limitedMobilityPolicy'] },
+    { type: SeatingPlanCategory, names: ['name'] },
+    { type: SeatingPlanSection, names: ['name'] },
+    { type: SeatingMasterplanElement, names: ['label'] },
     { type: Option, names: ['name'] },
     { type: OptionMenu, names: ['name'] },
     { type: Policy, names: ['name'] },

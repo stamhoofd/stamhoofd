@@ -27,7 +27,7 @@ export function useConfirmAccessibleSeats(getSeatingPlan: () => SeatingPlan | un
                 [SeatMarkings.LimitedMobility]: $t('%afc'),
             }[marking],
             icon: seatMarkingIcons[marking],
-            description: getAccessibilityPolicy(seatingPlan, marking).trim() || getDefaultAccessibilityPolicy(marking),
+            description: getAccessibilityPolicy(seatingPlan, marking).toString().trim() || getDefaultAccessibilityPolicy(marking),
             confirmText: $t('%acI'),
             destructive: false,
         }).then((accepted) => {

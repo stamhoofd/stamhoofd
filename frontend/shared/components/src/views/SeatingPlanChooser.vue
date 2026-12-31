@@ -16,7 +16,7 @@
             <SeatCategoryLegend :seating-plan="seatingPlan" :admin="admin" :get-extra-cost="getExtraCost" />
             <div v-for="(section, index) of seatingPlan.sections" :key="section.id" class="container">
                 <STSeparator v-if="index > 0" />
-                <STTitle v-if="seatingPlan.sections.length > 1 && section.name" :level="2">
+                <STTitle v-if="seatingPlan.sections.length > 1 && section.name.length > 0" :level="2">
                     {{ section.name }}
                 </STTitle>
 

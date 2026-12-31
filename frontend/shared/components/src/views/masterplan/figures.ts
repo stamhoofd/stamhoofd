@@ -109,7 +109,9 @@ export function getFontSize({ height }: Pick<SeatingMasterplanElement, 'height'>
 export function fitText(element: SeatingMasterplanElement) {
     textContext ??= document.createElement('canvas').getContext('2d')!;
     textContext.font = textFont;
-    element.width = textContext.measureText(element.label || ' ').width / 100 * getFontSize(element) + element.height * 0.7;
+    // Wide enough for every language, because there is only one size
+    const widths = element.label.values.map(label => textContext!.measureText(label || ' ').width);
+    element.width = Math.max(...widths) / 100 * getFontSize(element) + element.height * 0.7;
 }
 
 /** Height in pixels from which a text or icon is still readable, for a plan on a small screen */

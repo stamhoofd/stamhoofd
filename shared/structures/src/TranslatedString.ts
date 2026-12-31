@@ -275,6 +275,28 @@ export class TranslatedString
         );
     }
 
+    /**
+     * Whether people who use the same language can see the same text for both.
+     */
+    isEqualInSomeLanguage(other: TranslatedString): boolean {
+        const languages = new Set([...this.languages, ...other.languages]);
+        if (languages.size === 0) {
+            return this.toString() === other.toString();
+        }
+        return [...languages].some((language) => this.get(language) === other.get(language));
+    }
+
+    /**
+     * Whether people see the same text for both, in every language.
+     */
+    isEqualInEveryLanguage(other: TranslatedString): boolean {
+        const languages = [...this.languages, ...other.languages];
+        if (languages.length === 0) {
+            return this.toString() === other.toString();
+        }
+        return languages.every((language) => this.get(language) === other.get(language));
+    }
+
     get languages(): Language[] {
         if (typeof this.translations === 'string') {
             return [];

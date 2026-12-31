@@ -95,10 +95,11 @@ export function buildScene(plan: SeatingPlan, masterplan: SeatingMasterplan): Sc
             block.rows.push({ label: row.label, ends: [getEnd(left, -1), getEnd(right, 1)], curved: placement.radius !== null, points: seats.map(toWorld) });
         }
 
-        const zone = zones.get(section.name) ?? { name: section.name, rotation, blocks: [], seats: [], center: { x: 0, y: 0 } };
+        const name = section.name.toString();
+        const zone = zones.get(name) ?? { name, rotation, blocks: [], seats: [], center: { x: 0, y: 0 } };
         zone.blocks.push(block);
         zone.seats.push(...block.seats);
-        zones.set(section.name, zone);
+        zones.set(name, zone);
     }
 
     const list = [...zones.values()].filter(z => z.seats.length);

@@ -43,7 +43,7 @@ async function createWebshop() {
     });
 
     const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
+    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: TranslatedString.create('VIP'), price: 5_00_00 })];
     for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
         seat.category = 'vip';
     }

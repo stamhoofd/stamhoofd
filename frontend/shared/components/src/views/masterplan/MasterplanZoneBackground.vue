@@ -71,16 +71,16 @@ function toLocal(p: { x: number; y: number }) {
     return rotate({ x: p.x - props.zone.x, y: p.y - props.zone.y }, -toRadians(rotation.value));
 }
 
-const labels = computed(() => props.masterplan.elements.filter(e => e.label && !e.landmark && !e.fixed).map(e => ({ id: e.id, text: e.label, ...toLocal(e) })));
+const labels = computed(() => props.masterplan.elements.filter(e => e.label.length > 0 && !e.landmark && !e.fixed).map(e => ({ id: e.id, text: e.label.toString(), ...toLocal(e) })));
 
-const arrows = computed(() => props.masterplan.elements.filter(e => e.label && e.landmark).map((e) => {
+const arrows = computed(() => props.masterplan.elements.filter(e => e.label.length > 0 && e.landmark).map((e) => {
     const p = toLocal(e);
     const { middle } = bounds.value;
     const direction = { x: p.x - middle.x, y: p.y - middle.y };
     const width = e.label.length * 7.6 + 44;
     const edge = getEdgePoint(direction, bounds.value.width / 2 + 70 + width / 2, bounds.value.height / 2 + 66);
     const at = { x: middle.x + edge.x, y: middle.y + edge.y };
-    return { id: e.id, text: e.label, width, ...at, angle: toDegrees(Math.atan2(p.y - at.y, p.x - at.x)) + 90 };
+    return { id: e.id, text: e.label.toString(), width, ...at, angle: toDegrees(Math.atan2(p.y - at.y, p.x - at.x)) + 90 };
 }));
 </script>
 
