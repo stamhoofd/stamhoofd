@@ -5,7 +5,7 @@ import type { EventNotification } from '@stamhoofd/structures';
 import { EventNotificationStatus } from '@stamhoofd/structures';
 
 export const eventNotificationListRow: ListRow<EventNotification> = {
-    getTitle: ({ events }) => events.map(event => event.name).join(', ') || $t('%CL'),
+    getTitle: ({ events }) => events.map(event => event.name.toString()).join(', ') || $t('%CL'),
     isDefaultField: column => column.enabled && column.id !== 'organization.uriPadded',
     getContent(notification, fields) {
         const status = fields.text('status');

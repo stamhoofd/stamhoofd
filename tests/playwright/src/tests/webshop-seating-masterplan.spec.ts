@@ -166,6 +166,24 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await page.keyboard.press('Tab');
         });
 
+        await test.step('Show lights', async () => {
+            await page.getByTestId('add-show-lights').click();
+            await drag(page, [250, 100], [650, 400]);
+            await expect(page.getByTestId('masterplan-selection')).toBeVisible();
+            // They have no name
+            await expect(page.getByTestId('element-label-input')).toHaveCount(0);
+
+            // Dragging from the middle moves the lights, not the picture below them
+            const selection = page.getByTestId('masterplan-selection').locator('polygon');
+            const picture = page.getByTestId('masterplan-stage').locator('image');
+            const getPlaces = async () => ({ lights: (await selection.boundingBox())!.x, picture: (await picture.boundingBox())!.x });
+            const before = await getPlaces();
+            await drag(page, [450, 300], [510, 330]);
+            const after = await getPlaces();
+            expect(after.lights - before.lights).toBeGreaterThan(30);
+            expect(after.picture).toBeCloseTo(before.picture, 0);
+        });
+
         await test.step('Save', async () => {
             await page.getByTestId('masterplan-done-button').click();
             await expect(page.getByTestId('masterplan-stage')).toHaveCount(0);
@@ -180,6 +198,11 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             expect(plan.completeMasterplan?.zones.map(z => z.sectionId)).toEqual([plan.sections[0].id]);
             expect(plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Icon)).toMatchObject({ icon: 'emergency-exit', svg: expect.stringContaining('<path'), scales: true, showDirection: true });
             expect(plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Text)).toMatchObject({ label: 'Bar', fixed: true });
+            const lights = plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.ShowLights)!;
+            expect(lights).toMatchObject({ color: '#ffc94d', label: '' });
+            // Drawn as wide as the zone, and 300 pixels high
+            expect(lights.width / plan.masterplan!.zones[0].width).toBeCloseTo(1, 1);
+            expect(lights.height / lights.width).toBeCloseTo(300 / 400, 1);
             const picture = plan.masterplan!.elements.find(e => e.type === SeatingMasterplanElementType.Image)!;
             expect(picture).toMatchObject({ onlyInEditor: true, image: { source: { server: expect.any(String) } } });
             // The zone was 400 pixels wide, and the picture became larger or smaller together with it
@@ -230,6 +253,12 @@ test.describe('Seating plans with a masterplan @webshop-seating', () => {
             await shop.getByRole('button', { name: 'Kies plaatsen' }).click();
             const view = shop.getByTestId('choose-seats-view');
             await expect(view.getByTestId('seating-masterplan')).toBeVisible();
+
+            const getLight = () => view.getByTestId('show-lights').evaluate((canvas: HTMLCanvasElement) => {
+                const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+                return data.reduce((sum, value) => sum + value, 0);
+            });
+            await expect.poll(getLight).toBeGreaterThan(0);
 
             // The list is the way in for people that use the keyboard or a screen reader
             await view.getByTestId('seat-list-button').focus();

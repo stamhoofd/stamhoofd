@@ -9,7 +9,7 @@ import { Order, OrderFactory, OrganizationFactory, RegistrationPeriodFactory, Ti
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Cart, CartItem, Customer, OrderData, OrderStatus, Permissions, ResourcePermissions, UserPermissions, WebshopTicketType } from '@stamhoofd/structures';
+import { Cart, CartItem, CartReservedSeat, Customer, OrderData, OrderStatus, Permissions, ResourcePermissions, UserPermissions, WebshopTicketType } from '@stamhoofd/structures';
 import { getOpenedCameras } from '../helpers/fakeCamera.js';
 import { WorkerData } from '../helpers/index.js';
 import { getTicketUrl, isTicketLookup, TicketScannerDevice, toOfflineTickets } from '../helpers/page/webshop/TicketScannerDevice.js';
@@ -180,6 +180,56 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
             await expectScannedOnServer(ticket, true);
             expect((await Ticket.getByID(ticket.id))!.scannedBy).toBe(user.firstName);
             await expect.poll(async () => device.countOffline('ticketPatches')).toBe(0);
+        });
+
+        test('Should show the seat of a scanned ticket on the seating plan', async ({ browser, storageState }) => {
+            const { webshop } = await TestWebshops.create({
+                organization,
+                ticketType: WebshopTicketType.Tickets,
+                withSeatingPlan: true,
+                name: `Zaalplan ${WorkerData.id}`,
+            });
+            const product = webshop.products[0];
+            const section = TestWebshops.seatingPlanOf(webshop).sections[0];
+            const seats = ['2', '3'].map(seat => CartReservedSeat.create({ section: section.id, row: 'B', seat }));
+            const item = CartItem.create({ product, productPrice: product.prices[0], amount: 2, seats });
+            const order = await new OrderFactory({
+                webshop,
+                data: OrderData.create({
+                    customer: Customer.create({ firstName: 'John', lastName: 'Doe', email: 'john.doe@example.com' }),
+                    cart: Cart.create({ items: [item] }),
+                }),
+            }).create();
+            const ticket = await new TicketFactory({ order, index: 1, total: 2 }).create();
+            ticket.itemId = item.id;
+            ticket.seat = seats[0];
+            ticket.originalSeat = seats[0];
+            await ticket.save();
+
+            const device = await TicketScannerDevice.create({ browser, storageState, organization, webshop });
+            await device.openScanner();
+            await device.waitUntilReady();
+            await device.expectValid(ticket);
+
+            const ticketView = device.page.getByTestId('valid-ticket-view');
+            const seatsView = device.page.locator('.show-seats-view');
+            // The seating plan also opens without a connection
+            await device.page.context().setOffline(true);
+            await ticketView.getByTestId('show-seats-button').click();
+            await expect(seatsView.locator('.seat.selected')).toHaveCount(1);
+            await expect(seatsView.locator('.seat.selected')).toHaveAttribute('aria-label', /B.*2/);
+            await expect(seatsView).not.toContainText('Jouw');
+            // The other seat of the same order
+            await expect(seatsView.locator('.seat.highlighted')).toHaveCount(1);
+
+            await device.page.context().setOffline(false);
+
+            // Back to the ticket, to mark it as scanned
+            await seatsView.getByTestId('close-button').click();
+            await expect(seatsView).toBeHidden();
+            await device.markScanned();
+            await expect(device.scannerView).toBeVisible();
+            await expectScannedOnServer(ticket, true);
         });
 
         test('Should reject codes that are not valid tickets of this webshop', async ({ browser, storageState }) => {

@@ -124,8 +124,8 @@ const root = new ComponentWithProperties(PromiseView, {
                 country: response.data.organization.address.country,
                 locales: (defaultLanguage ?? response.data.organization.language)
                     ? {
-                            // For now always force the webshop's default language
-                            // if we add translations to webshops, we should add all the setup languages here
+                            // Always the default language of the webshop, or the language of the organization:
+                            // the other languages of translated texts are not shown then
                             [response.data.organization.address.country]: [webshopLanguage],
                         }
                     : undefined, // Multi lingual webshop

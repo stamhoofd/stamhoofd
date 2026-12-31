@@ -117,7 +117,7 @@ async function copyWaitingList(waitingList: Group, group: Group, event: Event) {
     copy.privateSettings = waitingList.privateSettings.clone();
     copy.settings = waitingList.settings.clone();
     copy.settings.period = group.settings.period;
-    copy.settings.name = new TranslatedString($t('%yh') + ' ' + event.name);
+    copy.settings.name = new TranslatedString($t('%yh') + ' ' + event.name.toString());
     copy.settings.registeredMembers = 0;
     copy.settings.reservedMembers = 0;
     await copy.save();

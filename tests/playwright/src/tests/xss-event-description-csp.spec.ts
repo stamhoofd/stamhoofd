@@ -18,6 +18,7 @@ import {
     Permissions,
     RichText,
 } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardTab, WorkerData } from '../helpers/index.js';
 
@@ -92,10 +93,10 @@ test.describe('Stored XSS in event description is not rendered and blocked by CS
             endDate,
             meta: EventMeta.create({
                 visible: true,
-                description: RichText.create({
+                description: TranslatedRichText.create(RichText.create({
                     html: descriptionHtml,
                     text: descriptionText,
-                }),
+                })),
             }),
         }).create();
 

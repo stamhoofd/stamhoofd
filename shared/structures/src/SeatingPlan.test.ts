@@ -3,6 +3,8 @@ import { ObjectData } from '@stamhoofd/common-encoding';
 import {
     ReservedSeat,
     SeatingMasterplan,
+    SeatingMasterplanElement,
+    SeatingMasterplanElementType,
     SeatingMasterplanZone,
     SeatingPlan,
     SeatingPlanCategory,
@@ -415,6 +417,24 @@ describe('SeatingPlan', () => {
         expect(encode(434).m).toEqual(['lm']);
     });
 
+    test('Older versions do not get show lights, which they can not read', () => {
+        const masterplan = SeatingMasterplan.create({
+            elements: [
+                SeatingMasterplanElement.create({ id: 'stage' }),
+                SeatingMasterplanElement.create({
+                    id: 'lights',
+                    type: SeatingMasterplanElementType.ShowLights,
+                }),
+            ],
+        });
+        const getIds = (version: number) =>
+            SeatingMasterplan.decode(
+                new ObjectData(masterplan.encode({ version }), { version }),
+            ).elements.map((e) => e.id);
+        expect(getIds(434)).toEqual(['stage']);
+        expect(getIds(Version)).toEqual(['stage', 'lights']);
+    });
+
     test('An older app does not get the table of a zone, and a zone of an older app has none', () => {
         const { version } = SeatingMasterplanZone.fields.find((f) => f.property === 'hasTable')!;
         const zone = SeatingMasterplanZone.create({ sectionId: 'table', hasTable: true });
@@ -444,6 +464,6 @@ describe('SeatingPlan', () => {
         const seat = ReservedSeat.create({ section: 'Tafel 2', row: '', seat: '12' });
         expect(seat.getShortName(product)).toBe('12');
         // Not 'Tafel 212'
-        expect(seat.getNameString(webshop, product)).toMatch(/Tafel 2\b.*\b12$/);
+        expect(seat.getNameString(webshop, product)).toMatch(/Tafel 2\b.+\b12$/);
     });
 });

@@ -1,4 +1,6 @@
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { EmailPreview } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { EmailContent } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
@@ -6,6 +8,8 @@ import { afterEach, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { createDraft, createEmailViewGlobal, NO_RECIPIENTS_WARNING } from '../../tests/helpers/emailSendTestSetup';
 import { CenteredMessage } from '../overlays/CenteredMessage';
+import type { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
+import { ModalStackEventBus } from '../overlays/ModalStackEventBus';
 import EmailView from './EmailView.vue';
 
 async function renderComposer(email: EmailPreview) {
@@ -31,6 +35,24 @@ test.each([
     const screen = await renderComposer(createDraft(options));
     expect(screen.getByText(NO_RECIPIENTS_WARNING).query()).toBeNull();
 });
+
+/** Chooses the automatic translation in the language menu. */
+async function startTranslation() {
+    const owner = {};
+    const presented = new Promise<ContextMenuItem[]>((resolve) => {
+        ModalStackEventBus.addListener(owner, 'present', (options) => {
+            const component = ('components' in options ? options.components[0] : options) as ComponentWithProperties;
+            resolve((component.properties.menu as ContextMenu).items.flat());
+            return Promise.resolve();
+        });
+    });
+    document.querySelector<HTMLButtonElement>('button:has(> .icon.translate), button.icon.translate')!.click();
+    try {
+        await (await presented).find(item => item.icon === 'wand')!.action!();
+    } finally {
+        ModalStackEventBus.removeListener(owner);
+    }
+}
 
 const listenerOwner = {};
 afterEach(() => {
@@ -133,4 +155,48 @@ test.each([
     expect(titles).toHaveLength(1);
     expect(titles).not.toContain(warning);
     expect(sendRequests(provide).map(options => options.query)).toEqual([undefined]);
+});
+
+test('waits with sending until the translations are made', async () => {
+    TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+    const email = createDraft({ emailRecipientsCount: 3 });
+    email.language = Language.Dutch;
+    email.json = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Inhoud' }] }] };
+    const global = createEmailViewGlobal(email);
+    global.provide.$context.auth.hasPlatformFullAccess = () => true;
+    let fail = (_: Error) => {};
+    const request = global.provide.$context.authenticatedServer.request;
+    request.mockImplementation((options: { path: string }) => options.path === '/translate' ? new Promise((_, reject) => fail = reject) : Promise.resolve({ data: email }));
+    const titles = answer();
+    render(EmailView, { props: { recipientFilterOptions: [], editEmail: email, supportsTranslations: true }, global });
+    await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('Inhoud');
+
+    const submit = () => document.querySelector('form.editor-view')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await startTranslation();
+    await expect.poll(() => request.mock.calls.some(([options]) => options.path === '/translate')).toBe(true);
+    submit();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(titles).toEqual([]);
+
+    fail(new Error('Failed'));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    submit();
+    await expect.poll(() => titles).toEqual([warning]);
+});
+
+test('does not switch or translate languages while the email is being sent', async () => {
+    TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+    const translations = new Map([[Language.French, EmailContent.create({ subject: 'Sujet', json: { type: 'doc' } })]]);
+    let cancel = () => {};
+    CenteredMessage.addListener(listenerOwner, (message) => {
+        cancel = () => void message.buttons.find(button => button.type === 'secundary')?.action?.();
+    });
+    const isDisabled = () => document.querySelector<HTMLButtonElement>('.icon.translate')!.closest('button')!.disabled;
+    await sendMessage({ translations });
+
+    await expect.poll(isDisabled).toBe(true);
+    await expect.poll(() => {
+        cancel();
+        return isDisabled();
+    }).toBe(false);
 });

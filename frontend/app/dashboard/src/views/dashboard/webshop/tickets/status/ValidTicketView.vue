@@ -156,7 +156,16 @@
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem v-if="item.product.dateRange" :label="$t('%ag')" :value="formatDateRange(item.product.dateRange)" />
-                <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))" />
+                <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))">
+                    <template v-if="hasSeatOnPlan" #footer>
+                        <STButton variant="text" data-testid="show-seats-button" @click="showSeats">
+                            {{ $t('%k6') }}
+                            <template #suffix>
+                                <STIcon name="arrow-right-small" />
+                            </template>
+                        </STButton>
+                    </template>
+                </STDefinitionListColumns>
                 <STDefinitionListItem v-if="item.product.prices.length > 1" :label="$t('%62')" :value="item.productPrice.name" />
                 <STDefinitionListItem :label="$t('%W6')" :value="order.number?.toString()" :placeholder="$t('%1CJ')" selectable @click="openOrder" />
                 <STDefinitionListItem v-for="option of item.options" :key="option.optionMenu.id" :label="option.optionMenu.name" :value="option.option.name" />
@@ -187,7 +196,7 @@
 
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { useCanPop, usePop, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, useCanPop, useNavigationController, usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { ColorHelper } from '@stamhoofd/components/ColorHelper.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
@@ -204,6 +213,8 @@ import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import EmailAddresses from '@stamhoofd/components/email/EmailAddresses.vue';
 import { getOrderPaymentTitle } from '@stamhoofd/components/payments/getOrderPaymentTitle.ts';
 import CheckoutMethodDefinitionListItems from '@stamhoofd/components/views/CheckoutMethodDefinitionListItems.vue';
+import ShowSeatsView from '@stamhoofd/components/views/ShowSeatsView.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
@@ -231,7 +242,7 @@ import type { OpenTicketHandler } from '../TicketNavigation';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { isSyncCancelled } from '../../repositories/syncProgress';
-import { useTicketAccess } from './useTicketAccess';
+import { useOrderAccess } from '../../orders/useOrderAccess';
 
 const props = defineProps<{
     webshopManager: WebshopManager;
@@ -240,7 +251,7 @@ const props = defineProps<{
     order: PrivateOrder;
 }>();
 
-const { visible: canShowTicket } = useTicketAccess(props.webshopManager);
+const { visible: canShowTicket } = useOrderAccess(props.webshopManager, props.webshopManager.syncSignal, close);
 const root = ref<HTMLElement | null>(null);
 
 watch(root, (el) => {
@@ -250,7 +261,9 @@ watch(root, (el) => {
 });
 
 const present = usePresent();
+const show = useShow();
 const pop = usePop();
+const navigationController = useNavigationController();
 const canPop = useCanPop();
 const context = useContext();
 const organizationManager = useOrganizationManager();
@@ -265,6 +278,12 @@ const hasWarnings = computed(() => warnings.value.length > 0);
 const publicTicket = computed(() => props.ticket.getPublic(props.order));
 const indexDescription = computed(() => publicTicket.value.getIndexDescription(props.webshopManager.preview));
 const changedSeatString = computed(() => webshop.value ? publicTicket.value.getChangedSeatString(webshop.value, false) : '');
+/** False when the seat was removed from the seating plan after the order */
+const hasSeatOnPlan = computed(() => {
+    const { seat } = publicTicket.value;
+    const id = publicTicket.value.getSeatingPlanId();
+    return !!seat && !!webshop.value?.meta.seatingPlans.find(p => p.id === id)?.getSeat(seat);
+});
 const warnings = computed(() => {
     const warnings: RecordWarning[] = [];
 
@@ -381,7 +400,7 @@ async function saveScan(scanned: boolean) {
         }
     }
     if (!signal.aborted && canShowTicket.value) {
-        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+        close();
     }
 }
 
@@ -400,6 +419,27 @@ const customerRecordCategory = computed(() => {
     const category = webshop.value?.meta.customerSettings.recordCategory;
     return category?.isEnabled(props.order.data) ? category : null;
 });
+
+let seatsView: ComponentWithProperties | null = null;
+
+/** Also closes the seating plan when it is open on top of the ticket. Not with dismiss, because that also closes the scanner. */
+function close() {
+    const isSeatsViewOpen = seatsView !== null && navigationController.value?.components.at(-1) === seatsView;
+    pop({ force: true, count: isSeatsViewOpen ? 2 : 1 })?.catch(reportCaughtException('browser.navigation.pop'));
+}
+
+function showSeats() {
+    // eslint-disable-next-line stamhoofd/async-component-with-properties -- Tickets are also scanned without a connection, so it can't be loaded on demand
+    seatsView = new ComponentWithProperties(ShowSeatsView, {
+        webshop: webshop.value,
+        ticket: publicTicket.value,
+        order: props.order,
+        admin: true,
+        // Only a back button, so closing the plan returns to the ticket
+        allowDismiss: false,
+    });
+    show({ components: [seatsView] }).catch(reportCaughtException('browser.navigation.show'));
+}
 
 function openOrder() {
     present({

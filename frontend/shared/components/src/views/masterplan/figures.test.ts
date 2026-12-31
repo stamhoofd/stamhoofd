@@ -1,7 +1,7 @@
 import { SeatingMasterplanElement, SeatingMasterplanElementType } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
-import { addLinePoint, bendLine, cropElement, fitText, getFigurePath, getLineMiddles, getLinePoints, getSignScale, getUprightAngle, mirrorElement, resizeElement, setLinePoints } from './figures.ts';
+import { addLinePoint, bendLine, cropElement, fitText, getFigurePath, getLineMiddles, getLinePoints, getSignScale, getUprightAngle, mirrorElement, resizeElement, setLinePoints, splitLayers } from './figures.ts';
 
 const createLine = (points: [number, number][]) => {
     const line = SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Line });
@@ -126,4 +126,47 @@ test('an image keeps its shape, also when it becomes very small', () => {
     resizeElement(image, { width: 2, height: 1 });
     expect(image.width / image.height).toBeCloseTo(2);
     expect(image.height).toBeGreaterThan(1);
+});
+
+describe('layers', () => {
+    const { Icon, Image, Line, Rectangle, ShowLights, Text } = SeatingMasterplanElementType;
+    const create = (id: string, type: SeatingMasterplanElementType, properties: Partial<SeatingMasterplanElement> = {}) => SeatingMasterplanElement.create({ id, type, ...properties });
+    const getIds = (elements: SeatingMasterplanElement[]) => Object.fromEntries(Object.entries(splitLayers(elements)).map(([name, layer]) => [name, layer.map(e => e.id)]));
+
+    test('without show lights everything keeps its order', () => {
+        expect(getIds([
+            create('floor plan', Image),
+            create('icon', Icon),
+            create('stage', Rectangle),
+            create('balcony', Line, { overlay: true }),
+            create('logo', Image),
+            create('text', Text, { fixed: true }),
+        ])).toEqual({ background: ['floor plan'], figures: ['icon', 'stage', 'logo', 'text'], lights: [], signs: [], overlay: ['balcony'] });
+    });
+
+    test('show lights shine on all figures, and texts and icons stay above the light', () => {
+        expect(getIds([
+            create('lights', ShowLights),
+            create('floor plan', Image),
+            create('icon', Icon),
+            create('stage', Rectangle),
+            create('balcony', Line, { overlay: true }),
+            create('exit', Icon, { overlay: true }),
+            create('text', Text, { fixed: true }),
+        ])).toEqual({ background: ['floor plan'], figures: ['stage'], lights: ['lights'], signs: ['icon', 'text'], overlay: ['balcony', 'exit'] });
+    });
+});
+
+test('mirrored show lights shine from the other side, and mirroring them twice changes nothing', () => {
+    const createLights = () => SeatingMasterplanElement.create({ id: 'lights', type: SeatingMasterplanElementType.ShowLights, rotation: 20, skew: 10 });
+    const horizontal = createLights();
+    mirrorElement(horizontal, 'horizontal');
+    expect(horizontal).toMatchObject({ mirrored: true, rotation: -20, skew: -10 });
+    mirrorElement(horizontal, 'horizontal');
+    expect(horizontal).toEqual(createLights());
+
+    // The lamps are at the bottom now
+    const vertical = createLights();
+    mirrorElement(vertical, 'vertical');
+    expect(vertical).toMatchObject({ mirrored: true, rotation: 160, skew: -10 });
 });

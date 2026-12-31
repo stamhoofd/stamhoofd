@@ -85,7 +85,7 @@ export class GetEventsEndpoint extends Endpoint<Params, Query, Body, ResponseBod
 
             // todo: detect special search patterns and adjust search filter if needed
             searchFilter = {
-                name: {
+                searchIndex: {
                     $contains: q.search,
                 },
             };

@@ -10,9 +10,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <div class="split-inputs">
-            <STInputBox :title="$t('%1Os')" error-fields="name" :error-box="errors.errorBox">
-                <input ref="firstInput" v-model="name" class="input" type="text" :placeholder="$t('%1Os')" autocomplete="off" enterkeyhint="next">
-            </STInputBox>
+            <TInput v-model="name" :title="$t('%1Os')" :placeholder="$t('%1Os')" error-fields="name" :error-box="errors.errorBox" :autofocus="isNew" enterkeyhint="next" />
 
             <STInputBox v-if="eventTypes.length > 1" error-fields="type" :error-box="errors.errorBox" :title="$t(`%1B`)">
                 <Dropdown v-model="typeId">
@@ -26,9 +24,7 @@
             {{ type.description }}
         </p>
 
-        <STInputBox :title="$t('%6o')" error-fields="meta.description" :error-box="errors.errorBox" class="max">
-            <WYSIWYGTextInput v-model="description" :placeholder="$t('%7Q')" />
-        </STInputBox>
+        <TWYSIWYGTextInput v-model="description" :title="$t('%6o')" :placeholder="$t('%7Q')" error-fields="meta.description" :error-box="errors.errorBox" :validator="errors.validator" class="max" />
 
         <hr>
         <h2>{{ $t('%7R') }}</h2>
@@ -297,11 +293,12 @@ import AgeInput from '#inputs/AgeInput.vue';
 import DateSelection from '#inputs/DateSelection.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import TagIdsInput from '#inputs/TagIdsInput.vue';
+import TInput from '#inputs/TInput.vue';
 import TimeInput from '#inputs/TimeInput.vue';
 import { providePickedPhotos } from '#images/useImageEditor.ts';
 import CropImageButton from '#inputs/CropImageButton.vue';
 import UploadButton from '#inputs/UploadButton.vue';
-import WYSIWYGTextInput from '#inputs/WYSIWYGTextInput.vue';
+import TWYSIWYGTextInput from '#inputs/TWYSIWYGTextInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ImageComponent from '#views/ImageComponent.vue';
@@ -314,6 +311,7 @@ import type { Organization } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Event, EventLocation, EventMeta, ResolutionRequest } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch, watchEffect } from 'vue';
@@ -606,7 +604,7 @@ const description = computed({
     get: () => patched.value.meta.description,
     set: description => addPatch({
         meta: EventMeta.patch({
-            description,
+            description: TranslatedRichText.createPatch(patched.value.meta.description, description),
         }),
     }),
 });
@@ -805,7 +803,7 @@ async function deleteMe() {
         return;
     }
 
-    const confirmationCode = name.value;
+    const confirmationCode = name.value.toString();
 
     await present({
         components: [

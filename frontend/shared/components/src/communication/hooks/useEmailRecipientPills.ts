@@ -90,7 +90,7 @@ function useRecipientFilterObjects(email: () => EmailPreview): RecipientFilterOb
             }
             if (group.type === GroupType.EventRegistration) {
                 const event = loadedActivities.get(id);
-                return { name: event?.name ?? group.settings.name.toString(), icon: 'calendar', image: event?.meta.coverPhoto ?? null };
+                return { name: (event?.name ?? group.settings.name).toString(), icon: 'calendar', image: event?.meta.coverPhoto ?? null };
             }
             const name = group.settings.name.toString();
             const periodName = organization.value && group.periodId !== organization.value.period.period.id ? group.settings.period?.nameShort : null;

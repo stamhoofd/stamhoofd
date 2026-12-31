@@ -311,7 +311,7 @@ export function useRegistrationQuickActions(): QuickActions {
                         leftComponent: RegistrationInvitationThumbnail,
                         leftProps: { event, group: event.group },
                         prefix: $t('%1S3'),
-                        title: $t('%1Mp', { event: event.name }),
+                        title: $t('%1Mp', { event: event.name.toString() }),
                         description,
                         action: () => openEvent({ event, show }),
                     });
@@ -334,7 +334,7 @@ export function useRegistrationQuickActions(): QuickActions {
                             ? { leftComponent: STThumbnail, leftProps: { src: coverPhoto.getPathForSize(36, 36), icon: 'calendar', radius: 'fixed', size: 'large' } }
                             : { illustration: calendarSvg }),
                         prefix: $t('%1SL'),
-                        title: event.webshopId ? event.name : $t('%1Mp', { event: event.name }),
+                        title: event.webshopId ? event.name.toString() : $t('%1Mp', { event: event.name.toString() }),
                         description: Formatter.capitalizeFirstLetter(Formatter.dateRange(event.startDate, event.endDate)),
                         action: () => openEvent({ event, show }),
                     });

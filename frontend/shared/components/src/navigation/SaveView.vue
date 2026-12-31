@@ -62,7 +62,6 @@ import { useNavigationBarStyle } from '@stamhoofd/ui/navigation/navigationBarSty
 import { useIsMobile, useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, getCurrentInstance, onBeforeUpdate, ref, useTemplateRef } from 'vue';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
-import { defineEditorContext } from '../inputs/hooks/useEditorContext';
 import BackButton from './BackButton.vue';
 import LoadingButton from './LoadingButton.vue';
 import STButtonToolbar from './STButtonToolbar.vue';
@@ -117,7 +116,6 @@ const pop = usePop();
 const emit = defineEmits(['save', 'delete']);
 const showCancel = computed(() => !compact && isDestructiveViewAction(props.action) && (canPop.value || canDismiss.value) && props.cancelText !== null);
 const toolbarProps = computed(() => ({ action: props.action, showCancel: showCancel.value, cancelText: props.cancelText, loading: props.loading, disabled: props.disabled }));
-defineEditorContext();
 
 // CMD + S = Save
 useKeyDown((key, modifiers) => {
