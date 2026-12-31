@@ -12,7 +12,7 @@ import {
     SeatMarkings,
     SeatType,
 } from './SeatingPlan.js';
-import { ReleasedVersion, Version } from './Version.js';
+import { Version } from './Version.js';
 
 describe('SeatingPlan', () => {
     describe('getCategoryColor', () => {
@@ -356,7 +356,7 @@ describe('SeatingPlan', () => {
         const decode = (version: number) =>
             SeatingPlanSeat.decode(new ObjectData(seat.encode({ version }), { version }));
         expect(decode(Version).blockWidth).toBe(0.6);
-        expect(decode(ReleasedVersion).blockWidth).toBe(1);
+        expect(decode(433).blockWidth).toBe(1);
     });
 
     test('Older versions do not get the marking they can not read', () => {
@@ -365,7 +365,7 @@ describe('SeatingPlan', () => {
             markings: [SeatMarkings.LimitedMobility],
         });
         const encode = (version: number) => seat.encode({ version }) as { m?: string[] };
-        expect(encode(ReleasedVersion).m ?? []).toEqual([]);
-        expect(encode(ReleasedVersion + 1).m).toEqual(['lm']);
+        expect(encode(433).m ?? []).toEqual([]);
+        expect(encode(434).m).toEqual(['lm']);
     });
 });
