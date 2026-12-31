@@ -136,10 +136,28 @@ test('every seat of the occupancy can be clicked, also when it is occupied', asy
 test('a seat of the occupancy that is scanned later is drawn differently', async () => {
     const middleSeat = ReservedSeat.create({ section: section.id, row: 'A', seat: '2' });
     const { container, rerender } = renderBox(createMasterplan(), { reservedSeats: [middleSeat], onClickSeat: () => {} });
+    // On a small screen both explanations fit next to each other
+    (container as HTMLElement).style.width = '800px';
     const canvas = container.querySelector('canvas')!;
     await expect.poll(() => isDrawn(canvas)).toBe(true);
     await expect.poll(countFrames, { timeout: 10_000 }).toBe(0);
     const before = canvas.toDataURL();
+    const view = container.querySelector<HTMLElement>('.view')!;
+    const legendHeight = () => container.querySelector<HTMLElement>('.legend')!.getBoundingClientRect().height;
+    const height = legendHeight();
+    expect(container.querySelector('[data-testid="scanned-legend"]')).toBeNull();
+
     await rerender({ highlightSeats: [middleSeat] });
     await expect.poll(() => canvas.toDataURL()).not.toBe(before);
+    expect(container.querySelector('[data-testid="scanned-legend"]')).not.toBeNull();
+    // The plan makes room for the larger legend
+    expect(legendHeight()).toBeGreaterThan(height);
+    expect(parseFloat(view.style.getPropertyValue('--legend-height'))).toBeCloseTo(legendHeight(), -1);
+});
+
+test('customers do not see the explanation of scanned seats', async () => {
+    const middleSeat = ReservedSeat.create({ section: section.id, row: 'A', seat: '2' });
+    const { container } = renderBox(createMasterplan(), { reservedSeats: [middleSeat], highlightSeats: [middleSeat], setSeats: () => {} });
+    await expect.poll(() => container.querySelector('[data-testid="occupied-legend"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="scanned-legend"]')).toBeNull();
 });
