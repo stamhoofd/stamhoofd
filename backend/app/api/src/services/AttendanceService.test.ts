@@ -868,9 +868,54 @@ describe('AttendanceService', () => {
                 }),
             ]);
         });
+
+        test('Lists the own events of an organization with a lot of events for others', async () => {
+            const { organization, group } = await init();
+            const other = await createGroup(organization, 'Alten');
+            const { user, member } = await createMember(organization, group, 'Amira');
+            const eventGroup = await new GroupFactory({
+                organization,
+                type: GroupType.EventRegistration,
+            }).create();
+            await new RegistrationFactory({ member, group: eventGroup }).create();
+            // More than the limit, before the own events
+            await Promise.all(
+                Array.from({ length: 200 }, async () => await createEvent(organization, [other])),
+            );
+            const start = {
+                startDate: new Date(Date.now() + 10 * day),
+                endDate: new Date(Date.now() + 11 * day),
+            };
+            const own = [
+                await createEvent(organization, [group], {}, start),
+                await createEvent(organization, null, {}, start),
+                await createEvent(organization, [other], { allowNonMembers: true }, start),
+                await createEvent(organization, [other], {}, { ...start, group: eventGroup }),
+            ];
+
+            const request = Request.get({
+                path: '/user/attendances',
+                host: organization.getApiHost(),
+                headers: await headers(user),
+            });
+            const response = await testServer.test(new GetUserAttendancesEndpoint(), request);
+            expect(response.body.map((a) => a.eventId).sort()).toEqual(own.map((e) => e.id).sort());
+        });
     });
 
     describe('Trust', () => {
+        test('Mentions every account of a new member, because we do not know which one registered them', async () => {
+            const { organization, member, admin, user } = await initNewMember();
+            const other = await new UserFactory({ organization }).create();
+            const placeholder = await new UserFactory({ organization }).create();
+            placeholder.password = null;
+            await placeholder.save();
+            await Member.users.link(member, [other, placeholder]);
+            expect((await getTrust(member.id, admin, organization)).emails).toEqual(
+                [user.email, other.email].sort(),
+            );
+        });
+
         async function initNewMember() {
             const context = await init();
             const known = await createMember(context.organization, context.group, 'Known');

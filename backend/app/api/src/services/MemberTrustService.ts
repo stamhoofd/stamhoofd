@@ -251,7 +251,10 @@ export class MemberTrustService {
                       ? MemberTrustStatus.Trusted
                       : null,
             registeredAt: registeredAt ?? null,
-            email: member.users.find((u) => u.hasAccount())?.email ?? null,
+            emails: member.users
+                .filter((u) => u.hasAccount())
+                .map((u) => u.email)
+                .sort(),
         });
     }
 

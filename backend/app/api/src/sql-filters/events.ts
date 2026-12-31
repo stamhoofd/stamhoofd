@@ -138,6 +138,14 @@ export const eventFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'meta.allowNonMembers',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.allowNonMembers'),
+            type: SQLValueType.JSONBoolean,
+            nullable: true,
+        }),
+    ],
+    [
         'meta.attendanceEnabled',
         createColumnFilter({
             expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceEnabled'),

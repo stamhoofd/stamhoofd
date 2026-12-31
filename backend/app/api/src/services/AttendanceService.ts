@@ -900,12 +900,25 @@ export class AttendanceService {
             return [];
         }
 
+        const groupIds = Formatter.uniqueArray(
+            members.flatMap((m) => m.registrations.map((r) => r.groupId)),
+        );
         const events = await Event.select()
             .where('organizationId', organizationIds)
             .where('endDate', '>', new Date())
             .where(
                 await compileToSQLFilter(
-                    { 'meta.visible': true, 'meta.attendanceEnabled': true },
+                    {
+                        'meta.visible': true,
+                        'meta.attendanceEnabled': true,
+                        // Only decides which events count for the limit. canMemberAnswer decides about each member.
+                        $or: [
+                            { groupIds: null },
+                            { groupIds: { $in: groupIds } },
+                            { groupId: { $in: groupIds } },
+                            { 'meta.allowNonMembers': true },
+                        ],
+                    },
                     eventFilterCompilers,
                 ),
             )

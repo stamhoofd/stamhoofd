@@ -20,6 +20,7 @@ import {
     AuditLogSource,
     AuditLogType,
     CreateOrganization,
+    OrganizationMetaData,
     OrganizationPackages,
     Permissions,
     SignupResponse,
@@ -114,6 +115,10 @@ export class CreateOrganizationEndpoint extends Endpoint<Params, Query, Body, Re
         organization.meta = request.body.organization.meta;
         // Packages are paid for and only set by the billing system
         organization.meta.packages = OrganizationPackages.create({});
+        // Only validated when they are changed in the settings
+        const { eventTypes, platformEventTypes } = OrganizationMetaData.create({});
+        organization.meta.eventTypes = eventTypes;
+        organization.meta.platformEventTypes = platformEventTypes;
         // Only set after the credentials were checked by UitpasService
         organization.meta.uitpasClientCredentialsStatus =
             UitpasClientCredentialsStatus.NotConfigured;

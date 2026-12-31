@@ -35,10 +35,13 @@ const emit = defineEmits<{
 
 const name = computed(() => props.member.patchedMember.details.firstName);
 const introduction = computed(() => {
-    const { registeredAt, email } = props.trust.details!;
+    const { registeredAt, emails } = props.trust.details!;
     const date = Formatter.date(registeredAt!);
-    return email
-        ? $t('{name} werd online ingeschreven op {date} met {email}.', { name: name.value, date, email })
+    if (emails.length > 1) {
+        return $t('{name} werd online ingeschreven op {date}. Gekoppelde accounts: {emails}.', { name: name.value, date, emails: Formatter.joinLast(emails, ', ', ' ' + $t('en') + ' ') });
+    }
+    return emails.length
+        ? $t('{name} werd online ingeschreven op {date} met {email}.', { name: name.value, date, email: emails[0] })
         : $t('{name} werd online ingeschreven op {date}.', { name: name.value, date });
 });
 

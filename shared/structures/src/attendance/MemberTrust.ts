@@ -1,4 +1,5 @@
 import {
+    ArrayDecoder,
     AutoEncoder,
     BooleanDecoder,
     DateDecoder,
@@ -38,9 +39,9 @@ export class MemberTrustDetails extends AutoEncoder {
     @field({ decoder: DateDecoder, nullable: true })
     registeredAt: Date | null = null;
 
-    /** Email address of the account that registered the member */
-    @field({ decoder: StringDecoder, nullable: true })
-    email: string | null = null;
+    /** Email addresses of the accounts of the member. We don't know which one of them registered the member. */
+    @field({ decoder: new ArrayDecoder(StringDecoder) })
+    emails: string[] = [];
 }
 
 export class MemberTrustRequest extends AutoEncoder {

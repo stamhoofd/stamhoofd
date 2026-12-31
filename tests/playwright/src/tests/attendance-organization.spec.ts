@@ -376,7 +376,7 @@ test.describe('Attendance', () => {
         const checkout = page.getByTestId('save-view');
         await expect(checkout).toContainText('Mats');
         // Nothing changes until it is confirmed
-        await page.keyboard.press('Escape');
+        await checkout.getByRole('button', { name: 'Annuleren' }).click();
         await expect(checkout).toHaveCount(0);
         expect(await getTrust(mats)).toBeNull();
 
