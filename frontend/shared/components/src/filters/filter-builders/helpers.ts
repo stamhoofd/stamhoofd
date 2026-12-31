@@ -75,14 +75,8 @@ export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValu
         wrapFilter: (f: StamhoofdFilter) => {
             const choices = Array.isArray(f) ? f : [f];
 
-            const filters: StamhoofdFilter[] = [];
-
-            for (const choice of choices) {
-                const option = options.find(o => o.value === choice);
-                if (option) {
-                    filters.push(option.filter);
-                }
-            }
+            // In the order of the options, so the same choices always build the same filter
+            const filters = options.filter(option => choices.includes(option.value)).map(option => option.filter);
 
             if (filters.length === 0) {
                 return null;
@@ -101,11 +95,22 @@ export function simpleMultipleChoiceFilterFactory<T extends StamhoofdCompareValu
             };
         },
         unwrapFilter: (f: StamhoofdFilter): StamhoofdFilter | null => {
-            for (const option of options) {
-                const forms = option.legacyFilter ? [option.filter, option.legacyFilter] : [option.filter];
+            const readOption = (filter: StamhoofdFilter) => options.find(({ filter: current, legacyFilter }) => {
+                return [current, ...(legacyFilter ? [legacyFilter] : [])].some((form) => {
+                    const { match, leftOver } = unwrapFilter(filter, form);
+                    return match && !leftOver;
+                });
+            });
 
-                if (forms.some(form => unwrapFilter(f, form).match)) {
-                    return [option.value];
+            const option = readOption(f);
+            if (option) {
+                return [option.value];
+            }
+
+            if (!isAnd && typeof f === 'object' && f !== null && '$or' in f && Object.keys(f).length === 1 && Array.isArray(f.$or)) {
+                const chosen = f.$or.map(readOption);
+                if (chosen.length && chosen.every(option => option !== undefined)) {
+                    return chosen.map(option => option.value);
                 }
             }
 

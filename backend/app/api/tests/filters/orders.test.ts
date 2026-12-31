@@ -756,6 +756,18 @@ describe('Order filters (in-memory vs backend SQL parity)', () => {
             await expectFilter({ timeSlotStartTime: { $lt: 12 * 60 } }, [morning, without]);
             await expectFilter({ timeSlotEndTime: { $gt: 12 * 60 } }, [evening]);
             await expectFilter({ timeSlotEndTime: { $lt: 12 * 60 } }, [morning, without]);
+
+            // Chosen time slots
+            const chosenMorning: StamhoofdFilter = {
+                $and: [{ timeSlotStartTime: 9 * 60 }, { timeSlotEndTime: 11 * 60 }],
+            };
+            const chosenEvening: StamhoofdFilter = {
+                $and: [{ timeSlotStartTime: 18 * 60 }, { timeSlotEndTime: 20 * 60 }],
+            };
+            await expectFilter(chosenMorning, [morning]);
+            await expectFilter({ $or: [chosenMorning, chosenEvening] }, [morning, evening]);
+            await expectFilter({ $not: chosenMorning }, [evening, without]);
+            await expectFilter({ $not: { $or: [chosenMorning, chosenEvening] } }, [without]);
         });
     });
 
