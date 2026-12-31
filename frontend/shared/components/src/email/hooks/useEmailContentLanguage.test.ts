@@ -470,14 +470,20 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         ['fails', () => undefined],
     ])('keeps what is typed while a translation is running that %s', async (_, getBody) => {
         vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const during: unknown[] = [];
         const { email, hook, editor } = createEditorHook((language) => {
             editor.commands.setContent('<p>Hallo daar</p>');
+            editor.commands.setTextSelection(3);
+            // Already stored, for the auto save and the warning when the view is closed
+            during.push(email.value.json);
             return getBody(language);
         });
         await hook.translateToOtherLanguages();
 
         expect(editor.getText()).toBe('Hallo daar');
-        expect(email.value.json.content[0].content[0].text).toBe('Hallo daar');
+        expect(editor.state.selection.from).toBe(3);
+        expect(during).toEqual([editor.getJSON(), editor.getJSON()]);
+        expect(email.value.json).toEqual(editor.getJSON());
         vi.restoreAllMocks();
         editor.destroy();
     });

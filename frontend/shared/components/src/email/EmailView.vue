@@ -26,7 +26,7 @@
                 </UploadFileButton>
 
                 <hr v-if="canOpenTemplates">
-                <button v-if="canOpenTemplates" v-tooltip="$t('%ab')" class="button icon email-template" type="button" @click="openTemplates" />
+                <button v-if="canOpenTemplates" v-tooltip="$t('%ab')" class="button icon email-template" type="button" :disabled="contentLanguage.switching.value" @click="openTemplates" />
             </template>
 
             <!-- List -->
@@ -1006,7 +1006,8 @@ const canOpenTemplates = computed(() => {
 
 async function openTemplates() {
     const type = email.value?.getTemplateType();
-    if (!type) {
+    if (!type || contentLanguage.switching.value) {
+        // A template would be mixed up with the translations that are being made
         return;
     }
 
