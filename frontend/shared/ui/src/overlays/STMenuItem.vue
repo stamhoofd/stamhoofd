@@ -7,6 +7,7 @@
         :aria-selected="active"
         :aria-checked="check ? checked : undefined"
         :aria-disabled="disabled || undefined"
+        :aria-description="infoDescription"
         :data-active="active && menu?.showsActive.value ? '' : undefined"
         :data-disabled="disabled ? '' : undefined"
         :data-pressed="pressed ? '' : undefined"
@@ -29,6 +30,7 @@
                     <mark v-if="part.match">{{ part.text }}</mark>
                     <template v-else>{{ part.text }}</template>
                 </template>
+                <template v-if="detail">{{ ' ' }}<span class="detail">{{ detail }}</span></template>
             </span>
             <span v-if="description" class="description">{{ description }}</span>
         </span>
@@ -37,6 +39,12 @@
         <span v-if="$slots.right" class="right">
             <slot name="right" />
         </span>
+        <!-- Enter and space choose the item, and arrow right opens the information -->
+        <span v-if="infoLabel" class="info" @click.stop @pointerdown.stop>
+            <STButton variant="icon" icon="info-circle" size="small" :label="infoLabel" :touch-area="{}" v-bind="{ tabindex: -1 }" @click="showInfo" />
+        </span>
+        <!-- Keeps the info buttons of all items below each other -->
+        <span v-if="infoLabel && check === 'checkmark' && !checked" class="checkmark-space" />
         <STIcon v-if="check === 'checkmark' && checked" class="checkmark" name="success-line" size="small" variant="primary" />
         <span v-if="arrow" class="arrow">
             <STIcon name="arrow-right-small" size="small" />
@@ -46,6 +54,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
+import STButton from '../actions/STButton.vue';
 import { usePressed } from '../hooks/usePressed.ts';
 import STCheckbox from '../inputs/STCheckbox.vue';
 import STIcon from '../typography/STIcon.vue';
@@ -56,6 +65,8 @@ const props = defineProps<{
     label: string;
     /** Smaller gray text below the label, e.g. the date of an event. Wraps like the label. */
     description?: string;
+    /** A few words in smaller gray text after the label, e.g. the ages of an age group. */
+    detail?: string;
     /** Marks every occurrence of this text in the label, e.g. the search query. */
     highlight?: string;
     /**
@@ -73,6 +84,10 @@ const props = defineProps<{
     /** An arrow on the right: the item opens another view. */
     arrow?: boolean;
     disabled?: boolean;
+    /** Shows an info button before the checkmark with this accessible name, that emits `info`. With a mouse, the button only shows on the item below the mouse. */
+    infoLabel?: string;
+    /** What the info button tells in short, for screen readers. */
+    infoDescription?: string;
     /** Identifies the item when the list renders it again, e.g. after a new search query, so going back to the menu selects the item that opened the next view. */
     value?: string;
 }>();
@@ -80,6 +95,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     /** A click, or Enter or space while the item is selected. A checkmark item that is already checked submits the STMenu instead. */
     click: [];
+    /** A click on the info button, or arrow right while the item is selected. */
+    info: [];
 }>();
 
 defineSlots<{
@@ -137,6 +154,13 @@ function activate() {
     }
 }
 
+function showInfo() {
+    if (!props.disabled) {
+        menu?.select(id);
+        emit('info');
+    }
+}
+
 function onClick() {
     if (props.disabled) {
         return;
@@ -171,6 +195,7 @@ onMounted(() => {
         value: () => props.value,
         submits: () => props.check === 'checkmark' && props.checked,
         activate,
+        showInfo: () => props.infoLabel ? showInfo : null,
     }) ?? null;
 });
 onBeforeUnmount(() => {
@@ -266,6 +291,20 @@ onBeforeUnmount(() => {
         flex-direction: column;
         min-width: 0;
 
+        // Moves to the next line as a whole
+        .detail {
+            display: inline-block;
+            color: $color-gray-text;
+            font-size: 12px;
+            // Keeps the row as high as one without a detail
+            line-height: 16px;
+
+            // The label is larger here, see %style-context-menu-item
+            @media (max-width: 450px) {
+                font-size: 13px;
+            }
+        }
+
         // A long label or description wraps, so it stays readable in a narrow menu
         > .label,
         > .description {
@@ -288,6 +327,26 @@ onBeforeUnmount(() => {
             font-weight: $font-weight-default;
             line-height: 16px;
         }
+    }
+
+    > .info {
+        display: flex;
+        flex: none;
+
+        // Keeps its room, so the label does not wrap differently on hover
+        @media (hover: hover) and (pointer: fine) {
+            opacity: 0;
+        }
+    }
+
+    &:hover > .info,
+    &[data-active] > .info {
+        opacity: 1;
+    }
+
+    > .checkmark-space {
+        flex: none;
+        width: 16px;
     }
 
     > .count {

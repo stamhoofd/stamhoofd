@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
-import { belgium, france, netherlands, paymentLogo } from '../../tests/sampleImages.ts';
+import { belgium, france, givers, jonggivers, kapoenen, leiding, netherlands, paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import { withNavigation } from '../../tests/withNavigation.ts';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
+import type { DropdownOption } from './DropdownOption.ts';
 import STDropdown from './STDropdown.vue';
 import STFilterPill from './STFilterPill.vue';
+import STInputBox from './STInputBox.vue';
 
 const meta = {
     title: 'Inputs/STDropdown',
@@ -37,6 +39,8 @@ const meta = {
                     '### Opties met een beschrijving of icoon',
                     '',
                     'Geef `options` mee in plaats van `<option>`-elementen. Ze openen dan in een menu, of in een bottom sheet op een telefoon, in plaats van in de native keuzelijst. Dit werkt enkel in de standaard variant; de pill gebruikt altijd `<option>`-elementen.',
+                    '',
+                    'De `description` staat standaard enkel in het menu. Moet er ook iets zichtbaar blijven als het menu gesloten is, geef dan een `detail` van enkele woorden mee, bv. de leeftijden van een leeftijdsgroep. `section` groepeert de opties in het menu. Met `descriptionInDetails` staan de beschrijvingen niet in het menu: een infoknop opent dan een detailweergave met de beschrijving en een knop "Toepassen". Met een muis verschijnt die knop pas als je over de optie beweegt. Een gevolg waar de gebruiker op moet letten, hoort niet in `detail` maar in een `STMessageBox` onder het veld.',
                     '',
                     '`label` is altijd de toegankelijke naam. `variant` kies je één keer: hij kan niet wijzigen nadat de dropdown getoond is.',
                 ].join('\n'),
@@ -138,6 +142,92 @@ export const WithOptions: Story = {
         setup: () => ({ args, value: ref(args.modelValue) }),
         template: '<div style="display: flex;"><STDropdown v-bind="args" v-model="value" /></div>',
     }),
+};
+
+/** The detail of the chosen option stays visible in the closed dropdown. The menu shows it too, with the description. */
+export const WithDetail: Story = {
+    args: {
+        modelValue: 'middle',
+        label: 'Leeftijdsgroep',
+        width: 'full',
+        options: [
+            { value: null, label: 'Geen' },
+            { value: 'youngest', label: 'Jongsten', detail: '6 tot 7 jaar', description: 'Eerste leerjaar' },
+            { value: 'middle', label: 'Middengroep', detail: '8 tot 10 jaar', description: 'Tweede tot vierde leerjaar' },
+            { value: 'volunteers', label: 'Vrijwilligers', detail: 'Vanaf 18 jaar', description: 'Voor wie af en toe meehelpt' },
+        ],
+    },
+    render: args => ({
+        components: { STDropdown, STInputBox },
+        setup: () => ({ args, value: ref(args.modelValue) }),
+        template: `
+            <STInputBox v-slot="{ id }" :label="args.label">
+                <STDropdown v-bind="args" :id="id" v-model="value" />
+            </STInputBox>`,
+    }),
+};
+
+const automatic = 'Automatische aansluiting';
+const notAutomatic = 'Geen automatische aansluiting';
+
+/** Every combination that changes the look: image, detail, description (short, long, none), a long label and the section. */
+const ageGroups: DropdownOption[] = [
+    { value: 'kapoenen', label: 'Kapoenen', detail: '6-7 jaar', description: 'Eerste en tweede leerjaar', image: kapoenen, section: `${automatic}: Volledig jaar` },
+    { value: 'welpen', label: 'Welpen', detail: '8-10 jaar', description: 'Derde tot vijfde leerjaar', image: welpen, section: `${automatic}: Volledig jaar` },
+    { value: 'jonggivers', label: 'Jonggivers', detail: '11-13 jaar', image: jonggivers, section: `${automatic}: Volledig jaar` },
+    { value: 'givers', label: 'Givers, met een lange naam die niet in het veld past', detail: '14-16 jaar', image: givers, section: `${automatic}: Volledig jaar` },
+    { value: 'leiding', label: 'Leiding', detail: 'Vanaf 18 jaar', description: 'Voor wie wekelijks leiding geeft', image: leiding, section: `${automatic}: Begeleiders` },
+    { value: 'helpers', label: 'Helpers', description: 'Voor wie af en toe meehelpt bij activiteiten of op kamp, maar niet wekelijks aanwezig is. Sluit hen zelf aan als ze meegaan op kamp.', section: notAutomatic },
+    { value: 'kennismaking', label: 'Kennismaking', detail: '6 jaar', section: notAutomatic },
+    { value: null, label: 'Geen aansluiting of verzekering', description: 'Deze groep wordt niet aangesloten bij Stamhoofd', section: notAutomatic },
+];
+
+/**
+ * The menu leaves out the descriptions. The info button (on hover with a mouse, or arrow right) opens the description.
+ * The sections show which options have the same consequence.
+ */
+export const DescriptionInDetails: Story = {
+    args: {
+        modelValue: 'welpen',
+        label: 'Aansluiting/verzekering',
+        width: 'full',
+        descriptionInDetails: true,
+        options: ageGroups,
+    },
+    render: WithDetail.render,
+};
+
+/** With one kind of membership, its name adds nothing to the title of the section. */
+export const DescriptionInDetailsOneKind: Story = {
+    args: {
+        ...DescriptionInDetails.args,
+        options: ageGroups.map(option => ({ ...option, section: option.section?.split(':')[0] })),
+    },
+    render: WithDetail.render,
+};
+
+/** When no option has an image, the menu keeps no room for one. */
+export const DescriptionInDetailsWithoutImages: Story = {
+    args: {
+        ...DescriptionInDetails.args,
+        options: ageGroups.map(option => ({ ...option, image: undefined })),
+    },
+    render: WithDetail.render,
+};
+
+export const DescriptionInDetailsNoneChosen: Story = {
+    args: { ...DescriptionInDetails.args, modelValue: null },
+    render: WithDetail.render,
+};
+
+/** Without enough room, the label is cut off and the detail stays visible. */
+export const WithDetailLongText: Story = {
+    args: {
+        ...WithDetail.args,
+        modelValue: 'long',
+        options: [{ value: 'long', label: 'Begeleiding van de jongste leden', detail: 'Vanaf 18 jaar' }],
+    },
+    render: WithDetail.render,
 };
 
 /** Only the icon of the chosen option, for a narrow dropdown next to another field. Its text shows in the menu. */

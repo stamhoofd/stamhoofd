@@ -13,6 +13,8 @@ export type MenuItemRegistration = {
     /** True for a checkmark item that is already checked: choosing it again submits the menu. */
     submits: () => boolean;
     activate: () => void;
+    /** Opens more information about the item, or null when it has none. */
+    showInfo: () => (() => void) | null;
 };
 
 export type MenuFieldRegistration = {

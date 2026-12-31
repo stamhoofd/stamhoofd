@@ -318,6 +318,107 @@ test('shows the image of an option in the menu and in the closed dropdown, and t
     expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withImage.querySelector('.label')!.getBoundingClientRect().left);
 });
 
+test('the detail of an option shows in the closed dropdown and in the menu, and is part of the accessible name', async () => {
+    const { screen, value } = renderOptions({ options: [{ ...options[0], detail: 'Hoofdprofiel' }, options[1]] });
+    const trigger = screen.getByRole('button', { name: 'Profiel: Demovereniging, Hoofdprofiel' });
+    await expect.element(trigger.getByText('Hoofdprofiel')).toBeVisible();
+
+    await trigger.click();
+    await expect.element(getMenu().getByText('www.demovereniging.be')).toBeVisible();
+    await expect.element(getMenu().getByText('Hoofdprofiel')).toBeVisible();
+
+    value.value = 'webshop';
+    await expect.element(screen.getByRole('button', { name: 'Profiel: Webshop', exact: true })).toBeInTheDocument();
+    expect(screen.container.querySelector('.trigger-detail')).toBeNull();
+});
+
+test('options with a section are grouped below its title, and the keyboard follows the order on the screen', async () => {
+    const { value, trigger } = renderOptions({ options: [
+        { value: 'main', label: 'Demovereniging', section: 'Actief' },
+        { value: 'old', label: 'Oude website', section: 'Geblokkeerd' },
+        { value: 'webshop', label: 'Webshop', section: 'Actief' },
+    ] });
+    await trigger.click();
+    await expect.element(getMenu().getByRole('group', { name: 'Actief' }).getByRole('option')).toHaveLength(2);
+    await expect.element(getMenu().getByRole('group', { name: 'Geblokkeerd' }).getByRole('option')).toHaveLength(1);
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect.poll(() => value.value).toBe('webshop');
+});
+
+test('the label is cut off before the detail', async () => {
+    await import('@stamhoofd/scss/components/inputs.scss');
+    const { screen } = renderOptions({ options: [{ ...options[0], label: 'Een label dat nooit in het veld past', detail: '8-10 jaar' }], style: 'display: block; width: 220px' });
+    const trigger = screen.getByRole('button', { name: 'Profiel: Een label dat nooit in het veld past, 8-10 jaar' });
+    const isCutOff = (selector: string) => {
+        const element = trigger.element().querySelector<HTMLElement>(selector)!;
+        return element.scrollWidth > element.clientWidth;
+    };
+    await expect.poll(() => isCutOff('.trigger-label')).toBe(true);
+    expect(isCutOff('.trigger-detail')).toBe(false);
+    expect(trigger.element().getBoundingClientRect().height).toBe(38);
+});
+
+const optionsWithDetails = [options[0], options[1], { value: 'old', label: 'Oude website' }];
+
+test('descriptionInDetails hides the description in the menu, and only options with one have an info button', async () => {
+    const { value, trigger } = renderOptions({ descriptionInDetails: true, options: optionsWithDetails });
+    await trigger.click();
+    const items = getMenu().getByRole('option');
+    await expect.element(items).toHaveLength(3);
+    expect(getMenu().getByText('webshop.demovereniging.be').query()).toBeNull();
+    expect(items.nth(1).element().getAttribute('aria-description')).toBe('webshop.demovereniging.be');
+    expect(items.nth(1).element().querySelector('button')).not.toBeNull();
+    expect(items.nth(2).element().querySelector('button')).toBeNull();
+
+    // The item itself still chooses the option
+    await getMenu().getByText('Webshop').click();
+    expect(value.value).toBe('webshop');
+    await expect.element(getMenu()).not.toBeInTheDocument();
+});
+
+test('the info button opens the details without choosing the option, and the button in the details chooses it', async () => {
+    const { value, trigger } = renderOptions({ descriptionInDetails: true, options: optionsWithDetails });
+    await trigger.click();
+    await expect.element(getMenu().getByRole('option')).toHaveLength(3);
+    (getMenu().getByRole('option').nth(1).element().querySelector('button') as HTMLButtonElement).click();
+
+    await expect.element(page.getByText('webshop.demovereniging.be')).toBeVisible();
+    expect(value.value).toBe('main');
+    await page.getByRole('button', { name: 'Toepassen' }).click();
+    await expect.poll(() => value.value).toBe('webshop');
+    await expect.element(page.getByText('webshop.demovereniging.be')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Profiel: Webshop' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the details show the detail next to the label, without a separator', async () => {
+    const { trigger } = renderOptions({ descriptionInDetails: true, options: [options[0], { ...options[1], detail: '8-10 jaar' }] });
+    await trigger.click();
+    await expect.element(getMenu().getByRole('option').nth(1)).toHaveTextContent(/^Webshop 8-10 jaar$/);
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}');
+    const label = page.getByRole('group', { name: 'Webshop' }).getByText('Webshop', { exact: false }).first();
+    await expect.element(label).toHaveTextContent(/^Webshop 8-10 jaar$/);
+});
+
+test('arrow right opens the details, arrow left goes back to the same option, and Enter in the details chooses it', async () => {
+    const { value, trigger } = renderOptions({ descriptionInDetails: true, options: optionsWithDetails });
+    await trigger.click();
+    await expect.element(getMenu().getByRole('option')).toHaveLength(3);
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}');
+    const details = page.getByRole('group', { name: 'Webshop' });
+    await expect.element(details).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(getMenu().getByRole('option', { name: 'Webshop' })).toHaveAttribute('aria-selected', 'true');
+    await expect.element(details).not.toBeInTheDocument();
+    expect(value.value).toBe('main');
+
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(details).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => value.value).toBe('webshop');
+    await expect.element(details).not.toBeInTheDocument();
+});
+
 test('an icon-only dropdown shows its text in the menu and keeps it as its accessible name', async () => {
     const { screen, trigger } = renderOptions({ iconOnly: true, options: [{ ...options[0], icon: 'success' }, options[1]] });
     await expect.element(trigger).toHaveTextContent('');

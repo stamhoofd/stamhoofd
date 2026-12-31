@@ -15,7 +15,7 @@
                 class="input trigger"
                 aria-haspopup="listbox"
                 :aria-expanded="open"
-                :aria-label="[label, selected?.label ?? placeholder].filter(Boolean).join(': ') || undefined"
+                :aria-label="[label, selectedName].filter(Boolean).join(': ') || undefined"
                 :name="name"
                 :disabled="disabled"
                 :data-testid="dataTestid"
@@ -26,7 +26,10 @@
                 <img v-if="selected?.flag" class="flag" :src="selected.flag" alt="">
                 <STThumbnail v-else-if="selected?.image" :src="selected.image" :icon="selected.icon" :size="size === 'small' ? 'small' : 'medium'" />
                 <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
-                <span v-if="!iconOnly || !selected?.icon" class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
+                <span v-if="!iconOnly || !selected?.icon" class="trigger-text">
+                    <span class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
+                    <span v-if="!iconOnly && selected?.detail" class="trigger-detail">{{ selected.detail }}</span>
+                </span>
             </button>
             <!-- A browser can only fill in a select, and skips it when it is not displayed -->
             <select v-if="autocomplete" v-model="mappedValue" class="autofill" :autocomplete="autocomplete" :disabled="disabled" tabindex="-1" aria-hidden="true">
@@ -40,7 +43,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 import { usePositionableSheet } from '../overlays/usePositionableSheet.ts';
 import STIcon from '../typography/STIcon.vue';
@@ -83,6 +86,11 @@ const props = withDefaults(defineProps<{
     iconOnly?: boolean;
     /** Shows a search field above the `options`, for a long list such as countries. */
     searchable?: boolean;
+    /**
+     * Leaves the descriptions out of the menu. An info button on the option then opens a view
+     * with the description and a button to choose the option. For descriptions that only some users need.
+     */
+    descriptionInDetails?: boolean;
     /** Text while the value is none of the `options`. */
     placeholder?: string;
 }>(), {
@@ -98,6 +106,7 @@ const props = withDefaults(defineProps<{
     options: undefined,
     iconOnly: false,
     searchable: false,
+    descriptionInDetails: false,
     placeholder: undefined,
 });
 
@@ -112,6 +121,7 @@ const { presentPositionableSheet } = usePositionableSheet();
 const trigger = useTemplateRef('trigger');
 const open = ref(false);
 const selected = computed(() => props.options?.find(option => option.value === model.value));
+const selectedName = computed(() => selected.value ? [selected.value.label, selected.value.detail].filter(Boolean).join(', ') : props.placeholder);
 
 async function show(event: MouseEvent) {
     if (open.value) {
@@ -128,6 +138,9 @@ async function show(event: MouseEvent) {
         chooseHandler: (option: DropdownOption) => {
             model.value = option.value;
         },
+    });
+    const sheet = new ComponentWithProperties(NavigationController, {
+        root: menu,
         // Before the menu takes the focus, see onBlur
         onVnodeBeforeMount: () => {
             open.value = true;
@@ -137,7 +150,7 @@ async function show(event: MouseEvent) {
             emitMissedBlur().catch(console.error);
         },
     });
-    await presentPositionableSheet(event, { components: [menu] }, { width: 320, padding: 6, align: props.iconOnly ? 'end' : 'start' });
+    await presentPositionableSheet(event, { components: [sheet] }, { width: 320, padding: 6, align: props.iconOnly ? 'end' : 'start' });
 }
 
 let missedBlur: Event | null = null;
@@ -249,6 +262,14 @@ if (props.variant === 'pill') {
         pointer-events: none;
     }
 
+    .trigger-text {
+        display: flex;
+        flex: 1 1 0;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+    }
+
     .trigger-label {
         min-width: 0;
         overflow: hidden;
@@ -257,6 +278,17 @@ if (props.variant === 'pill') {
         &.placeholder {
             color: $color-gray-5;
         }
+    }
+
+    // Stays visible after a long label, which is cut off first
+    .trigger-detail {
+        flex: none;
+        max-width: 60%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: $color-gray-text;
+        font-size: 13px;
     }
 }
 
