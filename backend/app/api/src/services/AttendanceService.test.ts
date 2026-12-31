@@ -916,12 +916,44 @@ describe('AttendanceService', () => {
             { registeredDaysAgo: 80, trusted: false },
             { registeredDaysAgo: 100, trusted: true },
             // Registered in an earlier period that ended when the current registration started, or before that
-            { registeredDaysAgo: 40, previous: [200, 40], trusted: true },
-            { registeredDaysAgo: 40, previous: [200, 50], trusted: false },
+            { registeredDaysAgo: 40, previous: [110, 40], trusted: true },
+            { registeredDaysAgo: 40, previous: [110, 50], trusted: false },
             { registeredDaysAgo: 40, previous: [60, 40], trusted: false },
+            // Once trusted, a member stays trusted
+            { registeredDaysAgo: 40, previous: [200, 50], trusted: true },
+            { registeredDaysAgo: 1, previous: [290, 190], trusted: true },
+            // Except after an administrator unsubscribed them, also before trust existed
+            { registeredDaysAgo: 40, previous: [200, 50], isUnsubscribed: true, trusted: false },
+            { registeredDaysAgo: 100, previous: [200, 150], isUnsubscribed: true, trusted: true },
+            // Their period ended before it
+            {
+                registeredDaysAgo: 40,
+                previous: [200, 50, 60],
+                isUnsubscribed: true,
+                trusted: false,
+            },
+            // Only memberships count
+            ...[GroupType.EventRegistration, GroupType.WaitingList].map((type) => ({
+                registeredDaysAgo: 40,
+                previous: [200, 50],
+                type,
+                trusted: false,
+            })),
         ])(
-            'Members are trusted after three months without interruption: %j',
-            async ({ registeredDaysAgo, previous, trusted }) => {
+            'Members are trusted once they were registered for three months without interruption: %j',
+            async ({
+                registeredDaysAgo,
+                previous,
+                isUnsubscribed = false,
+                type = GroupType.Membership,
+                trusted,
+            }: {
+                registeredDaysAgo: number;
+                previous?: number[];
+                isUnsubscribed?: boolean;
+                type?: GroupType;
+                trusted: boolean;
+            }) => {
                 const { organization, group, event } = await initNewMember();
                 const { user, member } = await createMember(organization, group, 'Amira', {
                     registeredDaysAgo,
@@ -930,13 +962,20 @@ describe('AttendanceService', () => {
                     const period = await new RegistrationPeriodFactory({
                         organization,
                         startDate: new Date(Date.now() - 300 * day),
-                        endDate: new Date(Date.now() - previous[1] * day),
+                        endDate: new Date(
+                            Date.now() -
+                                (previous[2] ?? (isUnsubscribed ? 0.5 : previous[1])) * day,
+                        ),
                     }).create();
                     const oldGroup = await createGroup(organization, 'Vorig jaar');
                     oldGroup.periodId = period.id;
+                    oldGroup.type = type;
                     await oldGroup.save();
                     const old = await new RegistrationFactory({ member, group: oldGroup }).create();
                     old.registeredAt = new Date(Date.now() - previous[0] * day);
+                    if (isUnsubscribed) {
+                        old.deactivatedAt = new Date(Date.now() - previous[1] * day);
+                    }
                     await old.save();
                 }
                 expect((await getForMember(event.id, user, organization)).visibility).toBe(
@@ -2318,6 +2357,9 @@ describe('AttendanceService', () => {
             [3, null, 'nobody', 3],
             [3, null, 'base', 3],
             [null, 3, 'other', 3],
+            // Registered again after it
+            [3, null, 'both', 3],
+            [null, 3, 'both', 3],
             // The last time counts
             [2, 3, 'nobody', 2],
             [3, 2, 'nobody', 2],
@@ -2330,12 +2372,12 @@ describe('AttendanceService', () => {
                 const { organization, group } = await init();
                 const base = await createMember(
                     organization,
-                    registered === 'base' ? group : null,
+                    ['base', 'both'].includes(registered) ? group : null,
                     'Amira',
                 );
                 const other = await createMember(
                     organization,
-                    registered === 'other' ? group : null,
+                    ['other', 'both'].includes(registered) ? group : null,
                     'Amira',
                 );
                 for (const [{ member }, daysAgo] of [
@@ -2365,6 +2407,29 @@ describe('AttendanceService', () => {
                 ).toEqual(expected === null ? [] : [[base.member.id, expected]]);
             },
         );
+
+        test('Merging with a new registration does not bring back the trust of before an unsubscribe', async () => {
+            const { organization, group, admin } = await init();
+            const old = await createMember(organization, group, 'Amira', {
+                registeredDaysAgo: 200,
+            });
+            const event = await createEvent(organization, [group]);
+            old.registration!.deactivatedAt = new Date(Date.now() - 30 * day);
+            await old.registration!.save();
+            await MemberTrustService.onUnsubscribedByAdmin(
+                [old.member.id],
+                organization.id,
+                admin.id,
+            );
+            const { user, member } = await createMember(organization, group, 'Amira', {
+                registeredDaysAgo: 1,
+            });
+
+            await mergeTwoMembers(member, (await Member.getByID(old.member.id))!);
+            expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                AttendeesVisibility.NotTrusted,
+            );
+        });
 
         test('Merging members keeps the recorded result, the last answer and a declined trust', async () => {
             const { organization, group, admin } = await init();

@@ -21,8 +21,8 @@ const maximumGap = 24 * 60 * 60 * 1000;
  * Everyone can register online, so a new member has to be trusted before they see the names and pictures of other
  * (often minor) members. A member who is registered now is trusted by an organization when:
  * - it stored that: an administrator registered or confirmed them, or they were a member before this existed
- * - or they are registered for at least three months without interruption, counted again after an administrator
- *   unsubscribed them
+ * - or they were once registered for at least three months without interruption, also in an earlier period. That starts
+ *   again when an administrator unsubscribes them
  *
  * When an administrator declined a member, only an administrator can trust them again. Always per organization:
  * otherwise someone could create an own organization, confirm themselves there and look inside another one.
@@ -83,17 +83,20 @@ export class MemberTrustService {
     }
 
     /**
-     * Since when these members are registered without interruption, by member id. Also counts registrations that ended,
-     * and those of groups that were deleted afterwards.
+     * The members who were once registered for three months without interruption. Also counts registrations that ended, and
+     * those of groups that were deleted afterwards. Starts again when an administrator ended the last registration: a period
+     * that ends, or a move to another group, doesn't do that.
+     *
+     * @param countFrom from when registrations count, by member id. All of them for a member who is not in it.
      */
-    private static async getRegisteredSince(
+    private static async getLongRegistered(
         memberIds: string[],
         organizationId: string,
         now: Date,
-    ): Promise<Map<string, Date>> {
-        const result = new Map<string, Date>();
+        countFrom: Map<string, Date>,
+    ): Promise<string[]> {
         if (memberIds.length === 0) {
-            return result;
+            return [];
         }
         const registrations = await Registration.select()
             .where('memberId', memberIds)
@@ -113,6 +116,7 @@ export class MemberTrustService {
             .map((registration) => {
                 const group = groups.find((g) => g.id === registration.groupId);
                 const ends = [
+                    now,
                     periodEnds.get(registration.periodId),
                     registration.deactivatedAt,
                     group?.deletedAt,
@@ -120,26 +124,44 @@ export class MemberTrustService {
                 return {
                     memberId: registration.memberId,
                     isMembership: group?.type === GroupType.Membership,
-                    start: registration.registeredAt!,
+                    // Someone who registers again keeps the date of the first registration
+                    start: Math.max(
+                        registration.registeredAt!.getTime(),
+                        countFrom.get(registration.memberId)?.getTime() ?? 0,
+                    ),
                     end: Math.min(...ends.map((date) => date.getTime())),
+                    isUnsubscribed: registration.deactivatedAt !== null,
                 };
             })
-            .filter((span) => span.isMembership)
-            .sort((a, b) => b.end - a.end);
+            .filter((span) => span.isMembership && span.end > span.start)
+            .sort((a, b) => a.start - b.start);
 
-        for (const memberId of memberIds) {
-            let since = now;
-            for (const { start, end } of spans.filter((s) => s.memberId === memberId)) {
-                if (end < since.getTime() - maximumGap) {
-                    break;
+        return memberIds.filter((memberId) => {
+            let start = 0;
+            let end = 0;
+            let isUnsubscribed = false;
+            let isLongRegistered = false;
+
+            for (const span of spans.filter((s) => s.memberId === memberId)) {
+                if (span.start > end + maximumGap) {
+                    start = span.start;
+                    if (isUnsubscribed) {
+                        isLongRegistered = false;
+                    }
                 }
-                if (start < since) {
-                    since = start;
+                if (span.end >= end) {
+                    end = span.end;
+                    isUnsubscribed = span.isUnsubscribed;
+                }
+                const longEnough = Formatter.luxon(new Date(end)).minus({
+                    months: trustedAfterMonths,
+                });
+                if (start <= longEnough.toMillis()) {
+                    isLongRegistered = true;
                 }
             }
-            result.set(memberId, since);
-        }
-        return result;
+            return isLongRegistered;
+        });
     }
 
     /**
@@ -164,27 +186,28 @@ export class MemberTrustService {
                 members.map((m) => m.id),
             )
             .fetch();
-        const trustedSince = Formatter.luxon(now).minus({ months: trustedAfterMonths }).toJSDate();
-
         const undecided: string[] = [];
+        const unsubscribedAt = new Map<string, Date>();
 
         for (const member of members) {
             const row = rows.find((r) => r.memberId === member.id);
             if (row?.status === MemberTrustStatus.Trusted) {
                 trusted.add(member.id);
-            } else if (
-                !row ||
-                // Someone who registers again keeps the date of the first registration
-                (row.status === MemberTrustStatus.Unsubscribed && row.changedAt <= trustedSince)
-            ) {
+            } else if (!row) {
                 undecided.push(member.id);
+            } else if (row.status === MemberTrustStatus.Unsubscribed) {
+                undecided.push(member.id);
+                unsubscribedAt.set(member.id, row.changedAt);
             }
         }
 
-        for (const [id, since] of await this.getRegisteredSince(undecided, organizationId, now)) {
-            if (since <= trustedSince) {
-                trusted.add(id);
-            }
+        for (const id of await this.getLongRegistered(
+            undecided,
+            organizationId,
+            now,
+            unsubscribedAt,
+        )) {
+            trusted.add(id);
         }
 
         return trusted;
@@ -362,7 +385,8 @@ export class MemberTrustService {
                 const row = (base ?? other)!;
                 if (
                     row.status === MemberTrustStatus.Unsubscribed &&
-                    current.has(base ? otherId : baseId)
+                    current.has(base ? otherId : baseId) &&
+                    !current.has(row.memberId)
                 ) {
                     // Only the double was unsubscribed
                     await row.delete();
