@@ -34,7 +34,8 @@
 
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem icon="clock" :label="$t('%1JJ')" :value="formatDateTime(document.createdAt)" />
-                <STDefinitionListItem icon="file" :label="$t('%Kq')" :value="document.number?.toString()" :placeholder="$t('%aLs')" copyable />
+                <STDefinitionListItem v-if="hasDocumentNumbers(template)" icon="file" :label="$t('%Kq')" :value="document.number?.toString()" :placeholder="$t('%aLs')" copyable />
+                <STDefinitionListItem v-else icon="file" :label="$t('Sleutel voor Belcotax')" :value="getBelcotaxKey(template, document)" copyable />
                 <STDefinitionListItem icon="feedback-line" :label="$t('%6o')" :value="document.data.description" />
             </STDefinitionList>
 
@@ -74,6 +75,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
 import { documentStatusVisuals } from './documentListRow';
+import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
 const props = withDefaults(defineProps<{
     document: Document;
