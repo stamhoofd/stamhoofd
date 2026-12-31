@@ -7,6 +7,7 @@ import {
     BelcotaxScopes,
 } from '../../src/services/belcotax/connection/BelcotaxConfig.js';
 import { BelcotaxBulkApiMock } from '../../src/services/belcotax/local/BelcotaxBulkApiMock.js';
+import { BelcotaxMockBulks } from '../../src/services/belcotax/local/BelcotaxBulkApiMockBulks.js';
 import { resetNock } from './resetNock.js';
 
 /**
@@ -49,9 +50,10 @@ export class BelcotaxFodMocker {
     requests: BelcotaxFodRequest[] = [];
 
     /**
-     * Answers of the Belcotax API before normal handling, one per request
+     * Answers of the Belcotax API before normal handling, one per request. `networkError` fails the request without
+     * an answer, as a timeout or a dropped connection would.
      */
-    forcedApiResponses: { status: number; body: unknown }[] = [];
+    forcedApiResponses: ({ status: number; body: unknown } | { networkError: true })[] = [];
 
     representative = { firstName: 'An', lastName: 'Claes' };
 
@@ -121,6 +123,9 @@ export class BelcotaxFodMocker {
                 async function (uri, body) {
                     mocker.requests.push({ method: method.toUpperCase(), path: uri, body: {} });
                     const forced = mocker.forcedApiResponses.shift();
+                    if (forced && 'networkError' in forced) {
+                        throw new Error('Belcotax API connection dropped');
+                    }
                     if (forced) {
                         return [forced.status, forced.body];
                     }
@@ -139,6 +144,7 @@ export class BelcotaxFodMocker {
     }
 
     stop() {
+        BelcotaxMockBulks.reset();
         BelcotaxConfig.clearCache();
         resetNock();
     }
