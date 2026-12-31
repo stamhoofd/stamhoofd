@@ -11,6 +11,7 @@
                 <STSvgIcon :svg="element.svg" />
             </svg>
         </g>
+        <MasterplanShowLights v-else-if="element.type === SeatingMasterplanElementType.ShowLights" :element="element" :dark="dark" :animated="animated" />
         <path v-else-if="element.type !== SeatingMasterplanElementType.Text && isFilled(element)" :d="path" :fill="color" />
         <template v-else-if="element.type !== SeatingMasterplanElementType.Text">
             <!-- Easier to click than a thin line -->
@@ -28,6 +29,7 @@ import STSvgIcon from '@stamhoofd/ui/typography/STSvgIcon.vue';
 import { computed } from 'vue';
 
 import { getFigureMatrix, getFigurePath, getFontSize, getIconShare, getLineWidth, getSignColor, getSignScale, getUprightAngle, isFilled, isSign } from './figures.ts';
+import MasterplanShowLights from './MasterplanShowLights.vue';
 import { getElementColor } from './themeColor.ts';
 
 const props = withDefaults(defineProps<{
@@ -39,6 +41,8 @@ const props = withDefaults(defineProps<{
     viewRotation?: number;
     /** Close to the seats: texts and icons that do not scale are as small as in the overview */
     zoomedIn?: boolean;
+    /** The beams of show lights move */
+    animated?: boolean;
 }>(), { scale: 1, viewRotation: 0 });
 
 const path = computed(() => getFigurePath(props.element));

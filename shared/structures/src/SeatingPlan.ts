@@ -387,6 +387,11 @@ export enum SeatingMasterplanElementType {
     Stairs = 'stairs',
     Text = 'text',
     Icon = 'icon',
+
+    /**
+     * Moving beams of light, that shine from the top of the element to the bottom. Its width decides how many there are.
+     */
+    ShowLights = 'lights',
 }
 
 export enum SeatingMasterplanLabelVisibility {
@@ -446,7 +451,7 @@ export class SeatingMasterplanElement extends AutoEncoder {
     skew = 0;
 
     /**
-     * An image that is mirrored from left to right. Other elements change their own shape.
+     * An image, icon or show lights that are mirrored from left to right. Other elements change their own shape.
      */
     @field({ decoder: BooleanDecoder })
     mirrored = false;
@@ -460,6 +465,9 @@ export class SeatingMasterplanElement extends AutoEncoder {
     @field({ decoder: BooleanDecoder })
     filled = true;
 
+    /**
+     * Also decides how far the lamps of show lights are apart, because it is scaled together with the whole plan
+     */
     @field({ decoder: NumberDecoder })
     lineWidth = 6.2;
 
@@ -555,6 +563,13 @@ export class SeatingMasterplan extends AutoEncoder {
      * From back to front
      */
     @field({ decoder: new ArrayDecoder(SeatingMasterplanElement) })
+    @field({
+        decoder: new ArrayDecoder(SeatingMasterplanElement),
+        ...NextVersion,
+        // Older versions can not read this type
+        downgrade: (elements: SeatingMasterplanElement[]) =>
+            elements.filter((e) => e.type !== SeatingMasterplanElementType.ShowLights),
+    })
     elements: SeatingMasterplanElement[] = [];
 }
 
