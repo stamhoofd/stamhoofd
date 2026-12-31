@@ -1,8 +1,11 @@
 import { ObjectData } from '@stamhoofd/common-encoding';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterEach } from 'vitest';
+import { Language } from '@stamhoofd/types/Language';
 
 import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
+import { RichText } from '../RichText.js';
+import { TranslatedRichText, TranslatedRichTextPatch } from '../TranslatedRichText.js';
 import { Version } from '../Version.js';
 import {
     CheckoutMethodPrice,
@@ -397,5 +400,133 @@ describe('WebshopTimeSlot.needsTimeRange', () => {
             ),
         ).toBe(true);
         expect(WebshopTimeSlot.needsTimeRange([])(saturday)).toBe(true);
+    });
+});
+
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
+
+describe('WebshopMetaData description versioning', () => {
+    const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
+    const french = RichText.create({ html: '<p>Bonjour</p>', text: 'Bonjour' });
+    const originalGetLanguage = (globalThis as any).$getLanguage;
+
+    afterEach(() => {
+        (globalThis as any).$getLanguage = originalGetLanguage;
+    });
+
+    it('upgrades a RichText description from an older version', () => {
+        const encoded = encode(WebshopMetaData.create({}), versionBeforeTranslations);
+        encoded.description = dutch.encode({ version: versionBeforeTranslations });
+
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
+            WebshopMetaData,
+        );
+        expect(decoded.description).toBeInstanceOf(TranslatedRichText);
+        expect(decoded.description.isDefault).toBe(true);
+        expect(decoded.description.html).toBe('<p>Hallo</p>');
+    });
+
+    it('still upgrades a plain string description from before version 181', () => {
+        const decoded = new ObjectData({ description: 'Hallo' }, { version: 180 }).decode(
+            WebshopMetaData,
+        );
+        expect(decoded.description).toBeInstanceOf(TranslatedRichText);
+        expect(decoded.description.text).toBe('Hallo');
+    });
+
+    it('downgrades a translated description to a RichText in the request language for older clients', () => {
+        const meta = WebshopMetaData.create({
+            description: TranslatedRichText.create({
+                [Language.Dutch]: dutch,
+                [Language.French]: french,
+            }),
+        });
+
+        (globalThis as any).$getLanguage = () => Language.French;
+        const encoded = encode(meta, versionBeforeTranslations);
+        expect(
+            new ObjectData(encoded.description, { version: versionBeforeTranslations }).decode(
+                RichText,
+            ).text,
+        ).toBe('Bonjour');
+    });
+
+    it('keeps all translations when encoding and decoding the latest version', () => {
+        const meta = WebshopMetaData.create({
+            description: TranslatedRichText.create({
+                [Language.Dutch]: dutch,
+                [Language.French]: french,
+            }),
+        });
+
+        const decoded = new ObjectData(encode(meta, Version), { version: Version }).decode(
+            WebshopMetaData,
+        );
+        expect(decoded.description.get(Language.Dutch).text).toBe('Hallo');
+        expect(decoded.description.get(Language.French).text).toBe('Bonjour');
+    });
+
+    it('replaces the description with one without a language for an older client', () => {
+        const meta = WebshopMetaData.create({
+            description: TranslatedRichText.create({
+                [Language.Dutch]: dutch,
+                [Language.French]: french,
+            }),
+        });
+
+        const encoded = WebshopMetaData.patch({}).encode({
+            version: versionBeforeTranslations,
+        }) as Record<string, any>;
+        encoded.description = RichText.create({ html: '<p>Dag</p>', text: 'Dag' }).encode({
+            version: versionBeforeTranslations,
+        });
+
+        const decoded = new ObjectData(encoded, { version: versionBeforeTranslations }).decode(
+            WebshopMetaData.patchType(),
+        );
+        const patched = meta.patch(decoded);
+        expect(patched.description.isDefault).toBe(true);
+        expect(patched.description.text).toBe('Dag');
+    });
+
+    it('encodes and decodes a language patch', () => {
+        const meta = WebshopMetaData.create({
+            description: TranslatedRichText.create({ [Language.Dutch]: dutch }),
+        });
+        const patch = WebshopMetaData.patch({
+            description: new TranslatedRichTextPatch({ [Language.French]: french }),
+        });
+
+        const decoded = new ObjectData(patch.encode({ version: Version }), {
+            version: Version,
+        }).decode(WebshopMetaData.patchType());
+        const patched = meta.patch(decoded);
+        expect(patched.description.languages).toEqual([Language.Dutch, Language.French]);
+    });
+});
+
+describe('WebshopMetaData.description before 181, when it was a string', () => {
+    it('stays decodable when the description is missing', () => {
+        const meta = decode({}, 180);
+        expect(meta.description.isEmpty).toBe(true);
+        expect(decode(encode(meta, Version), Version).description.text).toBe('');
+    });
+
+    it('replaces the description with the string of a patch', () => {
+        const meta = WebshopMetaData.create({
+            description: TranslatedRichText.create({
+                [Language.French]: RichText.create({ html: '<p>Bonjour</p>', text: 'Bonjour' }),
+            }),
+        });
+        const patched = meta.patch(decodePatch({ description: 'Hallo' }, 180));
+        expect(patched.description.isDefault).toBe(true);
+        expect(patched.description.text).toBe('Hallo');
+    });
+
+    it('does not change the description in a patch without one', () => {
+        expect(decodePatch({ name: 'Promo' }, 180).description).toBeUndefined();
+        const encoded = encodePatch(WebshopMetaData.patch({ name: 'Promo' }), 180);
+        expect(encoded.description).toBeUndefined();
     });
 });

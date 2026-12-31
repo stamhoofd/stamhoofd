@@ -16,7 +16,10 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 
 import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
-import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
+import {
+    sanitizeRichText,
+    sanitizeTranslatedRichText,
+} from '../../../../helpers/RichTextSanitizer.js';
 import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { WebshopCrowdfundingService } from '../../../../services/WebshopCrowdfundingService.js';
 
@@ -81,7 +84,7 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
 
                 webshop.meta.patchOrPut(request.body.meta);
                 if (request.body.meta.description !== undefined) {
-                    sanitizeRichText(webshop.meta.description);
+                    sanitizeTranslatedRichText(webshop.meta.description);
                 }
             }
 

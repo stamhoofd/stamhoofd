@@ -1,5 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import type { RichText } from '@stamhoofd/structures';
+import { RichText } from '@stamhoofd/structures';
+import type { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import type { RichTextTreeAdapter } from '@stamhoofd/utility/RichTextPolicy.js';
 import { copyAllowedRichTextNodes, RichTextPolicy } from '@stamhoofd/utility/RichTextPolicy.js';
 import { defaultTreeAdapter, html, parseFragment, serialize } from 'parse5';
@@ -185,5 +186,18 @@ export function sanitizeRichText(richText: RichText) {
     const cleaned = sanitizeRichTextHtml(richText.html);
     if (cleaned !== richText.html) {
         richText.html = cleaned;
+    }
+}
+
+/**
+ * Sanitizes every language of a TranslatedRichText in place.
+ */
+export function sanitizeTranslatedRichText(value: TranslatedRichText) {
+    if (value.translations instanceof RichText) {
+        sanitizeRichText(value.translations);
+        return;
+    }
+    for (const richText of Object.values(value.translations)) {
+        sanitizeRichText(richText);
     }
 }
