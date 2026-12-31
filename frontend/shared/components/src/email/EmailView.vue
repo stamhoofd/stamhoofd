@@ -2,7 +2,7 @@
     <LoadingViewTransition :error-box="errors.errorBox">
         <EditorView v-if="!(creatingEmail || !email || !patchedEmail)" ref="editorView" :email-block="patchedEmail.recipientFilter.canShowInMemberPortal" class="mail-view" :loading="sending || (!willSend && !!savingPatch) || contentLanguage.switching.value" :replacements="replacements" :title="title" :action="sendAction" @save="send">
             <template #navigation-buttons>
-                <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.email_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.email_view'))" />
+                <EmailLanguageButton :model-value="contentLanguage.currentLanguage.value" :languages="contentLanguage.languages.value" :default-language="contentLanguage.defaultLanguage.value" :supports-translations="supportsTranslations" :disabled="contentLanguage.switching.value || isPreparingToSend" @update:model-value="contentLanguage.switchTo($event).catch(reportCaughtException('browser.components.email_view'))" @add="contentLanguage.addLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @remove="contentLanguage.removeLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @set-default="contentLanguage.setDefaultLanguage($event).catch(reportCaughtException('browser.components.email_view'))" @translate="contentLanguage.translateToOtherLanguages().catch(reportCaughtException('browser.components.email_view'))" />
             </template>
 
             <h1 class="style-navigation-title with-icons">
@@ -730,9 +730,9 @@ async function getLanguagesWithoutUnsubscribeButton() {
     return getLanguagesMissingUnsubscribeButton(derived ? patchedEmail.value.patch(contentLanguage.patchDerivedContent(Email.patch({}), derived)) : patchedEmail.value);
 }
 
-let isPreparingToSend = false;
+const isPreparingToSend = ref(false);
 async function send() {
-    if (isPreparingToSend) {
+    if (isPreparingToSend.value) {
         // A second click would ask every confirmation twice
         return;
     }
@@ -740,14 +740,14 @@ async function send() {
         // The email would be sent without the translations that are being made
         return;
     }
-    isPreparingToSend = true;
+    isPreparingToSend.value = true;
     touchedByUser = true;
     autoSaveSuspended.value = true;
     let done = false;
     try {
         done = await doSend();
     } finally {
-        isPreparingToSend = false;
+        isPreparingToSend.value = false;
         if (!done) {
             autoSaveSuspended.value = false;
         }

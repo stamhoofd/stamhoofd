@@ -465,7 +465,7 @@ export function useEmailContentLanguage(options: {
                 targetLanguages,
             }));
 
-            const translations = new PatchMap<Language, EmailContent>();
+            const patch: EmailContentPatch = { translations: new PatchMap<Language, EmailContent>() };
             for (const language of targetLanguages) {
                 const translated = response.translations.get(language);
                 const subject = translated?.get('subject');
@@ -477,15 +477,21 @@ export function useEmailContentLanguage(options: {
                     typeof subject === 'string' ? subject : content.subject,
                     json ?? content.json,
                 );
-                translations.set(language, translatedContent);
+                if (language === options.patched().language) {
+                    const { subject, html, text, json } = translatedContent;
+                    Object.assign(patch, { subject, html, text, json });
+                } else {
+                    patch.translations!.set(language, translatedContent);
+                }
             }
 
             // All at once, so nothing is overwritten when one of the languages is invalid
-            options.addPatch({ translations });
+            options.addPatch(patch);
             seeded = null;
             Toast.success($t('%Znk', { languages: targetLanguages.map(l => LanguageHelper.getName(l)).join(', ') })).show();
-            const current = contentFor(source);
-            if (current.subject !== content.subject || JSON.stringify(current.json) !== JSON.stringify(content.json)) {
+            // Not the stored json: the database returns it with another order of the keys
+            const currentJson: unknown = options.editor()?.getJSON() ?? contentFor(source).json;
+            if (contentFor(source).subject !== content.subject || JSON.stringify(currentJson) !== JSON.stringify(content.json)) {
                 new Toast($t('Je hebt de tekst gewijzigd tijdens het vertalen. Kijk na of de vertaling nog klopt.'), 'info').show();
             }
         } catch (e) {

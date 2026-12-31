@@ -1,3 +1,4 @@
+import { PatchMap } from '@stamhoofd/common-encoding';
 import { Email, EmailContent } from '@stamhoofd/structures';
 import { TranslateResponse } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
@@ -6,12 +7,21 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Language } from '@stamhoofd/types/Language';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { SmartButtonInlineNode, SmartButtonNode } from '../../editor/EditorSmartButton';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { shallowRef } from 'vue';
 import type { EmailContentHolder, EmailContentPatch } from './useEmailContentLanguage';
 import { createAddLanguagePatch, createRemoveLanguagePatch, createSetDefaultLanguagePatch, getChangedEmailContentLanguages, getEmailContentFor, getStaleEmailContentLanguages, useEmailContentLanguage } from './useEmailContentLanguage';
+
+// Without a listener, a toast tries to show itself again every second and is counted in later tests
+const toastListener = {};
+beforeAll(() => {
+    Toast.addListener(toastListener, () => {});
+});
+afterAll(() => {
+    Toast.removeListener(toastListener);
+});
 
 function buildContent(content: { subject?: string; json?: any } = {}): EmailContent {
     return EmailContent.create({
@@ -484,6 +494,45 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         expect(editor.state.selection.from).toBe(3);
         expect(during).toEqual([editor.getJSON(), editor.getJSON()]);
         expect(email.value.json).toEqual(editor.getJSON());
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test.each([
+        ['the text was changed', true],
+        ['the same text was only stored by an auto save', false],
+    ])('asks to check the translation when %s during the translation', async (_, changed) => {
+        const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+        const { email, hook, editor } = createEditorHook((language) => {
+            if (changed) {
+                editor.commands.setContent('<p>Hallo daar</p>');
+            } else {
+                // The database returns the keys in another order
+                email.value = email.value.patch(Email.patch({ json: { content: [{ content: [{ text: 'Hallo', type: 'text' }], type: 'paragraph' }], type: 'doc' } }));
+            }
+            return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: language }] }] };
+        });
+        await hook.translateToOtherLanguages();
+
+        // The spinner, the success message and the question
+        expect(show).toHaveBeenCalledTimes(changed ? 3 : 2);
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test('replaces the default content when it translates from another language', async () => {
+        vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+        const { email, hook, editor } = createEditorHook(doc);
+        email.value = email.value.patch(Email.patch({ translations: new PatchMap([[Language.French, buildContent({ json: doc('Bonjour') })]]) }));
+        await hook.switchTo(Language.French);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.subject).toBe('nl: Onderwerp');
+        expect(email.value.text).toContain('nl');
+        expect([...email.value.translations.keys()].sort()).toEqual([Language.English, Language.French]);
+        expect(email.value.translations.get(Language.French)!.text).toContain('Bonjour');
+        expect(editor.getText()).toBe('Bonjour');
         vi.restoreAllMocks();
         editor.destroy();
     });
