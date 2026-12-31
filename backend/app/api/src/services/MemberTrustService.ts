@@ -55,7 +55,7 @@ export class MemberTrustService {
      *
      * @returns the ids of the members with a current registration
      */
-    private static async getCurrentMembers(
+    static async getCurrentMembers(
         members: Members,
         organizationId: string,
         now = new Date(),

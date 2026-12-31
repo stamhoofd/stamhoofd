@@ -7,6 +7,7 @@ import {
     Member,
     MemberFactory,
     OrganizationFactory,
+    OrganizationTagFactory,
     Registration,
     RegistrationFactory,
     RegistrationPeriod,
@@ -37,6 +38,7 @@ import {
     ResourcePermissions,
     TranslatedString,
     Version,
+    UserPermissions,
 } from '@stamhoofd/structures';
 import {
     AttendanceAnswer,
@@ -1112,7 +1114,11 @@ describe('AttendanceService', () => {
                 await new RegistrationPeriodFactory({ organization }).create()
             ).id;
             await organization.save();
-            expect((await getForMember(event.id, old.user, organization)).attendees).toEqual([]);
+            const former = await getForMember(event.id, old.user, organization);
+            expect(former.own).toHaveLength(1);
+            expect(former.attendees).toEqual([]);
+            // Nothing to confirm for someone who is not registered now
+            expect(former.visibility).toBe(AttendeesVisibility.Hidden);
         });
 
         test('An administrator who registers a member trusts them, unless someone declined them before', async () => {
@@ -1434,6 +1440,21 @@ describe('AttendanceService', () => {
     });
 
     describe('Recording attendance', () => {
+        test('Only shows groups with a default age group the event is meant for', async () => {
+            const { organization, group, admin } = await init();
+            const { member } = await createMember(organization, group, 'Lotte');
+            group.defaultAgeGroupId = 'jins';
+            await group.save();
+            const board = await createGroup(organization, 'Bestuur');
+            const registration = await new RegistrationFactory({ member, group: board }).create();
+            registration.registeredAt = new Date(Date.now() - 100 * day);
+            await registration.save();
+
+            const event = await createEvent(organization, null, { defaultAgeGroupIds: ['jins'] });
+            const { attendances } = await getList(event.id, admin, organization);
+            expect(attendances.map((a) => a.groups)).toEqual([['Sopranen']]);
+        });
+
         test('Administrators see everyone the event is meant for, and record who is present', async () => {
             const { organization, group, admin } = await init();
             const amira = await createMember(organization, group, 'Amira');
@@ -2483,6 +2504,62 @@ describe('AttendanceService', () => {
             await expect(
                 getList(event.id, await createAdmin(other.organization), other.organization),
             ).rejects.toThrow();
+        });
+
+        test('Only access to the organization of the event counts in the admin app', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const createLocal = async () => {
+                const tag = await new OrganizationTagFactory({}).create();
+                const organization = await new OrganizationFactory({ tags: [tag.id] }).create();
+                organization.privateMeta.featureFlags = [attendanceFeatureFlag];
+                await organization.save();
+                return { tag, organization, group: await createGroup(organization, 'Jins') };
+            };
+            const local = await createLocal();
+            const other = await createLocal();
+            const lotte = await new MemberFactory({ firstName: 'Lotte' }).create();
+            for (const { group } of [local, other]) {
+                const registration = await new RegistrationFactory({
+                    member: lotte,
+                    group,
+                }).create();
+                registration.registeredAt = new Date(Date.now() - 100 * day);
+                await registration.save();
+            }
+            const event = await createEvent(local.organization, [local.group]);
+
+            const getNames = async (
+                tagId: string | null,
+                groupId: string | null,
+                level = PermissionLevel.Full,
+            ) => {
+                const { OrganizationTags, Groups } = PermissionsResourceType;
+                const user = await new UserFactory({
+                    globalPermissions: tagId ? permissions(OrganizationTags, tagId, level) : null,
+                }).create();
+                if (groupId) {
+                    user.permissions ??= UserPermissions.create({});
+                    user.permissions.organizationPermissions.set(
+                        local.organization.id,
+                        permissions(Groups, groupId, PermissionLevel.Full),
+                    );
+                    await user.save();
+                }
+                const request = Request.get({
+                    path: `/organization/events/${event.id}/attendances`,
+                    host: '',
+                    headers: await headers(user),
+                });
+                const { body } = await testServer.test(new GetEventAttendancesEndpoint(), request);
+                return body.attendances.map((a) => a.firstName);
+            };
+            const unrelated = await createGroup(local.organization, 'Andere');
+            expect(await getNames(other.tag.id, unrelated.id)).toEqual([]);
+            expect(await getNames(other.tag.id, local.group.id)).toEqual(['Lotte']);
+            expect(await getNames(null, local.group.id)).toEqual(['Lotte']);
+            for (const level of [PermissionLevel.Read, PermissionLevel.Full]) {
+                expect(await getNames(local.tag.id, null, level)).toEqual(['Lotte']);
+            }
         });
     });
 

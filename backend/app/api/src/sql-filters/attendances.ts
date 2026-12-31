@@ -68,7 +68,10 @@ export const memberAttendancesFilterCompiler: SQLFilterCompiler = (filter, ...ar
         if (await Context.auth.canAccessAllMembersOfOrganization(organizationId)) {
             return where;
         }
-        const scope = await getMemberScopeFilter(undefined, { includeWaitingLists: false });
+        const scope = await getMemberScopeFilter(undefined, {
+            includeWaitingLists: false,
+            organization: await Context.auth.getOrganization(organizationId),
+        });
         return scope
             ? where.and(await compileToSQLFilter(scope, memberFilterCompilers(organizationId)))
             : where;

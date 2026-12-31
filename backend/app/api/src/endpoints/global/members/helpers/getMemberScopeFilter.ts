@@ -1,3 +1,4 @@
+import type { Organization } from '@stamhoofd/models';
 import { Group } from '@stamhoofd/models';
 import type { StamhoofdFilter, StamhoofdKeyFilter } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -10,13 +11,15 @@ import { Context } from '../../../../helpers/Context.js';
  *
  * @param options.includeWaitingLists also members the user only has access to through a waiting list, such as the one of
  * an event
+ * @param options.organization only its members and the access to it count. By default the organization of the request.
  */
 export async function getMemberScopeFilter(
     permissionLevel: PermissionLevel = PermissionLevel.Read,
-    { includeWaitingLists = true }: { includeWaitingLists?: boolean } = {},
+    {
+        includeWaitingLists = true,
+        organization = Context.organization,
+    }: { includeWaitingLists?: boolean; organization?: Organization } = {},
 ): Promise<StamhoofdFilter | undefined> {
-    const organization = Context.organization;
-
     if (!organization) {
         const tags = Context.auth.getPlatformAccessibleOrganizationTags(permissionLevel);
         if (tags !== 'all' && tags.length === 0) {

@@ -291,7 +291,11 @@ export class AttendanceService {
         if (!(await Context.auth.canAccessAllMembersOfOrganization(event.organizationId))) {
             let scope: StamhoofdFilter | undefined;
             try {
-                scope = await getMemberScopeFilter(undefined, { includeWaitingLists: false });
+                scope = await getMemberScopeFilter(undefined, {
+                    includeWaitingLists: false,
+                    // The admin app has no organization in the request
+                    organization: await Context.auth.getOrganization(event.organizationId),
+                });
             } catch (error) {
                 if (!isSimpleError(error)) {
                     throw error;
@@ -365,7 +369,14 @@ export class AttendanceService {
             event.meta.groups
                 ? await Group.getByIDs(...event.meta.groups.map((g) => g.id))
                 : await Group.getAll(event.organizationId, periodId)
-        ).filter((g) => g.type === GroupType.Membership && !g.deletedAt);
+        ).filter(
+            (g) =>
+                g.type === GroupType.Membership &&
+                !g.deletedAt &&
+                (!event.meta.defaultAgeGroupIds ||
+                    (g.defaultAgeGroupId &&
+                        event.meta.defaultAgeGroupIds.includes(g.defaultAgeGroupId))),
+        );
         if (groups.length === 0) {
             return result;
         }
@@ -689,14 +700,8 @@ export class AttendanceService {
         }
         if ((await MemberTrustService.getTrusted(own, event.organizationId)).size === 0) {
             // An event can also be open for people who are no member. There is nothing to confirm for them.
-            const isMember = own.some((m) =>
-                this.getActiveRegistrations(m).some(
-                    (r) =>
-                        r.organizationId === event.organizationId &&
-                        r.group.type === GroupType.Membership,
-                ),
-            );
-            if (isMember) {
+            const current = await MemberTrustService.getCurrentMembers(own, event.organizationId);
+            if (current.size > 0) {
                 response.visibility = AttendeesVisibility.NotTrusted;
             }
             return response;
