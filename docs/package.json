@@ -14,7 +14,7 @@
     "dependencies": {
         "@stamhoofd/node-nuxt-observability": "workspace:*",
         "@stamhoofd/node-observability": "workspace:*",
-        "@nuxt/content": "3.17.0",
+        "@nuxt/content": "3.17.1",
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/scss": "workspace:*",
         "docus": "5.15.1",
