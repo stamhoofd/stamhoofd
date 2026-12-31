@@ -7,7 +7,8 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, RecordCategory, RecordSettings, RecordTextAnswer, RecordType, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TicketPrivate, TranslatedString, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import QrScanner from 'qr-scanner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -937,4 +938,26 @@ test.each(['scan', 'delete', 'deactivate', 'unmount'])('rechecks the scanner aft
         expect(step === 'scan' ? warning : haptic).toHaveBeenCalledOnce();
     }
     expect(success).not.toHaveBeenCalled();
+});
+
+test('a scanned ticket shows the answers of the participant', async () => {
+    const { manager, context, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const record = RecordSettings.create({ name: TranslatedString.create('Studentennummer'), type: RecordType.Text });
+    const product = Product.create({ name: 'Concert', type: ProductType.Ticket, enableCustomer: true, customerSettings: CustomerSettings.create({ recordCategory: RecordCategory.create({ records: [record] }) }) });
+    manager.webshop!.products = [product];
+    const item = CartItem.create({ product, productPrice: product.prices[0], recordAnswers: new Map([[record.id, RecordTextAnswer.create({ settings: record, value: 'r0912345' })]]) });
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    order.data.cart.items = [item];
+    const view = render(ValidTicketView, {
+        props: { webshopManager: manager, order, ticket: TicketPrivate.create({ orderId: order.id, itemId: item.id, secret: 'answers', index: 1, total: 1 }), openTicketHandler: vi.fn() },
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context) },
+            stubs: { ...global.stubs, STToolbar: true },
+        },
+    });
+    await expect.poll(() => view.container.querySelector('[data-testid="ticket-answer"]')?.textContent).toMatch(/Studentennummer\s*r0912345/);
 });

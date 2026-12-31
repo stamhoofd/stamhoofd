@@ -27,7 +27,7 @@ import type { StockDefinition } from './CartStockHelper.js';
 import { CartStockHelper } from './CartStockHelper.js';
 import { ProductDiscountSettings } from './Discount.js';
 import { Option, OptionMenu, Product, ProductPrice, ProductType } from './Product.js';
-import type { Webshop } from './Webshop.js';
+import type { Webshop, WebshopPreview } from './Webshop.js';
 import { WebshopFieldAnswer } from './WebshopField.js';
 import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
 import { upgradePriceFrom2To4DecimalPlaces } from '../upgradePriceFrom2To4DecimalPlaces.js';
@@ -764,6 +764,26 @@ export class CartItem extends AutoEncoder implements ObjectWithRecords {
         }
 
         return descriptions.filter((d) => !!d).join('\n');
+    }
+
+    /**
+     * The answers of the participant to show on the ticket, e.g. to check them at the entrance without scanning. Follows the
+     * current questions of the webshop, so an answer also disappears from sold tickets when its question becomes sensitive.
+     * Without the products of the webshop (null or a preview), it uses the questions from when the ticket was ordered.
+     */
+    getTicketAnswers(
+        webshop: Webshop | WebshopPreview | null,
+    ): { id: string; name: string; value: string }[] {
+        const products = webshop && 'products' in webshop ? webshop.products : [];
+        const product = products.find((p) => p.id === this.product.id) ?? this.product;
+        return product.ticketRecords.flatMap((record) => {
+            const answer = this.recordAnswers.get(record.id);
+            // Also not when the question was only sensitive at the time it was answered
+            if (!answer || answer.isEmpty || answer.settings.sensitive) {
+                return [];
+            }
+            return [{ id: record.id, name: record.name.toString(), value: answer.stringValue }];
+        });
     }
 
     get descriptionWithoutDate(): string {
