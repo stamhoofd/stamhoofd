@@ -1,4 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { RequestBag } from '@stamhoofd/common-networking';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -6,7 +7,7 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import QrScanner from 'qr-scanner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -574,6 +575,105 @@ test.each(['background check', 'payment refresh'])('hides an open order without 
     await expect.poll(detail).toBeNull();
     await expect(second.assertCachedOrderAccess(second.syncSignal)).rejects.toMatchObject({ code: 'permission_denied' });
     expect(toasts.map(toast => toast.message)).toEqual([Toast.fromError(manager.orderAccessError()).message]);
+});
+
+/** A ticket for a seat in a webshop with a seating plan that only has seat 1 */
+function createSeatTicket(manager: WebshopManager, label = '1') {
+    const plan = SeatingPlan.create({ sections: [SeatingPlanSection.create({ rows: [SeatingPlanRow.create({ label: 'A', seats: [SeatingPlanSeat.create({ label: '1' })] })] })] });
+    const product = Product.create({ type: ProductType.Ticket, seatingPlanId: plan.id });
+    manager.preview.meta.seatingPlans = [plan];
+    manager.webshop!.meta.seatingPlans = [plan];
+    const seat = CartReservedSeat.create({ section: plan.sections[0].id, row: 'A', seat: label });
+    const item = CartItem.create({ product, productPrice: product.prices[0], seats: [seat] });
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    order.data.cart.items = [item];
+    return { order, ticket: TicketPrivate.create({ orderId: order.id, itemId: item.id, secret: 'seat', index: 1, total: 1, seat }) };
+}
+
+test.each(['on the plan', 'removed from the plan', 'webshop not loaded'])('a scanned ticket opens the seating plan when its seat is known (%s)', async (step) => {
+    const { manager, context, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const { order, ticket } = createSeatTicket(manager, step === 'removed from the plan' ? '2' : '1');
+    if (step === 'webshop not loaded') {
+        manager.webshop = null;
+    }
+    const show = vi.fn().mockResolvedValue(undefined);
+    const view = render(ValidTicketView, {
+        props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context), reactive_navigation_show: show },
+            stubs: { ...global.stubs, STToolbar: true },
+        },
+    });
+    await expect.poll(() => view.container.querySelector('.st-definition-list-columns, dl')).not.toBeNull();
+    const button = view.container.querySelector<HTMLElement>('[data-testid="show-seats-button"]');
+    if (step !== 'on the plan') {
+        expect(button).toBeNull();
+        return;
+    }
+    button!.click();
+    expect(show).toHaveBeenCalledOnce();
+});
+
+test.each(['access lost', 'opened while saving', 'closed again'])('closing a ticket with its seating plan returns to the scanner (%s)', async (step) => {
+    const { manager, preview, context, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const second = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    const { order, ticket } = createSeatTicket(manager);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+
+    // The scanner pushes the ticket in its own navigation controller
+    const controller = ref<InstanceType<typeof NavigationController> | null>(null);
+    const scanner = new ComponentWithProperties(defineComponent({ render: () => h('div', { 'data-testid': 'scanner' }) }));
+    const view = render(defineComponent({
+        render: () => h(NavigationController, { root: scanner, ref: controller }),
+    }), {
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context) },
+            directives: { longPress: {}, copyable: {}, tooltip: {} },
+        },
+    });
+    const isVisible = (selector: string) => !!view.container.querySelector(selector);
+    const click = (testId: string) => view.container.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click();
+    await controller.value!.push({
+        // eslint-disable-next-line stamhoofd/async-component-with-properties
+        components: [new ComponentWithProperties(ValidTicketView, { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() })],
+        animated: false,
+    });
+    await expect.poll(() => isVisible('[data-testid="show-seats-button"]')).toBe(true);
+
+    const pending = pause();
+    if (step === 'opened while saving') {
+        const putPatch = manager.tickets.putPatch.bind(manager.tickets);
+        vi.spyOn(manager.tickets, 'putPatch').mockImplementation(async (...args) => {
+            await pending.pending;
+            return await putPatch(...args);
+        });
+        click('scan-button');
+    }
+    click('show-seats-button');
+    await expect.poll(() => isVisible('.show-seats-view') && !isVisible('[data-testid="valid-ticket-view"]')).toBe(true);
+
+    if (step === 'access lost') {
+        await second.rememberOrderDenial(second.syncSignal);
+    } else if (step === 'opened while saving') {
+        pending.resume();
+    } else {
+        await controller.value!.pop({ animated: false });
+        await expect.poll(() => isVisible('[data-testid="scan-button"]')).toBe(true);
+        click('scan-button');
+    }
+    await expect.poll(() => isVisible('[data-testid="scanner"]') && !isVisible('.show-seats-view') && !isVisible('[data-testid="valid-ticket-view"]')).toBe(true);
+    expect(controller.value!.components).toEqual([scanner]);
 });
 
 test.each([false, true])('closes the visible ticket after access loss in another tab (scanned: %s)', async (scanned) => {
