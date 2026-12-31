@@ -71,16 +71,30 @@ const props = withDefaults(defineProps<{
     headingStartLevel?: number;
     color?: string | null;
     editorClass?: string;
+    label?: string;
 }>(), {
     placeholder: '',
     headingStartLevel: 2,
     color: null,
     editorClass: '',
+    label: undefined,
 });
 
 const showLinkEditor = ref(false);
 const editLink = ref('');
 const editor = ref<Editor>(buildEditor()) as Ref<Editor>;
+
+/**
+ * What the editor shows, to tell a change from outside (e.g. the answer of a save) from what was typed here
+ */
+let shownValue = { html: model.value.html, text: model.value.text };
+watch(() => ({ html: model.value.html, text: model.value.text }), (value) => {
+    if (value.html === shownValue.html && value.text === shownValue.text) {
+        return;
+    }
+    shownValue = value;
+    editor.value.commands.setContent(getContent(), { emitUpdate: false });
+});
 
 const rootEl = useTemplateRef<HTMLElement>('rootEl');
 const linkInput = useTemplateRef<HTMLInputElement>('linkInput');
@@ -113,18 +127,17 @@ onBeforeUnmount(() => {
     editor.value?.destroy();
 });
 
-function buildEditor() {
-    let content = model.value.html;
-
-    if (!content && model.value.text) {
-        // Special conversion operation
-        const splitted = model.value.text.split('\n');
-        for (const split of splitted) (
-            content += `<p>${escapeHtml(split)}</p>`
-        );
+function getContent() {
+    if (model.value.html || !model.value.text) {
+        return model.value.html;
     }
+    // Special conversion operation
+    return model.value.text.split('\n').map(line => `<p>${escapeHtml(line)}</p>`).join('');
+}
+
+function buildEditor() {
     return new Editor({
-        content,
+        content: getContent(),
         extensions: [
             StarterKit.configure({
                 heading: {
@@ -151,12 +164,14 @@ function buildEditor() {
             }
         },
         onUpdate: ({ editor: e }) => {
-            model.value = RichText.create({ html: e.getHTML(), text: e.getText() });
+            shownValue = { html: e.getHTML(), text: e.getText() };
+            model.value = RichText.create(shownValue);
         },
         editorProps: {
-            attributes: {
+            attributes: () => ({
                 class: props.editorClass,
-            },
+                ...(props.label ? { 'aria-label': props.label } : {}),
+            }),
             handleScrollToSelection: keepCaretVisible,
         },
     });
