@@ -7,9 +7,13 @@ import { reactive } from 'vue';
 import TakeAttendanceView from './TakeAttendanceView.vue';
 import { EventAttendances } from './useEventAttendances.ts';
 
-test('every group can be marked with one tap, and undone until the next tap', async () => {
+test.each([
+    // Not in the calendar, so members can't answer either
+    { visible: false, attendanceByMembers: true },
+    { visible: true, attendanceByMembers: false },
+])('every group can be marked with one tap, and undone until the next tap ($visible, $attendanceByMembers)', async (settings) => {
     // Members can't answer, but an administrator wrote down that Amira comes
-    const event = Event.create({ id: 'event', organizationId: 'organization', typeId: '', meta: EventMeta.create({ attendanceEnabled: true, attendanceByMembers: false }) });
+    const event = Event.create({ id: 'event', organizationId: 'organization', typeId: '', meta: EventMeta.create({ attendanceEnabled: true, ...settings }) });
     const list = EventAttendanceList.create({ attendances: [
         EventAttendance.create({ id: 'amira', firstName: 'Amira', answer: AttendanceAnswer.Present }),
         EventAttendance.create({ id: 'bram', firstName: 'Bram' }),

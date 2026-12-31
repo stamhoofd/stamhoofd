@@ -73,6 +73,7 @@ import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { EventAttendance } from '@stamhoofd/structures/attendance/Attendance.js';
 import { AttendanceAnswer, AttendanceChange } from '@stamhoofd/structures/attendance/Attendance.js';
+import { hasAttendanceAnswers } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckTile from '@stamhoofd/ui/inputs/STCheckTile.vue';
@@ -110,7 +111,7 @@ const unsavedToast = Toast.warning($t('Nog niet alles is bewaard. We proberen he
 watch(hasFailed, failed => failed ? unsavedToast.show() : unsavedToast.hide());
 
 const groups = computed(() => {
-    const membersCouldAnswer = props.attendances.event.meta.attendanceByMembers;
+    const membersCouldAnswer = hasAttendanceAnswers(props.attendances.event);
     return [
         { key: AttendanceAnswer.Present, name: $t('Zou komen'), canMarkAll: true },
         { key: AttendanceAnswer.Maybe, name: $t('Misschien'), canMarkAll: false },

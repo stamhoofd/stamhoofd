@@ -40,6 +40,7 @@ import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { Request } from '@stamhoofd/common-networking';
+import { hasAttendanceAnswers } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
@@ -71,7 +72,7 @@ const isTaken = computed(() => props.attendances.list ? props.attendances.isTake
 const countText = computed(() => {
     const { isTaken, attendees, attendances, event } = props.attendances;
     // Without answers everyone is expected
-    return isTaken || event.meta.attendanceByMembers ? getAttendeeCountText(attendees.length) : getMemberCountText(attendances.length);
+    return isTaken || hasAttendanceAnswers(event) ? getAttendeeCountText(attendees.length) : getMemberCountText(attendances.length);
 });
 
 async function load() {

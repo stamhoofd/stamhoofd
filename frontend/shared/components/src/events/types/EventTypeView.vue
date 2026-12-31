@@ -1,9 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :deleting="deleting" :disabled="!hasChanges" @save="save" v-on="canDelete ? { delete: deleteMe } : {}">
         <STTitle>{{ title }}</STTitle>
-        <p v-if="isBuiltIn && type.description">
-            {{ type.description }}
-        </p>
+        <STSecondaryText v-if="isBuiltIn && type.description" class="intro" :label="type.description" />
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -37,7 +35,7 @@
         <STTitle :level="2">
             {{ $t('%a59') }}
         </STTitle>
-        <p>{{ $t('Dit vullen we al in bij een nieuwe activiteit van dit type. Je kan het daar nog aanpassen.') }}</p>
+        <STSecondaryText class="intro" :label="$t('Dit vullen we al in bij een nieuwe activiteit van dit type. Je kan het daar nog aanpassen.')" />
         <STList>
             <STCheckboxListItem v-model="visible" :title="$t('%7U')" data-testid="visible" />
             <template v-if="hasAttendance">
@@ -335,3 +333,9 @@ const shouldNavigateAway = async () => {
 
 defineExpose({ shouldNavigateAway });
 </script>
+
+<style scoped lang="scss">
+.intro {
+    margin-bottom: 16px;
+}
+</style>

@@ -1,3 +1,4 @@
+import { QueueHandler } from '@stamhoofd/queues';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Group, Organization, User } from '@stamhoofd/models';
 import {
@@ -1287,6 +1288,39 @@ describe('AttendanceService', () => {
             },
         );
 
+        test('An answer waits for an administrator who is saving, so it does not remove their reason', async () => {
+            const { organization, group } = await init();
+            const event = await createEvent(organization, [group]);
+            const { user, member } = await createMember(organization, group, 'Amira');
+            let finishSaving = () => {};
+            const saving = QueueHandler.schedule({
+                queue: 'event-attendance',
+                id: event.id,
+                handler: async () =>
+                    await new Promise<void>((resolve) => {
+                        finishSaving = resolve;
+                    }),
+            });
+            let isAnswered = false;
+            const answering = answer(
+                event.id,
+                user,
+                organization,
+                AttendanceAnswerRequest.create({
+                    memberId: member.id,
+                    answer: AttendanceAnswer.Absent,
+                }),
+            ).then(() => {
+                isAnswered = true;
+            });
+            await Promise.race([answering, new Promise((resolve) => setTimeout(resolve, 1000))]);
+            expect(isAnswered).toBe(false);
+            finishSaving();
+            await saving;
+            await answering;
+            expect(isAnswered).toBe(true);
+        });
+
         test('Only administrators of the member see the trust and the attendance of a member', async () => {
             const { organization, member } = await initNewMember();
             const { admin: stranger, organization: otherOrganization } = await init();
@@ -2469,6 +2503,32 @@ describe('AttendanceService', () => {
                     memberId: members[0].member.id,
                     result: AttendanceResult.Excused,
                     reason: 'Ziek',
+                }),
+            ]);
+        });
+
+        test('Merging a member of before the release keeps that an administrator confirmed the double', async () => {
+            const { organization, group, admin } = await init();
+            const { member: base } = await createMember(organization, group, 'Amira');
+            const { member: other } = await createMember(organization, group, 'Amira');
+            const row = new MemberTrust();
+            Object.assign(row, {
+                memberId: base.id,
+                organizationId: organization.id,
+                status: MemberTrustStatus.Trusted,
+                reason: MemberTrustReason.Existing,
+                changedAt: new Date(),
+            });
+            await row.save();
+            await decideTrust(other.id, admin, organization, true);
+            await MemberTrustService.merge(base.id, other.id);
+            expect(
+                await MemberTrust.select().where('memberId', [base.id, other.id]).fetch(),
+            ).toEqual([
+                expect.objectContaining({
+                    memberId: base.id,
+                    status: MemberTrustStatus.Trusted,
+                    reason: MemberTrustReason.Admin,
                 }),
             ]);
         });

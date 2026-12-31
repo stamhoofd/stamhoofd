@@ -1,6 +1,6 @@
 <template>
     <STView :title="$t('Types van activiteiten')">
-        <p>{{ $t('Kies per type wat we al invullen als je een activiteit toevoegt, en welke beheerders ermee kunnen werken.') }}</p>
+        <STSecondaryText class="intro" :label="$t('Kies per type wat we al invullen als je een activiteit toevoegt, en welke beheerders ermee kunnen werken.')" />
 
         <div v-for="group of groups" :key="group.id" class="container" :data-testid="'event-types-' + group.id">
             <template v-if="isPlatform">
@@ -8,7 +8,7 @@
                 <STTitle :level="2">
                     {{ group.title }}
                 </STTitle>
-                <p>{{ group.description }}</p>
+                <STSecondaryText class="intro" :label="group.description" />
             </template>
 
             <STList>
@@ -25,11 +25,9 @@
             </STList>
         </div>
 
-        <p>
-            <STButton variant="text" icon="add" data-testid="add-event-type" @click="edit(OrganizationEventType.create({}), { isNew: true })">
-                {{ $t('Type toevoegen') }}
-            </STButton>
-        </p>
+        <STButton class="add" variant="text" icon="add" data-testid="add-event-type" @click="edit(OrganizationEventType.create({}), { isNew: true })">
+            {{ $t('Type toevoegen') }}
+        </STButton>
     </STView>
 </template>
 
@@ -109,3 +107,13 @@ function edit(type: OrganizationEventType, { isNew = false, isBuiltIn = false }:
     }).catch(reportCaughtException('browser.navigation.present'));
 }
 </script>
+
+<style scoped lang="scss">
+.intro {
+    margin-bottom: 16px;
+}
+
+.add {
+    margin-top: 12px;
+}
+</style>

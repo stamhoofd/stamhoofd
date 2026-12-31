@@ -396,8 +396,12 @@ export class MemberTrustService {
                 }
                 continue;
             }
-            const { Unsubscribed, Declined } = MemberTrustStatus;
-            let usesOther = base.status === Unsubscribed || other.status === Declined;
+            const { Unsubscribed, Declined, Trusted } = MemberTrustStatus;
+            // Being a member already is no decision, so it does not replace one
+            const isOnlyExisting =
+                base.reason === MemberTrustReason.Existing && other.status === Trusted;
+            let usesOther =
+                base.status === Unsubscribed || other.status === Declined || isOnlyExisting;
             if (base.status === Unsubscribed && other.status === Unsubscribed) {
                 usesOther =
                     current.has(baseId) === current.has(otherId)

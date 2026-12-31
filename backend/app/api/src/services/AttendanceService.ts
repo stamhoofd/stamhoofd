@@ -43,6 +43,7 @@ import {
 } from '@stamhoofd/structures/attendance/Attendance.js';
 import {
     getAttendanceDeadline,
+    hasAttendanceAnswers,
     isAttendanceAnswerOpen,
 } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
 import type { AudienceMember } from '@stamhoofd/structures/attendance/audienceInMemoryFilterCompilers.js';
@@ -624,7 +625,7 @@ export class AttendanceService {
 
     private static async getEventForMembersOrThrow(id: string) {
         const { event, organization } = await this.getEventOrThrow(id);
-        if (!event.meta.visible || !event.meta.attendanceByMembers) {
+        if (!hasAttendanceAnswers(event)) {
             throw new SimpleError({
                 code: 'not_found',
                 message: 'Members can not answer for this event',
@@ -828,20 +829,28 @@ export class AttendanceService {
         }
         this.validateAnswer(answer, organization);
         this.validateReason(reason);
-        const row = await Attendance.select()
-            .where('eventId', event.id)
-            .where('memberId', member.id)
-            .first(false);
-        // The member does not see the reason of an administrator, so sending none does not remove it
-        const hasHiddenReason = !!row?.reason && !member.users.some((u) => u.id === row.reasonBy);
-        // Members can answer while an administrator records who is there. What was recorded stays the same.
-        const change: Change = {
-            memberId: member.id,
-            answer,
-            ...(!reason && hasHiddenReason ? {} : { reason }),
-            keepReason: !reason && hasHiddenReason && !!row?.result,
-        };
-        await this.save(event, user, [change], { keepResults: true });
+        // In the same queue as the changes of administrators, so a reason they save now is not removed
+        await QueueHandler.schedule({
+            queue: 'event-attendance',
+            id: event.id,
+            handler: async () => {
+                const row = await Attendance.select()
+                    .where('eventId', event.id)
+                    .where('memberId', member.id)
+                    .first(false);
+                // The member does not see the reason of an administrator, so sending none does not remove it
+                const hasHiddenReason =
+                    !!row?.reason && !member.users.some((u) => u.id === row.reasonBy);
+                // Members can answer while an administrator records who is there. What was recorded stays the same.
+                const change: Change = {
+                    memberId: member.id,
+                    answer,
+                    ...(!reason && hasHiddenReason ? {} : { reason }),
+                    keepReason: !reason && hasHiddenReason && !!row?.result,
+                };
+                await this.save(event, user, [change], { keepResults: true });
+            },
+        });
         return await this.getForUser(event.id);
     }
 
@@ -900,8 +909,7 @@ export class AttendanceService {
             const organization = await Context.auth.getOrganization(event.organizationId!);
             if (
                 !this.isEnabled(event, organization) ||
-                !event.meta.visible ||
-                !event.meta.attendanceByMembers ||
+                !hasAttendanceAnswers(event) ||
                 (event.startDate <= new Date() && !isAttendanceAnswerOpen(event))
             ) {
                 continue;
