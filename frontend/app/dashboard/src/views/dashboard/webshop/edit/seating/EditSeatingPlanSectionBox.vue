@@ -105,6 +105,8 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import { useIsIOS } from '@stamhoofd/components/hooks/useIsIOS.ts';
+import { useIsMac } from '@stamhoofd/components/hooks/useIsMac.ts';
 import { useIsMobile } from '@stamhoofd/components/hooks/useIsMobile.ts';
 import { useValidation } from '@stamhoofd/components/errors/useValidation.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
@@ -157,7 +159,9 @@ const selectedSeats = ref<SeatingPlanSeat[]>([]);
 
 const historyStack: SeatingPlanSection[] = [];
 let redoHistoryStack: SeatingPlanSection[] = [];
-let metaPressed = false;
+/** On macOS, a click with Control opens the context menu */
+const multiSelectKey = useIsMac() || useIsIOS() ? 'Meta' : 'Control';
+let multiSelectPressed = false;
 let shiftPressed = false;
 let hasFocus = false;
 
@@ -358,7 +362,7 @@ const onDocumentClick = (event: MouseEvent) => {
         return;
     }
 
-    if (metaPressed) {
+    if (multiSelectPressed) {
         // Click inside: ignore
         return;
     }
@@ -386,14 +390,14 @@ const onDocumentClick = (event: MouseEvent) => {
 };
 
 const onVisibilityChange = () => {
-    metaPressed = false;
+    multiSelectPressed = false;
     shiftPressed = false;
 };
 
 const onKeyUp = (event: KeyboardEvent) => {
-    // If lifting meta key
-    if (event.key === 'Meta') {
-        metaPressed = false;
+    // If lifting the key
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = false;
     }
     if (event.key === 'Shift') {
         shiftPressed = false;
@@ -401,8 +405,8 @@ const onKeyUp = (event: KeyboardEvent) => {
 };
 
 const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Meta') {
-        metaPressed = true;
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = true;
     }
     if (event.key === 'Shift') {
         shiftPressed = true;
@@ -424,8 +428,8 @@ const onKeyDown = (event: KeyboardEvent) => {
 };
 
 const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Meta') {
-        metaPressed = true;
+    if (event.key === multiSelectKey) {
+        multiSelectPressed = true;
     }
     if (event.key === 'Shift') {
         shiftPressed = true;
@@ -435,7 +439,7 @@ const onKey = (event: KeyboardEvent) => {
         return;
     }
 
-    if (event.key === 'a' && metaPressed && hasFocus) {
+    if (event.key === 'a' && multiSelectPressed && hasFocus) {
         // Select all
         selectedSeats.value = rows.value.flatMap(r => r.seats);
         event.preventDefault();
@@ -1034,11 +1038,13 @@ function selectSeat(seat: SeatingPlanSeat, event: Event) {
             // Start at the first seat (seat by seat and row by row), and loop all seats until the last seat
             let seatIndex = firstSeatIndex;
             let rowIndex = firstSeatRowIndex;
+            seats = [];
 
             while (rowIndex < lastSeatRowIndex || (rowIndex === lastSeatRowIndex && seatIndex <= lastSeatIndex)) {
                 const row = rows.value[rowIndex];
-                const seat = row.seats[seatIndex];
-                seats.push(seat);
+                if (row.seats.length) {
+                    seats.push(row.seats[seatIndex]);
+                }
 
                 if (seatIndex >= row.seats.length - 1) {
                     rowIndex++;
@@ -1050,13 +1056,13 @@ function selectSeat(seat: SeatingPlanSeat, event: Event) {
 
             // Make sure we keep pervious lastSelectedSeat at the end of the array (consistent behaviour when choosing a different seat)
             seats = seats.filter(s => s !== lastSelectedSeat);
-            if (!metaPressed) {
+            if (!multiSelectPressed) {
                 seats.push(lastSelectedSeat);
             }
         }
     }
 
-    if (metaPressed) {
+    if (multiSelectPressed) {
         // Only select it without focus
         for (const oneSeat of seats) {
             if (selectedSeats.value.includes(oneSeat)) {
