@@ -1252,7 +1252,7 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         const item = await getItem(balanceItem.id);
         expect(item.status).toBe(BalanceItemStatus.Due);
         expect(item.name).toBe(paidOrder.generateBalanceDescription(webshop));
-        expect(item.name).not.toBe(webshop.meta.name);
+        expect(item.name).not.toBe(webshop.meta.name.toString());
         expect(item.pricePaid).toBe(orderPrice);
     });
 });
