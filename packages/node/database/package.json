@@ -50,7 +50,7 @@
         "@opentelemetry/context-async-hooks": "3.2.0",
         "@opentelemetry/sdk-trace": "3.2.0",
         "oxlint-plugin-stamhoofd": "workspace:*",
-        "tsdown": "0.23.11",
+        "tsdown": "0.23.12",
         "eslint-plugin-stamhoofd": "workspace:*",
         "vitest": "4.1.12"
     },
