@@ -3,6 +3,7 @@
         <STTitle :level="1">
             {{ title }}
         </STTitle>
+        <p>{{ simplerSetting }}</p>
         <p>{{ description }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
@@ -77,6 +78,7 @@ import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
+import { getOrderLimitTitle } from './orderLimitTitle';
 
 const props = defineProps<{
     limit: OrderLimit;
@@ -91,7 +93,10 @@ const errors = useErrors();
 
 const perPerson = props.webshop.meta.authType === WebshopAuthType.Required;
 const isTickets = props.webshop.meta.ticketType === WebshopTicketType.Tickets;
-const title = perPerson ? $t('Maximum per persoon') : $t('Maximum per bestelling');
+const title = getOrderLimitTitle(props.webshop);
+const simplerSetting = isTickets
+    ? $t('Gebruik dit enkel als het maximum telt voor verschillende tickets samen. Wil je één ticket beperken? Doe dat dan bij de instellingen van dat ticket.')
+    : $t('Gebruik dit enkel als het maximum telt voor verschillende artikels samen. Wil je één artikel beperken? Doe dat dan bij de instellingen van dat artikel.');
 const description = perPerson
     ? $t('Alle bestellingen van dezelfde persoon tellen samen.')
     // Most organizations don't have the setting to require a login

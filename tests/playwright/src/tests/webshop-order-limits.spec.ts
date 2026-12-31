@@ -72,7 +72,8 @@ test.describe('Webshop order limits @webshop-order-limits', () => {
 
         // A new maximum for certain tickets needs at least one ticket
         await products.click();
-        await page.getByTestId('add-order-limit-button').click();
+        await page.getByTestId('view-actions-more').last().click();
+        await page.getByTestId('context-menu-item-title').filter({ hasText: 'Maximum over tickets heen' }).click();
         await page.getByTestId('order-limit-selection').click();
         await save.click();
         await expect(page.getByText('Duid minstens één ticket aan')).toBeVisible();

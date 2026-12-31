@@ -1,12 +1,9 @@
 <template>
-    <STSeparator />
-
+    <!-- Few webshops need this: it is added from the menu of the view, and only listed once it is used -->
     <template v-if="limits.length > 0">
+        <STSeparator />
         <STTitle :level="2">
-            {{ title }}
-            <template #actions>
-                <STButton variant="icon" icon="add" :label="$t('Maximum toevoegen')" data-testid="add-order-limit-button" @click="addLimit" />
-            </template>
+            {{ getOrderLimitTitle(webshop) }}
         </STTitle>
         <STList>
             <STListItem v-for="limit of limits" :key="limit.id" :selectable="true" data-testid="order-limit" @click="editLimit(limit)">
@@ -18,22 +15,6 @@
             </STListItem>
         </STList>
     </template>
-
-    <template v-else>
-        <!-- A setting that few webshops need: it gets its own section once it is used -->
-        <STTitle :level="2">
-            {{ $t('%HQ') }}
-        </STTitle>
-        <STList>
-            <STListItem :selectable="true" data-testid="add-order-limit-button" @click="addLimit">
-                <template #left>
-                    <STIcon name="user" />
-                </template>
-                <STListItemTitle :title="title" />
-                <STSecondaryText :label="isTickets ? $t('Beperk hoeveel tickets iemand in totaal kan bestellen, voor alle tickets of een deel ervan.') : $t('Beperk hoeveel stuks iemand in totaal kan bestellen, voor alle artikels of een deel ervan.')" />
-            </STListItem>
-        </STList>
-    </template>
 </template>
 
 <script lang="ts" setup>
@@ -41,20 +22,19 @@ import { usePresent } from '@stamhoofd/browser-navigation';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { PrivateWebshop, WebshopAuthType, WebshopMetaData, WebshopTicketType } from '@stamhoofd/structures';
+import { PrivateWebshop, WebshopMetaData, WebshopTicketType } from '@stamhoofd/structures';
 import type { OrderLimitSelection } from '@stamhoofd/structures/webshops/OrderLimit.js';
 import { OrderLimit } from '@stamhoofd/structures/webshops/OrderLimit.js';
-import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
-import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
+import { getOrderLimitTitle } from './orderLimitTitle';
 
 const props = defineProps<{
     webshop: PrivateWebshop;
@@ -66,7 +46,6 @@ const present = usePresent();
 
 const limits = computed(() => props.webshop.meta.orderLimits);
 const isTickets = computed(() => props.webshop.meta.ticketType === WebshopTicketType.Tickets);
-const title = computed(() => props.webshop.meta.authType === WebshopAuthType.Required ? $t('Maximum per persoon') : $t('Maximum per bestelling'));
 
 function getDescription(limit: OrderLimit) {
     if (limit.selection === null) {
@@ -109,4 +88,6 @@ function openLimit(limit: OrderLimit, options: {
         modalDisplayStyle: 'popup',
     }).catch(reportCaughtException('browser.navigation.present'));
 }
+
+defineExpose({ addLimit });
 </script>

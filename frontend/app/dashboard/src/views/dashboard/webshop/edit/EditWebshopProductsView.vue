@@ -1,6 +1,6 @@
 <template>
     <PreviewPanel v-model:wide="previewWide">
-        <SaveView :title="viewTitle" :loading="saving" :disabled="!hasChanges" @save="save">
+        <SaveView :title="viewTitle" :actions="actions" :loading="saving" :disabled="!hasChanges" @save="save">
             <!-- The preview only fits next to the settings on large screens -->
             <template v-if="showPreview && !previewWide" #navigation-buttons>
                 <button v-tooltip="$t('%jH')" class="button icon eye" type="button" data-testid="webshop-preview-button" @click="openPreview()" />
@@ -66,7 +66,7 @@
                 </button>
             </p>
 
-            <OrderLimitsBox v-if="webshop.products.length > 0" :webshop="webshop" @patch="addPatch" />
+            <OrderLimitsBox ref="orderLimitsBox" :webshop="webshop" @patch="addPatch" />
         </SaveView>
 
         <template v-if="showPreview" #preview>
@@ -81,11 +81,13 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
+import type { SecondaryViewAction } from '@stamhoofd/components/navigation/viewActions.ts';
 import { Category, PrivateWebshop, Product, ProductType, WebshopMetaData, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import CategoryRow from './categories/CategoryRow.vue';
 import OrderModeInput from './OrderModeInput.vue';
 import { usesSeatingPlan } from './orderModeOptions';
 import EditProductBox from './products/EditProductBox.vue';
+import { getOrderLimitTitle } from './products/orderLimitTitle';
 import OrderLimitsBox from './products/OrderLimitsBox.vue';
 import ProductRow from './products/ProductRow.vue';
 import { getSingleFormProduct } from './singleForm';
@@ -93,7 +95,7 @@ import type { UseEditWebshopProps } from './useEditWebshop';
 import { useEditWebshop } from './useEditWebshop';
 import { useWebshopPreview } from './useWebshopPreview';
 import WebshopPreviewCard from './WebshopPreviewCard.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 
 const props = defineProps<UseEditWebshopProps>();
 
@@ -121,6 +123,11 @@ const viewTitle = computed(() => {
 });
 
 const isTickets = computed(() => webshop.value.meta.ticketType === WebshopTicketType.Tickets);
+
+const orderLimitsBox = useTemplateRef<InstanceType<typeof OrderLimitsBox>>('orderLimitsBox');
+const actions = computed<SecondaryViewAction[]>(() => [
+    { name: getOrderLimitTitle(webshop.value), icon: 'category', enabled: webshop.value.products.length > 1, action: () => orderLimitsBox.value?.addLimit() },
+]);
 
 const { showPreview, openPreview } = useWebshopPreview(webshop);
 const previewWide = ref(false);
