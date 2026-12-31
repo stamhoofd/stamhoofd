@@ -6,6 +6,7 @@ import {
     BelcotaxConfig,
     BelcotaxScopes,
 } from '../../src/services/belcotax/connection/BelcotaxConfig.js';
+import { BelcotaxBulkApiMock } from '../../src/services/belcotax/local/BelcotaxBulkApiMock.js';
 import { resetNock } from './resetNock.js';
 
 /**
@@ -42,7 +43,7 @@ const random = () => randomBytes(24).toString('base64url');
  * checked against our own JWKS. With `local`, it answers like the Keycloak realm of `stam`,
  * including the discovery document.
  *
- * The Belcotax API only checks the access tokens issued here: it has no resources yet.
+ * Calls to the Belcotax API go to BelcotaxBulkApiMock, which accepts the access tokens issued here.
  */
 export class BelcotaxFodMocker {
     requests: BelcotaxFodRequest[] = [];
@@ -117,35 +118,24 @@ export class BelcotaxFodMocker {
         const apiScope = nock(api.origin).persist();
         for (const method of ['get', 'post'] as const) {
             apiScope[method]((path) => path.startsWith(api.pathname + '/')).reply(
-                async function (uri) {
+                async function (uri, body) {
                     mocker.requests.push({ method: method.toUpperCase(), path: uri, body: {} });
                     const forced = mocker.forcedApiResponses.shift();
                     if (forced) {
                         return [forced.status, forced.body];
                     }
-                    return await mocker.api(
+                    return await BelcotaxBulkApiMock.handle(
+                        method.toUpperCase(),
                         uri.substring(api.pathname.length),
                         this.req.headers.authorization as string | undefined,
+                        {
+                            body: typeof body === 'string' ? body : JSON.stringify(body ?? ''),
+                            contentType: this.req.headers['content-type'] as string | undefined,
+                        },
                     );
                 },
             );
         }
-    }
-
-    private async api(path: string, authorization: string | undefined): Promise<[number, unknown]> {
-        const token = /^Bearer (.+)$/.exec(authorization ?? '')?.[1];
-        try {
-            const key = await this.getSigningKey();
-            await jose.jwtVerify(token ?? '', await jose.importJWK(key.publicJwk, 'RS256'), {
-                issuer: this.issuer,
-            });
-        } catch {
-            return [401, { type: 'urn:problem-type:belgif:invalidAccessToken', status: 401 }];
-        }
-        return [
-            404,
-            { type: 'urn:problem-type:belgif:resourceNotFound', status: 404, detail: path },
-        ];
     }
 
     stop() {
