@@ -18,8 +18,8 @@ export type ParsedDiscountCodeRow = {
  * Updates the codes that already exist, and creates the others.
  *
  * @param existing the codes in the webshop, by their lowercase code and email address
- * @param generatedCodes the codes that were made up for the rows without a code are added to this. Fill them in on the rows
- * before trying again after a part was saved: then those rows are found instead of created twice.
+ * @param generatedCodes the codes that were made up for the rows without a code, by row. New ones are added. Pass them again
+ * when trying again after a part was saved, also in `existingByCode`: then those rows are found instead of created twice.
  */
 export function createImportPatch({ rows, existingByCode, existingByEmail, generatedCodes }: {
     rows: ParsedDiscountCodeRow[];
@@ -27,14 +27,16 @@ export function createImportPatch({ rows, existingByCode, existingByEmail, gener
     existingByEmail: Map<string, PrivateDiscountCode>;
     generatedCodes: Map<number, string>;
 }): PatchableArrayAutoEncoder<PrivateDiscountCode> {
-    const usedCodes = new Set(rows.flatMap(row => row.code ? [row.code] : []));
+    const usedCodes = new Set([...rows.flatMap(row => row.code ? [row.code] : []), ...generatedCodes.values()]);
     // Not with addPatch: that searches all earlier changes, which takes minutes for 100 000 rows
     const changes: PatchableArrayAutoEncoder<PrivateDiscountCode>['changes'] = [];
 
     for (const row of rows) {
+        const generatedCode = generatedCodes.get(row.row);
         // Matching on code first keeps a re-import of a partially imported file idempotent
         const existing = (row.code ? existingByCode.get(row.code.toLowerCase()) : undefined)
-            ?? (row.email ? existingByEmail.get(row.email) : undefined);
+            ?? (row.email ? existingByEmail.get(row.email) : undefined)
+            ?? (generatedCode ? existingByCode.get(generatedCode.toLowerCase()) : undefined);
 
         if (existing) {
             changes.push({
@@ -51,7 +53,7 @@ export function createImportPatch({ rows, existingByCode, existingByEmail, gener
             continue;
         }
 
-        let code = row.code;
+        let code = row.code ?? generatedCode;
         if (!code) {
             code = generateUniqueDiscountCode(usedCodes);
             generatedCodes.set(row.row, code);

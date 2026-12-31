@@ -1,12 +1,11 @@
 import { PrivateDiscountCode } from '@stamhoofd/structures';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { ParsedDiscountCodeRow } from './createImportPatch';
 import { createImportPatch } from './createImportPatch';
 
 function runImport(rows: ParsedDiscountCodeRow[], saved: PrivateDiscountCode[] = [], generatedCodes = new Map<number, string>()) {
     return createImportPatch({
-        // Like the view does when it tries again
-        rows: rows.map(row => ({ ...row, code: row.code ?? generatedCodes.get(row.row) ?? null })),
+        rows,
         existingByCode: new Map(saved.map(c => [c.code.toLowerCase(), c])),
         existingByEmail: new Map(saved.flatMap(c => c.email ? [[c.email, c] as const] : [])),
         generatedCodes,
@@ -37,8 +36,29 @@ test('updates existing codes by code, and otherwise by email address', () => {
     expect(patch.getPuts().map(p => p.put.code)).toEqual(['NEW']);
 });
 
-test('only remembers the codes that were made up, because the column of the codes can change before trying again', () => {
-    const generatedCodes = new Map<number, string>();
-    runImport([{ row: 1, code: '1A', email: null }, { row: 2, code: null, email: null }], [], generatedCodes);
-    expect([...generatedCodes.keys()]).toEqual([2]);
+describe('the columns can change before trying again', () => {
+    test('a made up code never replaces an existing code', () => {
+        const generatedCodes = new Map<number, string>();
+        // The column of the email addresses was not chosen the first time, and nothing was saved
+        runImport([{ row: 1, code: null, email: null }], [], generatedCodes);
+        const existing = PrivateDiscountCode.create({ code: 'OLD', email: 'lena@test.be' });
+        const patch = runImport([{ row: 1, code: null, email: 'lena@test.be' }], [existing], generatedCodes);
+        expect(patch.getPuts()).toEqual([]);
+        expect(patch.getPatches().map(p => [p.id, p.code])).toEqual([[existing.id, 'OLD']]);
+    });
+
+    test('a saved row gets the code of the file instead of a second code', () => {
+        const generatedCodes = new Map<number, string>();
+        const saved = runImport([{ row: 1, code: null, email: null }], [], generatedCodes).getPuts().map(p => p.put);
+        const patch = runImport([{ row: 1, code: '1A', email: null }], saved, generatedCodes);
+        expect(patch.getPuts()).toEqual([]);
+        expect(patch.getPatches().map(p => [p.id, p.code])).toEqual([[saved[0].id, '1A']]);
+    });
+
+    test('a code of the file is not used when its column is no longer chosen', () => {
+        const generatedCodes = new Map<number, string>();
+        runImport([{ row: 1, code: '1A', email: null }], [], generatedCodes);
+        const [created] = runImport([{ row: 1, code: null, email: null }], [], generatedCodes).getPuts();
+        expect(created.put.code).not.toBe('1A');
+    });
 });

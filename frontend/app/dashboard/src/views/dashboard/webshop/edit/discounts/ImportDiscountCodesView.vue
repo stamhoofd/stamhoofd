@@ -55,6 +55,9 @@
             <template v-if="importErrors.length">
                 <hr>
                 <h2>{{ $t('%Zu0') }}</h2>
+                <p v-if="importErrors.length > maxVisibleErrors">
+                    {{ $t('Je ziet de eerste {visible} van {total} fouten.', { visible: Formatter.integer(maxVisibleErrors), total: Formatter.integer(importErrors.length) }) }}
+                </p>
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -63,7 +66,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(error, index) of importErrors" :key="index">
+                        <tr v-for="(error, index) of importErrors.slice(0, maxVisibleErrors)" :key="index">
                             <td>{{ error.message }}</td>
                             <td class="nowrap">
                                 {{ error.cellPath }}
@@ -169,8 +172,11 @@ const fileName = ref<string | null>(null);
 const sheet = ref<XLSX.WorkSheet | null>(null);
 const columns = ref<ImportColumn[]>([]);
 const importErrors = ref<ImportError[]>([]);
+// Thousands of rows would freeze the page
+const maxVisibleErrors = 100;
 /** The codes that were made up for the rows without a code */
 const generatedCodes = new Map<number, string>();
+let fileKey = '';
 const mapping = ref<Record<MappingField, string>>({
     code: '',
     email: '',
@@ -193,7 +199,12 @@ function changedFile(event: Event) {
     if (!newFile) {
         return;
     }
-    generatedCodes.clear();
+    const newFileKey = [newFile.name, newFile.size, newFile.lastModified].join('/');
+    if (newFileKey !== fileKey) {
+        // Choosing the same file again is another way to try again
+        generatedCodes.clear();
+        fileKey = newFileKey;
+    }
 
     const unreadableError = new SimpleError({
         code: 'invalid_file',
@@ -524,12 +535,9 @@ async function save() {
         }
 
         const rows = parsed.rows;
-        for (const row of rows) {
-            // Trying again after a part was saved finds those codes again
-            row.code ??= generatedCodes.get(row.row) ?? null;
-        }
         const emails = rows.flatMap(row => row.email ? [row.email] : []);
-        const codes = rows.flatMap(row => row.code ? [row.code] : []);
+        // Trying again after a part was saved finds those codes again
+        const codes = [...rows.flatMap(row => row.code ? [row.code] : []), ...generatedCodes.values()];
         // Searching thousands of codes takes a while: not needed for the first import
         const count = await objectFetcher.fetchCount(new CountFilteredRequest({}));
         const hasCodes = count > 0;
