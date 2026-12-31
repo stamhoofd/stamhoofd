@@ -541,7 +541,7 @@ function select(kind: Kind, id: string) {
 }
 
 function getElementIcon(element: SeatingMasterplanElement) {
-    return element.landmark ? 'flag' : { image: 'image', rectangle: 'square', ellipse: 'circle', line: 'pencil', stairs: 'stairs', text: 'label', icon: element.icon || 'image', lights: 'flashlight' }[element.type];
+    return element.landmark ? 'flag' : { image: 'image', rectangle: 'square', ellipse: 'circle', line: 'pencil', stairs: 'stairs', text: 'label', icon: element.icon || 'image', lights: 'spotlight' }[element.type];
 }
 
 function getElementName(element: SeatingMasterplanElement) {
@@ -1169,7 +1169,7 @@ const drawnBox = shallowRef<Box | null>(null);
 const tools = computed(() => [
     { id: 'zone', name: $t('%abh'), icon: 'seat', action: chooseZone },
     { id: 'stage', name: $t('%a4K'), icon: 'flag', action: () => drawElement('stage', $t('%aaV'), { width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true }) },
-    { id: 'show-lights', name: $t('Showlichten'), icon: 'flashlight', action: () => drawElement('show-lights', $t('Sleep op het plan om de showlichten te tekenen'), { type: SeatingMasterplanElementType.ShowLights, width: 8 * seatingGridSize, height: 5 * seatingGridSize, color: showLightsColor }) },
+    { id: 'show-lights', name: $t('Showlichten'), icon: 'spotlight', action: () => drawElement('show-lights', $t('Sleep op het plan om de showlichten te tekenen'), { type: SeatingMasterplanElementType.ShowLights, width: 8 * seatingGridSize, height: 5 * seatingGridSize, color: showLightsColor }) },
     { id: 'figure', name: $t('%agv'), icon: 'square', action: chooseFigure },
     { id: 'line', name: $t('%adN'), icon: 'pencil', action: drawLine },
     { id: 'stairs', name: $t('%abI'), icon: 'stairs', action: () => drawElement('stairs', $t('%agm'), { type: SeatingMasterplanElementType.Stairs, width: 1.2 * seatingGridSize, height: 3 * seatingGridSize, color: lineColor, lineWidth: 0.03 * seatingGridSize }) },
