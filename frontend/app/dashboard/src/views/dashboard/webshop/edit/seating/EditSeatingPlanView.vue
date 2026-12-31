@@ -450,12 +450,9 @@ async function downloadSettings() {
     }
 }
 
-// Undoing a change to the seats can bring back the id of a category that was deleted in the meantime
-const knownCategoryIds = new Set(props.seatingPlan.categories.map(c => c.id));
-
 function addCategory() {
     const category = SeatingPlanCategory.create({
-        id: patchedSeatingPlan.value.getNewCategoryId(knownCategoryIds),
+        id: patchedSeatingPlan.value.getNewCategoryId(),
         // With a masterplan the name is empty, because it is the first thing to type
         name: canUseMasterplan.value ? '' : $t('%CL'),
     });
@@ -469,7 +466,6 @@ function addCategory() {
                 isNew: true,
                 category,
                 saveHandler: (p: AutoEncoderPatchType<SeatingPlan>) => {
-                    knownCategoryIds.add(category.id);
                     addPatch(patch.patch(p));
                 },
             }),

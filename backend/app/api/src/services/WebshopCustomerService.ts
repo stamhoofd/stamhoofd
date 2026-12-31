@@ -1,7 +1,7 @@
 import type { User } from '@stamhoofd/models';
 import { Order, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
 import { Database } from '@stamhoofd/node-database';
-import type { OrderData, Webshop as WebshopStruct } from '@stamhoofd/structures';
+import type { DiscountCode, OrderData, Webshop as WebshopStruct } from '@stamhoofd/structures';
 import { OrderStatus, WebshopAuthType } from '@stamhoofd/structures';
 import { OrderedAmount } from '@stamhoofd/structures/webshops/OrderLimit.js';
 
@@ -68,7 +68,7 @@ export class WebshopCustomerService {
 
     /**
      * Removes the codes that this order doesn't need, so they are not used up: codes that were applied automatically, and
-     * codes that only unlock products. The cart doesn't show those, so the customer can't remove them.
+     * codes that only unlock products or seats. The cart doesn't show those, so the customer can't remove them.
      */
     static removeUnusedCodes(
         webshop: Webshop,
@@ -76,10 +76,7 @@ export class WebshopCustomerService {
         data: OrderData,
         reservedCodeIds: string[],
     ) {
-        const orderedIds = new Set(data.cart.items.map((item) => item.product.id));
-        const hiddenIds = webshop.products
-            .filter((p) => p.hidden && orderedIds.has(p.id))
-            .map((p) => p.id);
+        const unlocks = this.getUnlocks(webshop, data);
 
         for (const code of [...data.discountCodes]) {
             if (!reservedCodeIds.includes(code.id) && !code.onlyUnlocks) {
@@ -87,12 +84,7 @@ export class WebshopCustomerService {
             }
 
             const others = data.discountCodes.filter((c) => c.id !== code.id);
-            const isNeeded = hiddenIds.some(
-                (id) =>
-                    code.unlockedProductIds.includes(id) &&
-                    !others.some((c) => c.unlockedProductIds.includes(id)),
-            );
-            if (isNeeded) {
+            if (unlocks.some((isUnlockedBy) => isUnlockedBy(code) && !others.some(isUnlockedBy))) {
                 continue;
             }
 
@@ -105,6 +97,28 @@ export class WebshopCustomerService {
                 data.update(webshopStruct);
             }
         }
+    }
+
+    /**
+     * For every hidden product and administrator seat in the order: whether a code unlocks it
+     */
+    private static getUnlocks(webshop: Webshop, data: OrderData) {
+        const unlocks: ((code: DiscountCode) => boolean)[] = [];
+        for (const item of data.cart.items) {
+            const product = webshop.products.find((p) => p.id === item.product.id);
+            if (product?.hidden) {
+                unlocks.push((code) => code.unlockedProductIds.includes(product.id));
+            }
+
+            const plan = webshop.meta.seatingPlans.find((p) => p.id === product?.seatingPlanId);
+            for (const seat of item.seats) {
+                if (plan?.isAdminSeat(seat)) {
+                    const category = plan.getSeat(seat)?.category ?? null;
+                    unlocks.push((code) => code.unlocksSeatCategory(plan.id, category));
+                }
+            }
+        }
+        return unlocks;
     }
 
     /**

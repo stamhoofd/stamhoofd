@@ -131,6 +131,7 @@ function save() {
             maximumUsage: props.discountCode.maximumUsage,
             discounts,
             unlockedProductIds: [...props.discountCode.unlockedProductIds] as any,
+            unlockedSeatCategories: props.discountCode.unlockedSeatCategories,
         }));
     }
 

@@ -11,6 +11,17 @@ import {
 import { Discount } from './Discount.js';
 import { v4 as uuidv4 } from 'uuid';
 
+/**
+ * The ids of categories are only unique in their own seating plan
+ */
+export class SeatCategoryReference extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    seatingPlanId: string;
+
+    @field({ decoder: StringDecoder })
+    categoryId: string;
+}
+
 export class DiscountCode extends AutoEncoder {
     static readonly maxPerWebshop = 1000;
 
@@ -32,6 +43,12 @@ export class DiscountCode extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
     unlockedProductIds: string[] = [];
 
+    /**
+     * Categories of seats only for administrators, that can also be ordered by using this code
+     */
+    @field({ decoder: new ArrayDecoder(SeatCategoryReference), ...NextVersion })
+    unlockedSeatCategories: SeatCategoryReference[] = [];
+
     @field({ decoder: IntegerDecoder })
     usageCount = 0;
 
@@ -51,11 +68,20 @@ export class DiscountCode extends AutoEncoder {
     @field({ decoder: DateDecoder, version: 240 })
     updatedAt: Date = new Date();
 
+    unlocksSeatCategory(seatingPlanId: string, categoryId: string | null) {
+        return this.unlockedSeatCategories.some(
+            (c) => c.seatingPlanId === seatingPlanId && c.categoryId === categoryId,
+        );
+    }
+
     /**
      * Without a discount, so there is nothing to show in a cart
      */
     get onlyUnlocks() {
-        return this.discounts.length === 0 && this.unlockedProductIds.length > 0;
+        return (
+            this.discounts.length === 0 &&
+            (this.unlockedProductIds.length > 0 || this.unlockedSeatCategories.length > 0)
+        );
     }
 }
 

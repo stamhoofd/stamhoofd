@@ -238,7 +238,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                     reservedCodeIds = codeModels
                         .filter((c) => WebshopCustomerService.isReserved(webshop, c))
                         .map((c) => c.id);
-                    webshopStruct = webshopStruct.withUnlockedProducts(request.body.discountCodes);
+                    webshopStruct = webshopStruct.withUnlocked(request.body.discountCodes);
                 }
 
                 clearOrderReservations(request.body);

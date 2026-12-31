@@ -664,25 +664,11 @@ export class SeatingPlan extends AutoEncoder {
     }
 
     /**
-     * A short id for a new category. Skips the ids of deleted categories that seats still have: otherwise the new category
-     * would get those seats, with its price.
-     *
-     * @param deletedIds ids of deleted categories that seats don't have now, but can get back when a change is undone
+     * A short id for a new category. Never the id of a deleted category: seats and discount codes can still refer to it, and
+     * would belong to the new category.
      */
-    getNewCategoryId(deletedIds: Iterable<string> = []): string {
-        const usedIds = new Set<string | null>([
-            ...this.categories.map((c) => c.id),
-            ...deletedIds,
-        ]);
-        for (const seat of this.sections.flatMap((s) => s.rows).flatMap((r) => r.seats)) {
-            usedIds.add(seat.category);
-        }
-
-        let id = this.categories.length + 1;
-        while (usedIds.has(id.toString())) {
-            id++;
-        }
-        return id.toString();
+    getNewCategoryId(): string {
+        return uuidv4().slice(0, 8);
     }
 
     get adminSeatCount() {
@@ -857,6 +843,10 @@ export class SeatingPlan extends AutoEncoder {
                 !allowedSeats.some((s) => s.equals(rSeat))) ||
             (!asAdmin && this.isAdminSeat(rSeat));
 
+        // A seat of another category can have another price, or be reserved for someone with a discount code
+        const canMove = (from: ReservedSeat, to: ReservedSeat) =>
+            this.getSeat(from)?.category === this.getSeat(to)?.category;
+
         for (const section of this.sections) {
             const isCircle = !!this.completeMasterplan?.zones.find(
                 (z) => z.sectionId === section.id,
@@ -896,7 +886,8 @@ export class SeatingPlan extends AutoEncoder {
                         if (
                             allowRightSwap &&
                             emptySeatStack.length === 1 &&
-                            selectedSeatStack.length
+                            selectedSeatStack.length &&
+                            canMove(selectedSeatStack[0], emptySeatStack[0])
                         ) {
                             const from = selectedSeatStack[0];
                             const to = emptySeatStack[0];
@@ -921,15 +912,18 @@ export class SeatingPlan extends AutoEncoder {
                             const from = selectedSeatStack[selectedSeatStack.length - 1];
                             const to = leftSwapSeat;
 
-                            // Move the last selected seat to the empty seat
-                            adjustedSeats = adjustedSeats.map((s) => {
-                                if (s.equals(from)) {
-                                    return to;
-                                }
-                                return s;
-                            });
-                            didChange = true;
+                            if (canMove(from, to)) {
+                                // Move the last selected seat to the empty seat
+                                adjustedSeats = adjustedSeats.map((s) => {
+                                    if (s.equals(from)) {
+                                        return to;
+                                    }
+                                    return s;
+                                });
+                                didChange = true;
+                            }
 
+                            // Also when it can't move: the empty seat is not next to the seats further in the row
                             leftSwapSeat = null;
                             emptySeatStack = [];
                             selectedSeatStack = [];

@@ -14,11 +14,11 @@ import { toRaw } from 'vue';
  */
 export class WebshopManager {
     /**
-     * Includes the hidden products that are unlocked by the discount codes of the visitor
+     * Includes the hidden products and seats that are unlocked by the discount codes of the visitor
      */
     webshop!: Webshop;
 
-    /** The webshop as we got it, without unlocked products */
+    /** The webshop as we got it, without what the codes unlock */
     private originalWebshop!: Webshop;
     private discountCodes: DiscountCode[] = [];
 
@@ -47,7 +47,7 @@ export class WebshopManager {
 
     private setWebshop(webshop: Webshop) {
         this.originalWebshop = webshop;
-        this.webshop = webshop.withUnlockedProducts(this.discountCodes);
+        this.webshop = webshop.withUnlocked(this.discountCodes);
     }
 
     /**
@@ -58,11 +58,11 @@ export class WebshopManager {
     }
 
     /**
-     * Shows the hidden products that these codes unlock
+     * Shows the hidden products and seats that these codes unlock
      */
     setDiscountCodes(discountCodes: DiscountCode[]) {
         this.discountCodes = discountCodes;
-        this.webshop = toRaw(this.originalWebshop).withUnlockedProducts(discountCodes);
+        this.webshop = toRaw(this.originalWebshop).withUnlocked(discountCodes);
     }
 
     /**

@@ -95,6 +95,24 @@
                 </STListItem>
             </STList>
         </template>
+
+        <template v-if="unlockableSeatCategories.length > 0">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('Voorbehouden zetels') }}
+                <template #actions>
+                    <STButton variant="icon" :icon="unlockedSeatCategories.length > 0 ? 'edit' : 'add'" :label="$t('Voorbehouden zetels kiezen')" data-testid="edit-unlocked-seats-button" @click="editUnlockedSeatCategories" />
+                </template>
+            </STTitle>
+            <p>{{ $t('Zetelcategorieën die enkel voor beheerders zijn, worden bestelbaar voor wie deze kortingscode gebruikt.') }}</p>
+
+            <STList v-if="unlockedSeatCategories.length > 0">
+                <STListItem v-for="category of unlockedSeatCategories" :key="category.id">
+                    <STListItemTitle :title="category.name" />
+                    <STSecondaryText v-if="category.description" :label="category.description" />
+                </STListItem>
+            </STList>
+        </template>
     </SaveView>
 </template>
 
@@ -119,7 +137,7 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivateWebshop } from '@stamhoofd/structures';
-import { Discount, PrivateDiscountCode, WebshopAuthType, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, PrivateDiscountCode, SeatCategoryReference, WebshopAuthType, WebshopTicketType } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
@@ -163,12 +181,18 @@ const isTickets = computed(() => props.webshop.meta.ticketType === WebshopTicket
 const unlockedProductsTitle = computed(() => isTickets.value ? $t('Verborgen tickets') : $t('Verborgen artikels'));
 const unlockableProducts = computed(() => props.webshop.products.filter(p => p.hidden || patchedDiscountCode.value.unlockedProductIds.includes(p.id)));
 
-function getNothingAddedMessage() {
-    if (unlockableProducts.value.length === 0) {
-        return $t('%a2z');
-    }
-    return isTickets.value ? $t('Voeg minstens één korting of verborgen ticket toe') : $t('Voeg minstens één korting of verborgen artikel toe');
-}
+const unlockableSeatCategories = computed(() => props.webshop.meta.seatingPlans.flatMap(plan => plan.categories
+    .map(category => ({
+        id: plan.id + '/' + category.id,
+        name: category.name || $t('%CL'),
+        description: props.webshop.meta.seatingPlans.length > 1 ? plan.name : undefined,
+        reference: SeatCategoryReference.create({ seatingPlanId: plan.id, categoryId: category.id }),
+        unlocked: patchedDiscountCode.value.unlocksSeatCategory(plan.id, category.id),
+        adminOnly: category.adminOnly,
+    }))
+    .filter(c => c.adminOnly || c.unlocked),
+));
+const unlockedSeatCategories = computed(() => unlockableSeatCategories.value.filter(c => c.unlocked));
 
 function editUnlockedProducts() {
     present({
@@ -179,6 +203,23 @@ function editUnlockedProducts() {
                 items: unlockableProducts.value.map(p => ({ id: p.id, name: p.name || $t('%CL'), description: p.dateRange ? Formatter.capitalizeFirstLetter(p.dateRange.toString()) : undefined })),
                 initialIds: patchedDiscountCode.value.unlockedProductIds,
                 saveHandler: (ids: string[]) => addPatch(PrivateDiscountCode.patch({ unlockedProductIds: ids as any })),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    }).catch(reportCaughtException('browser.navigation.present'));
+}
+
+function editUnlockedSeatCategories() {
+    present({
+        components: [
+            AsyncComponent(() => import('../products/ChooseItemsView.vue'), {
+                title: $t('Voorbehouden zetels'),
+                description: $t('Duid aan welke zetelcategorieën iemand met deze kortingscode ook kan bestellen.'),
+                items: unlockableSeatCategories.value,
+                initialIds: unlockedSeatCategories.value.map(c => c.id),
+                saveHandler: (ids: string[]) => addPatch(PrivateDiscountCode.patch({
+                    unlockedSeatCategories: unlockableSeatCategories.value.filter(c => ids.includes(c.id)).map(c => c.reference),
+                })),
             }),
         ],
         modalDisplayStyle: 'popup',
@@ -293,11 +334,13 @@ function validate() {
         });
     }
 
-    if (patchedDiscountCode.value.discounts.length === 0 && patchedDiscountCode.value.unlockedProductIds.length === 0) {
+    if (patchedDiscountCode.value.discounts.length === 0 && patchedDiscountCode.value.unlockedProductIds.length === 0 && patchedDiscountCode.value.unlockedSeatCategories.length === 0) {
         throw new SimpleError({
             code: 'required_field',
             field: 'discounts',
-            message: getNothingAddedMessage(),
+            message: unlockableProducts.value.length > 0 || unlockableSeatCategories.value.length > 0
+                ? $t('Voeg een korting toe, of kies wat iemand met deze kortingscode extra kan bestellen')
+                : $t('%a2z'),
         });
     }
 }

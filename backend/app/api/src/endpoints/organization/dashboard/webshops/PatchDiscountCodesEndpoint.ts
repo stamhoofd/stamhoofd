@@ -109,6 +109,7 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
                 model.organizationId = webshop.organizationId;
                 model.discounts = struct.discounts;
                 model.unlockedProductIds = struct.unlockedProductIds;
+                model.unlockedSeatCategories = struct.unlockedSeatCategories;
                 model.maximumUsage = struct.maximumUsage;
 
                 try {
@@ -147,6 +148,10 @@ export class PatchWebshopDiscountCodesEndpoint extends Endpoint<Params, Query, B
                 model.unlockedProductIds = patchObject(
                     model.unlockedProductIds ?? [],
                     patch.unlockedProductIds,
+                );
+                model.unlockedSeatCategories = patchObject(
+                    model.unlockedSeatCategories ?? [],
+                    patch.unlockedSeatCategories,
                 );
                 model.maximumUsage = patchObject(model.maximumUsage, patch.maximumUsage);
 
