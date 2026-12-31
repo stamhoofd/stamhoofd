@@ -29,13 +29,20 @@ export function getProductSimilarity(a: PrivateWebshop, b: PrivateWebshop) {
 
 /**
  * Finds an earlier webshop that looks like this one, such as the one of last year: a similar name and at least half of
- * the articles in common.
+ * the articles in common. A newer webshop with the same name goes first, because articles can change every year.
  */
 export function useSimilarWebshop(webshops: Readonly<Ref<WebshopPreview[]>>) {
     const context = useContext();
     const similarWebshopId = ref<string | null>(null);
+    /** The other webshops of the same event, with the newest first. */
+    let nextWebshopIds: string[] = [];
     let manager: WebshopManager | null = null;
     let closed = false;
+
+    /** Also for when nothing was sold in the webshop that was found. */
+    function chooseNextWebshop() {
+        similarWebshopId.value = nextWebshopIds.shift() ?? null;
+    }
 
     async function findSimilarWebshop(webshop: PrivateWebshop, createdAt: Date) {
         const candidates = webshops.value
@@ -57,7 +64,10 @@ export function useSimilarWebshop(webshops: Readonly<Ref<WebshopPreview[]>>) {
                 // Not the offline copy: that can be old, and would replace the webshop in the menu
                 const products = getProductSimilarity(webshop, await manager.loadWebshop(false));
                 if (!closed && products >= 0.5 && similarity + products >= 1.5) {
-                    similarWebshopId.value = preview.id;
+                    nextWebshopIds = candidates
+                        .filter(candidate => getNameSimilarity(candidate.preview.meta.name, preview.meta.name) === 1)
+                        .map(candidate => candidate.preview.id);
+                    chooseNextWebshop();
                     return;
                 }
             } catch (error) {
@@ -75,5 +85,5 @@ export function useSimilarWebshop(webshops: Readonly<Ref<WebshopPreview[]>>) {
         manager?.closeDatabase();
     });
 
-    return { similarWebshopId, findSimilarWebshop };
+    return { similarWebshopId, findSimilarWebshop, chooseNextWebshop };
 }
