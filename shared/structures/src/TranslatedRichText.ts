@@ -59,7 +59,13 @@ export class TranslatedRichTextPatch implements Encodeable, Patchable<Translated
             return new TranslatedRichTextPatch(this.changes.patch(patch)) as this;
         }
 
-        return new TranslatedRichTextPatch({ ...this.changes, ...patch.changes }) as this;
+        const changes = { ...this.changes };
+        for (const language of Object.keys(patch.changes) as Language[]) {
+            if (patch.changes[language] !== undefined) {
+                changes[language] = patch.changes[language];
+            }
+        }
+        return new TranslatedRichTextPatch(changes) as this;
     }
 
     encode(context: EncodeContext) {

@@ -270,6 +270,12 @@ describe('TranslatedRichText in merged patches', () => {
                 }),
                 new TranslatedRichTextPatch({ [Language.Dutch]: english }),
             ],
+            // Undefined is no change
+            [
+                both,
+                new TranslatedRichTextPatch({ [Language.Dutch]: english }),
+                new TranslatedRichTextPatch({ [Language.Dutch]: undefined }),
+            ],
         ];
         for (const [value, first, second] of cases) {
             const encode = (v: TranslatedRichText) => v.encode({ version: 426 });

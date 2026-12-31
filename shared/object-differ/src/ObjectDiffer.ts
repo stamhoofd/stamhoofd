@@ -363,7 +363,7 @@ function diffTranslatedString(oldValue: TranslatedString, value: TranslatedStrin
     return [...languages].flatMap(language => diffUnknown(
         oldValue.getIfExists(language),
         value.getIfExists(language),
-        (getDiffEnumValue(Language, language) ?? getDiffKey(language)).prepend(key),
+        getDiffEnumValue(Language, language)!.prepend(key),
     ));
 }
 
