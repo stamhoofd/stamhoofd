@@ -22,6 +22,8 @@ export class EventAttendances {
     private loading: Promise<EventAttendanceList> | null = null;
     /** Changed since the last request for the whole list started, which can have read them just before. */
     private readonly recentChanges = new Map<string, EventAttendance>();
+    /** Who left the list by such a change. */
+    private readonly recentlyRemoved = new Set<string>();
     private recentIsTaken: boolean | null = null;
     /** The recent changes have everyone, so who is not in it is no longer in the list. */
     private hasRecentEveryone = false;
@@ -69,6 +71,7 @@ export class EventAttendances {
 
     private async request() {
         this.recentChanges.clear();
+        this.recentlyRemoved.clear();
         this.recentIsTaken = null;
         this.hasRecentEveryone = false;
         const response = await getEventServer(this.context, this.event).request({
@@ -80,7 +83,7 @@ export class EventAttendances {
         const list = response.data;
         list.attendances = this.hasRecentEveryone
             ? [...this.recentChanges.values()]
-            : list.attendances.map(a => this.recentChanges.get(a.id) ?? a);
+            : list.attendances.filter(a => !this.recentlyRemoved.has(a.id)).map(a => this.recentChanges.get(a.id) ?? a);
         list.isTaken = this.recentIsTaken ?? list.isTaken;
         this.list = list;
         this.loadedAt = Date.now();
@@ -111,8 +114,13 @@ export class EventAttendances {
             this.recentChanges.clear();
             this.hasRecentEveryone = true;
         }
+        for (const { memberId } of changes) {
+            this.recentChanges.delete(memberId);
+            this.recentlyRemoved.add(memberId);
+        }
         for (const attendance of response.data.attendances) {
             this.recentChanges.set(attendance.id, attendance);
+            this.recentlyRemoved.delete(attendance.id);
         }
         this.recentIsTaken = response.data.isTaken;
         if (this.list) {

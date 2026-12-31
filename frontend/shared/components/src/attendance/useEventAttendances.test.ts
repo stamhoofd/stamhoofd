@@ -89,14 +89,20 @@ test('who is excused afterwards is no longer expected', () => {
     expect(create(AttendanceAnswer.Absent, Excused).answer).toBeUndefined();
 });
 
-test('removes a member who is no longer in the list after a change', async () => {
+test.each([true, false])('removes a member who is no longer in the list after a change (while the list loads: %s)', async (isLoading) => {
     const { attendances, requests, results } = init();
+    const old = () => list({ id: 'amira', result: Present }, { id: 'bram' });
     const loading = attendances.load();
-    requests[0].respond(list({ id: 'amira', result: Present }, { id: 'bram' }));
+    requests[0].respond(old());
     await loading;
+    const reloading = isLoading ? attendances.load() : null;
     const changing = attendances.change([AttendanceChange.create({ memberId: 'amira', result: null })]);
-    requests[1].respond(list());
+    requests.at(-1)!.respond(list());
     await changing;
+    if (reloading) {
+        requests[1].respond(old());
+        await reloading;
+    }
     expect(results()).toEqual([['bram', null]]);
 });
 
