@@ -225,7 +225,12 @@ export class MemberTrustService {
         const registeredAt = (
             current.size ? this.getActiveRegistrations(member, organizationId) : []
         )
-            .map((r) => r.registeredAt!)
+            // A registration that is used again keeps its first date
+            .map((r) =>
+                row?.status === MemberTrustStatus.Unsubscribed && row.changedAt > r.registeredAt!
+                    ? row.changedAt
+                    : r.registeredAt!,
+            )
             .sort((a, b) => a.getTime() - b.getTime())[0];
 
         return MemberTrustDetails.create({
@@ -274,6 +279,45 @@ export class MemberTrustService {
                 overwrite: false,
             },
         );
+    }
+
+    /**
+     * Run before a registration that ended is used again. It keeps the date of the first time, so for someone an administrator
+     * unsubscribed, the time they were gone would count too. Not for who is still registered, or who became trusted since then.
+     */
+    static async onRegisterAgain({
+        memberId,
+        organizationId,
+        registeredAt,
+        deactivatedAt,
+    }: Pick<Registration, 'memberId' | 'organizationId' | 'registeredAt' | 'deactivatedAt'>) {
+        const now = new Date();
+        now.setMilliseconds(0);
+        if (
+            !registeredAt ||
+            !deactivatedAt ||
+            now.getTime() - deactivatedAt.getTime() <= maximumGap
+        ) {
+            return;
+        }
+        const row = await MemberTrust.select()
+            .where('organizationId', organizationId)
+            .where('memberId', memberId)
+            .where('status', MemberTrustStatus.Unsubscribed)
+            .first(false);
+        if (!row) {
+            return;
+        }
+        const members = await Member.getBlobByIds(memberId);
+        if ((await this.getCurrentMembers(members, organizationId, now)).size > 0) {
+            return;
+        }
+        const countFrom = new Map([[memberId, row.changedAt]]);
+        if ((await this.getLongRegistered([memberId], organizationId, now, countFrom)).length > 0) {
+            return;
+        }
+        row.changedAt = now;
+        await row.save();
     }
 
     static async decide(

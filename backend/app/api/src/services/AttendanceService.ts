@@ -380,9 +380,15 @@ export class AttendanceService {
                 members.map((m) => m.id),
             )
             .whereNot('registeredAt', null)
-            .where('deactivatedAt', null)
             .fetch();
-        for (const { memberId, groupId } of registrations) {
+        for (const { memberId, groupId, registeredAt, deactivatedAt } of registrations) {
+            // The same as in getEventAudienceFilter: the groups at the time of the event
+            if (
+                registeredAt! > event.endDate ||
+                (deactivatedAt && deactivatedAt <= event.startDate)
+            ) {
+                continue;
+            }
             const name = groups.find((g) => g.id === groupId)!.settings.name.toString();
             result.set(
                 memberId,

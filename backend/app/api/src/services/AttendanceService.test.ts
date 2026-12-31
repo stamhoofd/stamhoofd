@@ -1259,6 +1259,58 @@ describe('AttendanceService', () => {
             );
         });
 
+        test.each([
+            { name: 'long after being unsubscribed', isTrusted: false },
+            { name: 'after being trusted again in the meantime', isTrusted: true },
+        ])('Registering again $name: trusted $isTrusted', async ({ isTrusted }) => {
+            const { organization, group, admin, event } = await initNewMember();
+            const { user, member, registration } = await createMember(organization, group, 'Old', {
+                registeredDaysAgo: 300,
+            });
+            const memberId = member.id;
+            await checkout(admin, organization, { memberId, unsubscribe: [registration!.id] });
+            const row = (await MemberTrust.select().where('memberId', memberId).fetch())[0];
+            row.changedAt = new Date(Date.now() - 200 * day);
+            await row.save();
+            await registration!.refresh();
+            registration!.deactivatedAt = row.changedAt;
+            await registration!.save();
+            if (isTrusted) {
+                // In another group, until its period ended
+                const period = await new RegistrationPeriodFactory({
+                    organization,
+                    startDate: new Date(Date.now() - 250 * day),
+                    endDate: new Date(Date.now() - 20 * day),
+                }).create();
+                const previous = await createGroup(organization, 'Vorig jaar');
+                previous.periodId = period.id;
+                await previous.save();
+                const other = await new RegistrationFactory({ member, group: previous }).create();
+                other.registeredAt = new Date(Date.now() - 190 * day);
+                await other.save();
+            }
+            // The organization did not start a new period yet, so members can still register for a group that ended
+            const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+            period.startDate = new Date(Date.now() - 400 * day);
+            period.endDate = new Date(Date.now() - day);
+            await period.save();
+            group.settings.startDate = period.startDate;
+            group.settings.endDate = period.endDate;
+            group.settings.prices[0].price.price = 0;
+            await group.save();
+
+            const [again] = await checkout(user, organization, { memberId, group, asAdmin: false });
+            expect(again.id).toBe(registration!.id);
+            const { status, registeredAt } = await getTrust(memberId, admin, organization);
+            expect(status).toBe(isTrusted ? MemberTrustStatus.Trusted : null);
+            if (!isTrusted) {
+                expect(Date.now() - registeredAt!.getTime()).toBeLessThan(day);
+                expect((await getForMember(event.id, user, organization)).visibility).toBe(
+                    AttendeesVisibility.NotTrusted,
+                );
+            }
+        });
+
         test.each(['confirmed', 'registered'])(
             'Someone an administrator %s stays trusted after being unsubscribed',
             async (decision) => {
@@ -1742,8 +1794,14 @@ describe('AttendanceService', () => {
                 },
             );
             expect(
-                (await getList(event.id, admin, organization)).attendances.map((a) => a.firstName),
-            ).toEqual(['Guest', 'Left']);
+                (await getList(event.id, admin, organization)).attendances.map((a) => [
+                    a.firstName,
+                    a.groups,
+                ]),
+            ).toEqual([
+                ['Guest', []],
+                ['Left', [group.settings.name.toString()]],
+            ]);
         });
 
         test('Someone an administrator registered for the event can answer, until they are unsubscribed', async () => {
