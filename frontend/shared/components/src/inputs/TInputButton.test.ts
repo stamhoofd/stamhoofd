@@ -1,10 +1,11 @@
-import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, ComponentWithPropertiesInstance } from '@stamhoofd/browser-navigation';
 import { LanguageHelper, RichText, TranslatedString } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { ref } from 'vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import type { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
@@ -20,7 +21,7 @@ function setLanguages(languages = [Language.Dutch, Language.French, Language.Eng
     TestUtils.setEnvironment('locales', { BE: languages });
 }
 
-function renderButton(modelValue: TranslateableValue, options: { platformAdmin?: boolean; onTranslate?: () => void; onUpdate?: (value: TranslateableValue) => void } = {}) {
+function renderButton(modelValue: TranslateableValue, options: { platformAdmin?: boolean; translatable?: boolean; onTranslate?: () => void; onUpdate?: (value: TranslateableValue) => void } = {}) {
     return render(TInputButton, {
         props: {
             modelValue,
@@ -30,6 +31,7 @@ function renderButton(modelValue: TranslateableValue, options: { platformAdmin?:
         global: {
             provide: {
                 $context: { auth: { hasPlatformFullAccess: () => options.platformAdmin ?? false } },
+                inputs_translatable: ref(options.translatable ?? true),
             },
             config: { globalProperties: { $t } as any },
         },
@@ -67,11 +69,32 @@ test('the button has an accessible name', () => {
     expect(result.getByRole('button', { name: $t('%14d') }).query()).toBe(queryButton());
 });
 
+test('[Regression] a view of the navigation has the button by default', () => {
+    setLanguages();
+    render(ComponentWithPropertiesInstance, {
+        props: { component: new ComponentWithProperties(TInputButton, { modelValue: new TranslatedString('Hallo') }) },
+        global: {
+            provide: { $context: null },
+            config: { globalProperties: { $t } as any },
+        },
+    });
+    expect(queryButton()).not.toBeNull();
+});
+
 const dutch = RichText.create({ html: '<p>Hallo</p>', text: 'Hallo' });
 
 function findTranslateItem(items: ContextMenuItem[]) {
     return items.find(item => item.icon === 'wand');
 }
+
+test('is hidden when readers can not choose their language, unless there are translations to change', () => {
+    setLanguages();
+    renderButton(new TranslatedString('Taart'), { translatable: false });
+    expect(queryButton()).toBeNull();
+
+    renderButton(new TranslatedString({ nl: 'Taart', fr: 'Tarte' }), { translatable: false });
+    expect(queryButton()).not.toBeNull();
+});
 
 test('offers AI translation of a rich text to a platform admin', async () => {
     setLanguages();

@@ -34,6 +34,7 @@ import { PaymentType } from '../PaymentType.js';
 import { Checkout } from './Checkout.js';
 import { Customer } from './Customer.js';
 import { TicketPrivate } from './Ticket.js';
+import { getWebshopUrlInLanguage } from './getWebshopUrlInLanguage.js';
 import type { WebshopPreview } from './Webshop.js';
 import type { WebshopTakeoutMethod } from './WebshopMetaData.js';
 import { CheckoutMethodType } from './WebshopMetaData.js';
@@ -456,8 +457,7 @@ export class Order extends AutoEncoder {
             lastName: customer.lastName,
             email,
             replacements: this.getRecipientReplacements(organization, webshop),
-            language:
-                this.consumerLanguage ?? webshop.meta.defaultLanguage ?? organization.language,
+            language: this.consumerLanguage ?? webshop.meta.getMainLanguage(organization.language),
         });
     }
 
@@ -474,8 +474,7 @@ export class Order extends AutoEncoder {
                 webshop,
                 payment ? [payment] : order.payments,
             ),
-            language:
-                this.consumerLanguage ?? webshop.meta.defaultLanguage ?? organization.language,
+            language: this.consumerLanguage ?? webshop.meta.getMainLanguage(organization.language),
         });
     }
 
@@ -500,7 +499,11 @@ export class Order extends AutoEncoder {
         return [
             Replacement.create({
                 token: 'orderUrl',
-                value: 'https://' + webshop?.getUrl(organization) + '/order/' + order.id,
+                value:
+                    'https://' +
+                    getWebshopUrlInLanguage(webshop, organization, order.consumerLanguage) +
+                    '/order/' +
+                    order.id,
             }),
             Replacement.create({
                 token: 'nr',

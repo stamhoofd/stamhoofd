@@ -10,6 +10,9 @@ export type PatchExplainer = {
 };
 
 function getDiffEnumValue(enumObject: object | undefined, value: unknown) {
+    if (typeof value === 'symbol') {
+        return AuditLogReplacement.key(Symbol.keyFor(value) ?? 'unknown');
+    }
     if (typeof value !== 'string' && typeof value !== 'number') {
         return undefined;
     }

@@ -1,7 +1,8 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData } from '@stamhoofd/common-encoding';
-import { Version, Webshop, WebshopStatus } from '@stamhoofd/structures';
+import { Version, Webshop, WebshopMetaData, WebshopStatus } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 
 /**
  * The dashboard shows the real webshop in an iframe as a preview, with the settings that are not saved yet.
@@ -15,30 +16,34 @@ const updateType = 'stamhoofd-webshop-preview-update';
 
 /**
  * The webshop only loads its language when it opens, so the language is part of the url of the preview: the preview
- * opens again when the default language changes. Empty for a webshop without default language.
+ * opens again when the language changes. Empty for a webshop that uses the language of the organization.
  */
 const languageParameter = 'stamhoofd-preview-language';
+const multilingualValue = 'multilingual';
 
 export function getWebshopPreviewUrl(webshopUrl: string, webshop: Webshop) {
     const search = new URLSearchParams({
         [webshopPreviewParameter]: '',
-        [languageParameter]: webshop.meta.defaultLanguage ?? '',
+        [languageParameter]: webshop.meta.defaultLanguage === Multilingual ? multilingualValue : (webshop.meta.defaultLanguage ?? ''),
     });
     return 'https://' + webshopUrl + '?' + search.toString();
 }
 
 /**
- * The default language of the webshop in the preview, which might not be saved yet
+ * The webshop with the language settings of the preview, which might not be saved yet
  */
-export function getWebshopPreviewLanguage(search: URLSearchParams, savedLanguage: Language | null): Language | null {
+export function withWebshopPreviewLanguage(webshop: Webshop, search: URLSearchParams): Webshop {
     const language = search.get(languageParameter);
-    if (language === null) {
-        return savedLanguage;
+    if (language === multilingualValue) {
+        return webshop.patch({ meta: WebshopMetaData.patch({ defaultLanguage: Multilingual }) });
     }
     if (language === '') {
-        return null;
+        return webshop.patch({ meta: WebshopMetaData.patch({ defaultLanguage: null }) });
     }
-    return Object.values(Language).includes(language as Language) ? language as Language : savedLanguage;
+    if (Object.values(Language).includes(language as Language)) {
+        return webshop.patch({ meta: WebshopMetaData.patch({ defaultLanguage: language as Language }) });
+    }
+    return webshop;
 }
 
 /**

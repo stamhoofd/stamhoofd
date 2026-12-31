@@ -13,6 +13,7 @@ import {
     field,
     IntegerDecoder,
     StringDecoder,
+    SymbolDecoder,
 } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Colors, Formatter } from '@stamhoofd/utility';
@@ -42,6 +43,7 @@ import { CustomerSettings } from './CustomerSettings.js';
 import { Discount } from './Discount.js';
 import { TransferSettings } from './TransferSettings.js';
 import { WebshopField } from './WebshopField.js';
+import { Multilingual } from './Multilingual.js';
 
 export enum WebshopLayout {
     Default = 'Default',
@@ -918,7 +920,8 @@ export class WebshopMetaData extends AutoEncoder {
     customCode: string | null = null;
 
     /**
-     * The default language used when loading the webshop (instead of the hardcoded Dutch default).
+     * The only language of the webshop. Null uses the language of the organization. With Multilingual, visitors choose
+     * their language, also when the organization has a fixed language.
      */
     @field({ decoder: new EnumDecoder(Language), version: 404, defaultValue: () => Language.Dutch })
     @field({
@@ -929,7 +932,31 @@ export class WebshopMetaData extends AutoEncoder {
         downgrade: (d) => (d === null ? Language.Dutch : d),
         defaultValue: () => null,
     })
-    defaultLanguage: Language | null;
+    @field({
+        decoder: new SymbolDecoder(new EnumDecoder(Language), Multilingual),
+        nullable: true,
+        ...NextVersion,
+        downgrade: (d: Language | typeof Multilingual | null) => (d === Multilingual ? null : d),
+        defaultValue: () => null,
+    })
+    defaultLanguage: Language | typeof Multilingual | null;
+
+    /**
+     * The only language the webshop is shown in, or null when visitors can choose their language.
+     */
+    getFixedLanguage(organizationLanguage: Language | null): Language | null {
+        if (this.defaultLanguage === Multilingual) {
+            return null;
+        }
+        return this.defaultLanguage ?? organizationLanguage;
+    }
+
+    /**
+     * The language to use when the language of a customer is not known, also in a multilingual webshop.
+     */
+    getMainLanguage(organizationLanguage: Language | null): Language | null {
+        return this.getFixedLanguage(organizationLanguage) ?? organizationLanguage;
+    }
 
     /**
      * Enables crowdfunding: publicly shows the (goal and) progress of the total revenue of this webshop.
