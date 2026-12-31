@@ -44,10 +44,12 @@ export class LoginMethodConfig extends AutoEncoder {
 
     isEnabledForEmail(email: string) {
         // Validate that the user is allowed to use this method
-        const emailDomain = email.split('@')[1].toLowerCase();
-        if (!emailDomain) {
+        const parts = email.split('@');
+        if (parts.length !== 2 || !parts[1]) {
+            // Without exactly one at sign it is unclear which domain the lists apply to
             return false;
         }
+        const emailDomain = parts[1].toLowerCase();
 
         for (const blocked of this.blocklist) {
             if (emailDomain === blocked.toLowerCase()) {
