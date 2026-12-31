@@ -268,6 +268,7 @@ export class OrganizationAnonymizationService {
             'mailchimp_syncs',
             'mailchimp_credentials',
             'mollie_tokens',
+            'belcotax_connections',
             'uitpas_client_credentials',
             'impersonation_tokens',
             'email_verification_codes',
