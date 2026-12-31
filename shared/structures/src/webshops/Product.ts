@@ -374,6 +374,13 @@ export class Product extends AutoEncoder {
     maxPerOrder: number | null = null;
 
     /**
+     * Products that can't be in the same order as this product. Applies in both directions, so always use
+     * Webshop.getIncompatibleProducts to read it. Can contain ids of deleted products.
+     */
+    @field({ decoder: new ArrayDecoder(StringDecoder), ...NextVersion })
+    incompatibleProductIds: string[] = [];
+
+    /**
      * Only show available stock if going below this amount - or null to always show the stock.
      */
     @field({ decoder: IntegerDecoder, nullable: true, optional: true })

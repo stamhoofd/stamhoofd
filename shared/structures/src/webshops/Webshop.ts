@@ -324,6 +324,22 @@ export class Webshop extends AutoEncoder {
         );
     }
 
+    /**
+     * The other products that can't be in the same order as this product, whichever of both has the setting
+     */
+    getIncompatibleProducts(product: Product): Product[] {
+        return this.products.filter(
+            (other) => other.id !== product.id && this.areIncompatible(product, other),
+        );
+    }
+
+    areIncompatible(product: Product, other: Product) {
+        return (
+            product.incompatibleProductIds.includes(other.id) ||
+            other.incompatibleProductIds.includes(product.id)
+        );
+    }
+
     get shouldEnableCart() {
         return this.orderMode === WebshopOrderMode.Cart;
     }
