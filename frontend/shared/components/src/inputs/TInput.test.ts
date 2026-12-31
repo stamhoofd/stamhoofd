@@ -12,11 +12,12 @@ import STInputBox from './STInputBox.vue';
 import TInput from './TInput.vue';
 import TTextarea from './TTextarea.vue';
 
-function renderInput(component: Component, modelValue: TranslatedString) {
+function renderInput(component: Component, modelValue: TranslatedString, props: object = {}) {
     return render(component, {
         props: {
             title: 'Naam',
             modelValue,
+            ...props,
         },
         global: {
             components: {
@@ -213,4 +214,15 @@ test('TInput drops a cleared language before Enter submits the surrounding form'
 
     await vi.waitFor(() => expect(result.emitted('submit')).toHaveLength(1));
     expect(lastModelValue(result)?.languages).toEqual([Language.Dutch]);
+});
+
+test('TInput behaves like a field for a name on a phone', async () => {
+    renderInput(TInput, new TranslatedString('Hallo'), { enterkeyhint: 'next' });
+    await vi.waitFor(() => expect(fields()).toHaveLength(1));
+
+    const field = fields()[0];
+    expect(field.getAttribute('enterkeyhint')).toBe('next');
+    expect(field.getAttribute('autocapitalize')).toBe('sentences');
+    expect(field.getAttribute('autocorrect')).toBe('on');
+    expect(field.spellcheck).toBe(true);
 });

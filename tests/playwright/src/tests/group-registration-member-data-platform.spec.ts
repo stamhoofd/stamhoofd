@@ -152,7 +152,7 @@ test.describe('Group registrations @group-registration-member-data', () => {
         await member.save();
         const memberName = `${member.details.firstName} ${member.details.lastName}`;
 
-        const searchView = await openActivityMemberSearch(page, pages, event.name);
+        const searchView = await openActivityMemberSearch(page, pages, event.name.toString());
 
         await memberRow(searchView, memberName).locator('label.checkbox').click();
 
@@ -179,7 +179,7 @@ test.describe('Group registrations @group-registration-member-data', () => {
         const member = await TestMembers.defaultMemberFromId({ id: 1, organization, group: organizationContext.groups.bevers });
         const memberName = `${member.details.firstName} ${member.details.lastName}`;
 
-        const searchView = await openActivityMemberSearch(page, pages, event.name);
+        const searchView = await openActivityMemberSearch(page, pages, event.name.toString());
         const checkbox = memberRow(searchView, memberName).locator('input[type="checkbox"]');
         await memberRow(searchView, memberName).locator('label.checkbox').click();
 

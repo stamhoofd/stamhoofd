@@ -748,8 +748,9 @@ async function createEventFromGroup(group: Group, organization: Organization) {
 
     const groupNamedObjects = await requireGroupIdsToNamedObjects(group.settings.requireGroupIds);
 
-    const name = group.settings.name.toString();
-    if (name.length < 2) {
+    // An event needs a name in each of its languages, a group doesn't
+    const name = group.settings.name.withoutEmptyLanguages();
+    if (!name.hasMinimumLength(2)) {
         // will fail in the backend otherwise
         throw new SimpleError({
             code: 'group-name-too-short',
@@ -761,7 +762,7 @@ async function createEventFromGroup(group: Group, organization: Organization) {
     return Event.create({
         organizationId: organization.id,
         name,
-        typeId: getEventTypeId(name),
+        typeId: getEventTypeId(name.toString()),
         startDate: group.settings.startDate,
         endDate: group.settings.endDate,
         meta: EventMeta.create({
