@@ -102,7 +102,7 @@ import { computed, ref } from 'vue';
 import XLSX from 'xlsx';
 import { ImportError } from '../../../../../classes/import/ImportError';
 import type { ParsedDiscountCodeRow } from './createImportPatch';
-import { createImportPatch } from './createImportPatch';
+import { createImportPatch, ImportProgress } from './createImportPatch';
 import { saveDiscountCodes } from './saveDiscountCodes';
 
 type MappingField = 'code' | 'email' | 'description' | 'maximumUsage' | 'unlockedProducts' | 'unlockedSeats';
@@ -174,8 +174,7 @@ const columns = ref<ImportColumn[]>([]);
 const importErrors = ref<ImportError[]>([]);
 // Thousands of rows would freeze the page
 const maxVisibleErrors = 100;
-/** The codes that were made up for the rows without a code */
-const generatedCodes = new Map<number, string>();
+const progress = new ImportProgress();
 let fileKey = '';
 const mapping = ref<Record<MappingField, string>>({
     code: '',
@@ -196,14 +195,9 @@ function changedFile(event: Event) {
     const newFile = input.files?.[0];
     input.value = '';
 
-    if (!newFile) {
+    // While saving, the progress still belongs to the current file
+    if (!newFile || saving.value) {
         return;
-    }
-    const newFileKey = [newFile.name, newFile.size, newFile.lastModified].join('/');
-    if (newFileKey !== fileKey) {
-        // Choosing the same file again is another way to try again
-        generatedCodes.clear();
-        fileKey = newFileKey;
     }
 
     const unreadableError = new SimpleError({
@@ -232,6 +226,13 @@ function changedFile(event: Event) {
             const nextSheet = workbook.Sheets[firstSheetName];
             if (!nextSheet || !nextSheet['!ref']) {
                 throw new Error('Empty sheet');
+            }
+
+            const newFileKey = [newFile.name, newFile.size, newFile.lastModified].join('/');
+            if (newFileKey !== fileKey) {
+                // Choosing the same file again is another way to try again
+                progress.clear();
+                fileKey = newFileKey;
             }
 
             sheet.value = nextSheet;
@@ -456,7 +457,8 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
             seenEmails.add(email);
         }
 
-        const code = rawCode.length > 0 ? cleanCode(rawCode) : null;
+        // Nothing is left of a code with only symbols, e.g. '-' for no code
+        const code = cleanCode(rawCode) || null;
         if (code && seenCodes.has(code)) {
             nextErrors.push(new ImportError(row, mappedColumns.code ?? range.s.c, $t('%Zx0')));
         }
@@ -537,13 +539,13 @@ async function save() {
         const rows = parsed.rows;
         const emails = rows.flatMap(row => row.email ? [row.email] : []);
         // Trying again after a part was saved finds those codes again
-        const codes = [...rows.flatMap(row => row.code ? [row.code] : []), ...generatedCodes.values()];
+        const codes = [...rows.flatMap(row => row.code ? [row.code] : []), ...progress.codes];
         // Searching thousands of codes takes a while: not needed for the first import
         const count = await objectFetcher.fetchCount(new CountFilteredRequest({}));
         const hasCodes = count > 0;
         const existingByEmail = await fetchExistingCodes('email', hasCodes ? emails : []);
         const existingByCode = await fetchExistingCodes('code', hasCodes ? codes : []);
-        const patch = createImportPatch({ rows, existingByCode, existingByEmail, generatedCodes });
+        const { patch, createdRows } = createImportPatch({ rows, existingByCode, existingByEmail, progress });
 
         // The codes are saved in parts: don't start when they don't all fit
         if (count + patch.getPuts().length > DiscountCode.maxPerWebshop) {
@@ -559,7 +561,15 @@ async function save() {
             webshopId: props.webshop.id,
             patch,
             owner: navigationActions,
-            afterSave: props.afterImport,
+            afterSave: (discountCodes) => {
+                for (const { code } of discountCodes) {
+                    const row = createdRows.get(code);
+                    if (row !== undefined) {
+                        progress.createdCodes.set(row, code);
+                    }
+                }
+                props.afterImport(discountCodes);
+            },
         });
         new Toast(emails.length > 0 ? $t('%Zwt') : $t('%ZuK'), 'success green').show();
         pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
