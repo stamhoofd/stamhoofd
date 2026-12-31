@@ -2,6 +2,7 @@ import { Database } from '@stamhoofd/node-database';
 import { EventFactory } from '../factories/EventFactory.js';
 import { OrganizationFactory } from '../factories/OrganizationFactory.js';
 import { Organization } from './Organization.js';
+import { OrganizationEmail } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 
 async function getHasFutureEvents(organization: Organization): Promise<boolean> {
@@ -115,5 +116,33 @@ describe('Organization.updateFutureEventsForOrganizations', () => {
         await expect(Organization.updateFutureEventsForOrganizations([])).resolves.toBeUndefined();
 
         expect(await getHasFutureEvents(organization)).toBe(true);
+    });
+});
+
+describe('Organization.getByEmail', () => {
+    const mailDomain = 'get-by-email.be';
+
+    async function createWithEmails(emails: string[]) {
+        const organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.mailDomain = mailDomain;
+        organization.privateMeta.emails = emails.map((email) =>
+            OrganizationEmail.create({ email }),
+        );
+        await organization.save();
+        return organization;
+    }
+
+    test('Returns the organization of the address when organizations share a mail domain', async () => {
+        const first = await createWithEmails(['info@' + mailDomain]);
+        expect((await Organization.getByEmail('other@' + mailDomain))?.id).toBe(first.id);
+
+        const second = await createWithEmails(['Koor@' + mailDomain, 'both@' + mailDomain]);
+        expect((await Organization.getByEmail('info@' + mailDomain))?.id).toBe(first.id);
+        expect((await Organization.getByEmail('koor@' + mailDomain))?.id).toBe(second.id);
+
+        // Unknown which organization it is
+        expect(await Organization.getByEmail('other@' + mailDomain)).toBeUndefined();
+        await createWithEmails(['both@' + mailDomain]);
+        expect(await Organization.getByEmail('both@' + mailDomain)).toBeUndefined();
     });
 });

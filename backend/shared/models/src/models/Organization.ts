@@ -259,16 +259,20 @@ export class Organization extends QueryableModel {
         const domain = email.substring(at + 1);
 
         const [rows] = await Database.select(
-            `SELECT ${this.getDefaultSelect()} FROM ${this.table} WHERE privateMeta->"$.value.mailDomain" = ? LIMIT 1`,
+            `SELECT ${this.getDefaultSelect()} FROM ${this.table} WHERE privateMeta->"$.value.mailDomain" = ?`,
             [domain],
         );
+        const organizations = this.fromRows(rows, this.table);
 
-        if (rows.length == 0) {
-            return undefined;
+        if (organizations.length > 1) {
+            // Organizations can share a domain: never return the wrong one, because that would show emails to the other
+            const withAddress = organizations.filter((o) =>
+                o.privateMeta.emails.some((e) => e.email.toLowerCase() === email.toLowerCase()),
+            );
+            return withAddress.length === 1 ? withAddress[0] : undefined;
         }
 
-        // Read member + address from first row
-        return this.fromRow(rows[0][this.table]);
+        return organizations[0];
     }
 
     // Methods

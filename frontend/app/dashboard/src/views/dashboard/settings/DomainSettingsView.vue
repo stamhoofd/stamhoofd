@@ -57,6 +57,10 @@
                 <Checkbox v-if="enableMemberModule" v-model="customRegisterDomain">
                     {{ $t('%NC') }}
                 </Checkbox>
+
+                <STCheckbox v-if="isRootAdmin" v-model="shareMailDomain" data-testid="share-mail-domain">
+                    {{ $t('Deel de domeinnaam met de vereniging die er al e-mails vanaf verstuurt') }}
+                </STCheckbox>
             </template>
 
             <STInputBox v-if="enableMemberModule && customRegisterDomain" error-fields="registerDomain" :error-box="errorBox" :title="$t(`%NF`)">
@@ -104,6 +108,8 @@ import { Organization, OrganizationDomains } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
+import { useIsRootAdmin } from '@stamhoofd/components/hooks/useIsRootAdmin.ts';
+import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 
 const context = useContext();
 const organization = useRequiredOrganization();
@@ -113,12 +119,14 @@ const errorBox = ref<ErrorBox | null>(null);
 const validator = new Validator();
 const saving = ref(false);
 const useDkim1024bit = ref(false);
+const shareMailDomain = ref(false);
 const registerDomain = ref(organization.value.privateMeta?.pendingRegisterDomain ?? organization.value.registerDomain ?? '');
 const mailDomain = ref(organization.value.privateMeta?.pendingMailDomain ?? organization.value.privateMeta?.mailDomain ?? '');
 const customRegisterDomain = ref(!!registerDomain.value && !!mailDomain.value && registerDomain.value !== 'inschrijven.' + mailDomain.value);
 const allowSubdomain = ref(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z]+$/i.test(mailDomain.value));
 const usedRegisterDomain = computed(() => customRegisterDomain.value ? registerDomain.value : 'inschrijven.' + mailDomain.value);
 const isStamhoofd = useIsStamhoofd();
+const isRootAdmin = useIsRootAdmin();
 const isMailOk = computed(() => organization.value.privateMeta?.pendingMailDomain === null && organization.value.privateMeta?.mailDomain !== null);
 const isRegisterOk = computed(() => organization.value.privateMeta?.pendingRegisterDomain === null && organization.value.registerDomain !== null);
 const enableMemberModule = computed(() => organization.value.meta.modules.useMembers);
@@ -185,6 +193,7 @@ async function save() {
                 mailDomain: mailDomain.value,
                 registerDomain: (enableMemberModule.value || organization.value.registerDomain === domain || organization.value.privateMeta?.pendingRegisterDomain === domain) ? domain : null,
                 useDkim1024bit: useDkim1024bit.value,
+                shareMailDomain: shareMailDomain.value,
             }),
             decoder: Organization as Decoder<Organization>,
         });
