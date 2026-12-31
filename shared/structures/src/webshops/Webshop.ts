@@ -15,6 +15,7 @@ import type { DNSRecord } from '../DNSRecord.js';
 import { appToUri } from '../AppType.js';
 import type { Organization } from '../Organization.js';
 import { Category } from './Category.js';
+import type { DiscountCode } from './DiscountCode.js';
 import { OrderedAmount } from './OrderLimit.js';
 import { Product } from './Product.js';
 import {
@@ -338,6 +339,23 @@ export class Webshop extends AutoEncoder {
             product.incompatibleProductIds.includes(other.id) ||
             other.incompatibleProductIds.includes(product.id)
         );
+    }
+
+    /**
+     * The webshop as someone with these codes can use it: the hidden products they unlock are visible.
+     * Returns a copy, because the products of this webshop can be the ones of the model that gets saved.
+     */
+    withUnlockedProducts(discountCodes: DiscountCode[]): this {
+        const ids = new Set(discountCodes.flatMap((c) => c.unlockedProductIds));
+        if (!this.products.some((p) => p.hidden && ids.has(p.id))) {
+            return this;
+        }
+
+        const webshop = (this as Webshop).patch({}) as this;
+        webshop.products = this.products.map((p) =>
+            p.hidden && ids.has(p.id) ? p.patch({ hidden: false }) : p,
+        );
+        return webshop;
     }
 
     get shouldEnableCart() {

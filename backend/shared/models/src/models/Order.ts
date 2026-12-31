@@ -607,12 +607,8 @@ export class Order extends QueryableModel {
 
         for (const [id, amount] of discountCodeUsageMap) {
             if (amount !== 0) {
-                const code = await WebshopDiscountCode.getByID(id);
-                if (code) {
-                    code.usageCount += amount;
-                    await code.save();
-                    changed = true;
-                }
+                await WebshopDiscountCode.addUsage(id, amount);
+                changed = true;
             }
         }
 

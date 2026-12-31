@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`PlaceOrderEndpoint performance > A signed in customer of a webshop with order limits 1`] = `
+exports[`PlaceOrderEndpoint performance > A signed in customer with an own discount code, in a webshop with order limits 1`] = `
 [
   "1× email-address/create/<email>-<organization> | SELECT \`email_addresses\`.* FROM \`email_addresses\`WHERE \`email_addresses\`.\`email\` = ? AND \`email_addresses\`.\`organizationId\` = ? LIMIT ?",
   "1× no queue | INSERT INTO \`balance_item_payments\` SET ?",
@@ -27,9 +27,11 @@ exports[`PlaceOrderEndpoint performance > A signed in customer of a webshop with
   "1× no queue | UPDATE email_addresses SET \`lastAttemptAt\` = ? WHERE \`email\` IN (?) AND (\`lastAttemptAt\` IS NULL OR \`lastAttemptAt\` < ?)",
   "1× shared throttled queue | SELECT \`webshop_orders\`.* FROM \`webshop_orders\` WHERE \`webshop_orders\`.\`id\` IN (?) LIMIT 1",
   "1× shared webshop-stock/<webshop> | INSERT INTO \`webshop_orders\` SET ?",
+  "1× shared webshop-stock/<webshop> | SELECT \`webshop_discount_codes\`.* FROM \`webshop_discount_codes\`WHERE \`webshop_discount_codes\`.\`webshopId\` = ? AND \`webshop_discount_codes\`.\`code\` IN (?)",
   "2× shared webshop-stock/<webshop> | SELECT \`webshops\`.* FROM \`webshops\` WHERE \`webshops\`.\`id\` = ? LIMIT 1",
   "1× shared webshop-stock/<webshop> | SELECT items.productId AS productId, CAST(SUM(GREATEST(items.amount, 0)) AS SIGNED) AS amount FROM webshop_orders orders, JSON_TABLE(orders.data, '$.value.cart.items[*]' COLUMNS ( productId VARCHAR(36) PATH '$.product.id', amount INT PATH '$.amount' DEFAULT '1' ON EMPTY )) items WHERE EXISTS (SELECT 1 FROM webshops WHERE id = ? AND JSON_LENGTH(meta, '$.value.orderLimits') > 0) AND orders.userId = ? AND orders.webshopId = ? AND orders.status NOT IN (?) GROUP BY items.productId",
   "1× shared webshop-stock/<webshop> | UPDATE \`webshops\` SET ? WHERE \`id\` = ?",
+  "1× shared webshop-stock/<webshop> | UPDATE webshop_discount_codes SET usageCount = GREATEST(CAST(usageCount AS SIGNED) + ?, 0), updatedAt = ? WHERE id = ?",
 ]
 `;
 

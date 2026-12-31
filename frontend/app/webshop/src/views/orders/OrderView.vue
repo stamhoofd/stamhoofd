@@ -471,7 +471,7 @@ onMounted(() => {
     if (props.success) {
         checkoutManager.clear();
 
-        // Update stock in background
+        // Update stock in background, and apply the codes that are reserved for this customer again
         webshopManager.reload().then(() => checkoutManager.updateCustomer()).catch((e) => {
             reportBrowserException('browser.webshop.order_view', e);
             console.error(e);

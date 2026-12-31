@@ -51,17 +51,22 @@ export class GetWebshopCustomerEndpoint extends Endpoint<Params, Query, Body, Re
 
         await WebshopAuthHelper.optionalAuthenticateForWebshop(webshop);
 
-        const [orderedAmounts, discountCodes] = await Promise.all([
+        const [orderedAmounts, enteredCodes, reservedCodes] = await Promise.all([
             webshop.meta.countsEarlierOrders
                 ? WebshopCustomerService.getOrderedAmounts(webshop.id, Context.user)
                 : [],
-            WebshopDiscountCode.getActiveCodes(webshop.id, request.body.slice(0, 10)),
+            WebshopDiscountCode.getActiveCodes(webshop.id, request.body.slice(0, 50)),
+            WebshopCustomerService.getReservedDiscountCodes(webshop, Context.user),
         ]);
+        const usableCodes = enteredCodes.filter((c) =>
+            WebshopCustomerService.canUseDiscountCode(webshop, c, Context.user),
+        );
+        const addedCodes = reservedCodes.filter((c) => !usableCodes.some((o) => o.id === c.id));
 
         return new Response(
             WebshopCustomer.create({
                 orderedAmounts,
-                discountCodes: discountCodes.map((c) => c.getStructure()),
+                discountCodes: [...usableCodes, ...addedCodes].map((c) => c.getStructure()),
             }),
         );
     }

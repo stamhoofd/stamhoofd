@@ -10,7 +10,7 @@
                 {{ $t('%Xp') }}
             </p>
 
-            <p v-for="code of checkout.discountCodes" :key="code.id" class="discount-box icon label">
+            <p v-for="code of checkout.discountCodes.filter(c => !c.onlyUnlocks)" :key="code.id" class="discount-box icon label">
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
 
                 <button class="button icon trash" type="button" :aria-label="$t('%aLf')" @click="deleteCode(code)" />
@@ -66,6 +66,7 @@ import { useNavigationActions } from '@stamhoofd/components/types/NavigationActi
 import type { CartItem, DiscountCode } from '@stamhoofd/structures';
 import { computed, onActivated, ref } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
+import { applyEnteredCode } from './applyEnteredCode';
 import { useCheckoutContinue } from '../../composables/useCheckoutContinue';
 import { useWebshopManager } from '../../composables/useWebshopManager';
 
@@ -122,7 +123,7 @@ function setCartItemAmount(cartItem: CartItem, amount: number) {
 }
 
 async function applyCode(code: string) {
-    return await checkoutManager.applyCode(code);
+    return await applyEnteredCode(checkoutManager, code);
 }
 
 function editCartItem(cartItem: CartItem) {

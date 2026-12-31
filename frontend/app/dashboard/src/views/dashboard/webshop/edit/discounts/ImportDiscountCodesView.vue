@@ -95,14 +95,14 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import type { PrivateWebshop } from '@stamhoofd/structures';
-import { LimitedFilteredRequest, PrivateDiscountCode, SortItemDirection } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, PrivateDiscountCode, SortItemDirection, WebshopTicketType } from '@stamhoofd/structures';
 import { DataValidator, Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import XLSX from 'xlsx';
 import { ImportError } from '../../../../../classes/import/ImportError';
 import { generateDiscountCode } from './discountCodeGenerator';
 
-type MappingField = 'code' | 'email' | 'description' | 'maximumUsage';
+type MappingField = 'code' | 'email' | 'description' | 'maximumUsage' | 'unlockedProducts';
 
 type ImportColumn = {
     key: string;
@@ -116,12 +116,15 @@ type ParsedDiscountCodeRow = {
     email: string | null;
     description?: string;
     maximumUsage?: number | null;
+    unlockedProductIds?: string[];
 };
 
 const props = defineProps<{
     webshop: PrivateWebshop;
     afterImport: (discountCodes: PrivateDiscountCode[]) => void;
 }>();
+
+const isTickets = props.webshop.meta.ticketType === WebshopTicketType.Tickets;
 
 const fields: { id: MappingField; name: string; description: string }[] = [
     {
@@ -144,6 +147,13 @@ const fields: { id: MappingField; name: string; description: string }[] = [
         name: $t('%Zwq'),
         description: $t('%Zvd'),
     },
+    ...(props.webshop.products.some(p => p.hidden)
+        ? [{
+                id: 'unlockedProducts' as const,
+                name: isTickets ? $t('Verborgen tickets') : $t('Verborgen artikels'),
+                description: isTickets ? $t('De namen van de tickets die zichtbaar worden met de code, gescheiden door een puntkomma.') : $t('De namen van de artikels die zichtbaar worden met de code, gescheiden door een puntkomma.'),
+            }]
+        : []),
 ];
 
 const errors = useErrors();
@@ -161,6 +171,7 @@ const mapping = ref<Record<MappingField, string>>({
     email: '',
     description: '',
     maximumUsage: '',
+    unlockedProducts: '',
 });
 
 const rowCount = computed(() => {
@@ -290,6 +301,7 @@ function inferMapping(columns: ImportColumn[]): Record<MappingField, string> {
         code: findColumn(columns, ['code', 'kortingscode', 'discount code', 'coupon']),
         description: findColumn(columns, ['omschrijving', 'beschrijving', 'description']),
         maximumUsage: findColumn(columns, ['maximum', 'maximum gebruik', 'max gebruik', 'maximaal aantal']),
+        unlockedProducts: fields.some(f => f.id === 'unlockedProducts') ? findColumn(columns, ['verborgen artikels', 'verborgen tickets']) : '',
     };
 
     // A column can only feed one field
@@ -327,6 +339,21 @@ function parseMaximumUsage(value: string, row: number, column: number, rowErrors
     return parsed;
 }
 
+/**
+ * The products with these names. The names are separated by semicolons, because a name can contain a comma.
+ */
+function parseProducts(value: string, row: number, column: number, rowErrors: ImportError[]): string[] {
+    const ids: string[] = [];
+    for (const name of value.split(/[;\n]/).map(n => n.trim()).filter(n => n.length > 0)) {
+        const products = props.webshop.products.filter(p => p.name.trim().toLowerCase() === name.toLowerCase());
+        if (products.length === 0) {
+            rowErrors.push(new ImportError(row, column, isTickets ? $t('Er bestaat geen ticket met de naam {name}', { name }) : $t('Er bestaat geen artikel met de naam {name}', { name })));
+        }
+        ids.push(...products.map(p => p.id));
+    }
+    return Formatter.uniqueArray(ids);
+}
+
 function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError[] } {
     const currentSheet = sheet.value;
     const range = currentSheet ? getRange(currentSheet) : null;
@@ -339,6 +366,7 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
         email: getMappedColumn('email'),
         description: getMappedColumn('description'),
         maximumUsage: getMappedColumn('maximumUsage'),
+        unlockedProducts: getMappedColumn('unlockedProducts'),
     };
     const selectedColumns = Object.values(mappedColumns).filter(column => column !== null);
     const nextErrors: ImportError[] = [];
@@ -372,6 +400,15 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
                     nextErrors,
                 );
 
+        const unlockedProductIds = mappedColumns.unlockedProducts === null
+            ? undefined
+            : parseProducts(
+                    getCellString(currentSheet, row, mappedColumns.unlockedProducts),
+                    row,
+                    mappedColumns.unlockedProducts,
+                    nextErrors,
+                );
+
         const email = rawEmail.length > 0 ? rawEmail : null;
         if (email && !DataValidator.isEmailValid(email)) {
             nextErrors.push(new ImportError(row, mappedColumns.email ?? range.s.c, $t('%Zxe')));
@@ -398,6 +435,7 @@ function parseRows(): { rows: ParsedDiscountCodeRow[]; importErrors: ImportError
             email,
             description,
             maximumUsage,
+            unlockedProductIds,
         });
     }
 
@@ -487,6 +525,7 @@ async function save() {
                     email: row.email ?? existing.email,
                     description: row.description,
                     maximumUsage: row.maximumUsage,
+                    unlockedProductIds: row.unlockedProductIds as any,
                 }));
                 continue;
             }
@@ -497,6 +536,7 @@ async function save() {
                 email: row.email,
                 description: row.description ?? '',
                 maximumUsage: row.maximumUsage ?? null,
+                unlockedProductIds: row.unlockedProductIds ?? [],
             }));
         }
 

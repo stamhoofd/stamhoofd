@@ -23,7 +23,7 @@
 
         <EmailInput v-model="email" :required="false" :validator="errors.validator" :title="$t('%1FK')" :placeholder="$t('%14p')" />
         <p class="style-description-small">
-            {{ $t('%Zue') }}
+            {{ requiresLogin ? $t('Enkel wie met dit e-mailadres inlogt, kan de kortingscode gebruiken. Ze wordt dan automatisch toegepast.') : $t('%Zue') }}
         </p>
 
         <STInputBox class="max" error-fields="description" :error-box="errors.errorBox" :title="$t(`%6o`)">
@@ -77,6 +77,24 @@
                 <span>{{ $t('%S5') }}</span>
             </button>
         </p>
+
+        <template v-if="unlockableProducts.length > 0">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ unlockedProductsTitle }}
+                <template #actions>
+                    <STButton variant="icon" :icon="unlockedProducts.length > 0 ? 'edit' : 'add'" :label="isTickets ? $t('Verborgen tickets kiezen') : $t('Verborgen artikels kiezen')" data-testid="edit-unlocked-products-button" @click="editUnlockedProducts" />
+                </template>
+            </STTitle>
+            <p>{{ isTickets ? $t('Verborgen tickets worden zichtbaar op de webshop voor wie deze kortingscode gebruikt.') : $t('Verborgen artikels worden zichtbaar op de webshop voor wie deze kortingscode gebruikt.') }}</p>
+
+            <STList v-if="unlockedProducts.length > 0">
+                <STListItem v-for="product of unlockedProducts" :key="product.id">
+                    <STListItemTitle :title="product.name || $t('%CL')" />
+                    <STSecondaryText v-if="product.dateRange" :label="Formatter.capitalizeFirstLetter(product.dateRange.toString())" />
+                </STListItem>
+            </STList>
+        </template>
     </SaveView>
 </template>
 
@@ -101,7 +119,12 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivateWebshop } from '@stamhoofd/structures';
-import { Discount, PrivateDiscountCode } from '@stamhoofd/structures';
+import { Discount, PrivateDiscountCode, WebshopAuthType, WebshopTicketType } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
 
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
@@ -131,6 +154,36 @@ const link = computed(() => {
     const cleaned = Formatter.slug(code.value).toUpperCase();
     return props.webshop.getUrl(organization.value!) + '/code/' + cleaned;
 });
+
+const requiresLogin = computed(() => props.webshop.meta.authType === WebshopAuthType.Required);
+
+const unlockedProducts = computed(() => props.webshop.products.filter(p => patchedDiscountCode.value.unlockedProductIds.includes(p.id)));
+// A product that is not hidden anymore stays in the list, so it can be removed
+const isTickets = computed(() => props.webshop.meta.ticketType === WebshopTicketType.Tickets);
+const unlockedProductsTitle = computed(() => isTickets.value ? $t('Verborgen tickets') : $t('Verborgen artikels'));
+const unlockableProducts = computed(() => props.webshop.products.filter(p => p.hidden || patchedDiscountCode.value.unlockedProductIds.includes(p.id)));
+
+function getNothingAddedMessage() {
+    if (unlockableProducts.value.length === 0) {
+        return $t('%a2z');
+    }
+    return isTickets.value ? $t('Voeg minstens één korting of verborgen ticket toe') : $t('Voeg minstens één korting of verborgen artikel toe');
+}
+
+function editUnlockedProducts() {
+    present({
+        components: [
+            AsyncComponent(() => import('../products/ChooseItemsView.vue'), {
+                title: unlockedProductsTitle.value,
+                description: isTickets.value ? $t('Duid aan welke tickets zichtbaar worden met deze kortingscode.') : $t('Duid aan welke artikels zichtbaar worden met deze kortingscode.'),
+                items: unlockableProducts.value.map(p => ({ id: p.id, name: p.name || $t('%CL'), description: p.dateRange ? Formatter.capitalizeFirstLetter(p.dateRange.toString()) : undefined })),
+                initialIds: patchedDiscountCode.value.unlockedProductIds,
+                saveHandler: (ids: string[]) => addPatch(PrivateDiscountCode.patch({ unlockedProductIds: ids as any })),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    }).catch(reportCaughtException('browser.navigation.present'));
+}
 
 function getDiscountTitle(discount: Discount) {
     return discount.getTitle(props.webshop, true);
@@ -240,11 +293,11 @@ function validate() {
         });
     }
 
-    if (patchedDiscountCode.value.discounts.length === 0) {
+    if (patchedDiscountCode.value.discounts.length === 0 && patchedDiscountCode.value.unlockedProductIds.length === 0) {
         throw new SimpleError({
             code: 'required_field',
             field: 'discounts',
-            message: $t('%a2z'),
+            message: getNothingAddedMessage(),
         });
     }
 }

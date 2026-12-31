@@ -9,13 +9,13 @@
         </STList>
 
         <template v-if="withDiscountCodes">
-            <p v-for="code of checkout.discountCodes" :key="code.id" class="discount-box icon label">
+            <p v-for="code of checkout.discountCodes.filter(c => !c.onlyUnlocks)" :key="code.id" class="discount-box icon label">
                 <span>{{ $t('%1MX') }} <span class="style-discount-code">{{ code.code }}</span></span>
 
                 <button class="button icon trash" type="button" :aria-label="$t('%aLf')" @click="checkoutManager.removeCode(code)" />
             </p>
 
-            <AddDiscountCodeBox v-if="webshop.meta.allowDiscountCodeEntry" :apply-code="code => checkoutManager.applyCode(code)" />
+            <AddDiscountCodeBox v-if="webshop.meta.allowDiscountCodeEntry" :apply-code="code => applyEnteredCode(checkoutManager, code)" />
         </template>
 
         <PriceBreakdownBox v-if="checkout.totalPrice || !webshop.isAllFree" :price-breakdown="checkout.priceBreakown" />
@@ -46,6 +46,7 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useWebshopManager } from '../../composables/useWebshopManager';
+import { applyEnteredCode } from './applyEnteredCode';
 import type { CartKind } from './useCartKind';
 import { useCartKind } from './useCartKind';
 
