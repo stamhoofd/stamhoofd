@@ -42,6 +42,7 @@ minimumReleaseAgeExclude:
     - '@isaacs/nonrecursive-glob-match@1.1.14'
     - css-what@8.1.0
     - node-forge@1.6.0
+    - mailparser@3.15.11
 strictDepBuilds: true
 allowBuilds:
     # Supported platforms get the CLI binary from its locked optional dependency.
@@ -100,7 +101,7 @@ overrides:
     'rimraf>glob': '14.0.9'
     # node-html-parser 5 (docs-migration, @capacitor/assets) > css-select 4 declares css-what ^6; 8.1.0 keeps the same API and is loaded through require(esm).
     'css-select>css-what': '8.1.0'
-    # domutils <4.1.0 advisories: htmlparser2 10 (mailparser, html-to-text) and css-select 4 (node-html-parser) have no release on a patched domutils.
+    # domutils <4.1.0 advisories: htmlparser2 10 (html-to-text) and css-select 4 (node-html-parser) have no release on a patched domutils.
     # htmlparser2 only re-exports domutils, and node-html-parser passes its own css-select adapter; domutils 4 checks node.type, so it works on domhandler 5 nodes and loads through require(esm).
     'htmlparser2>domutils': '4.1.2'
     'css-select>domutils': '4.1.2'
