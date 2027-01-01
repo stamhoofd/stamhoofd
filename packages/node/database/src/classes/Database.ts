@@ -322,7 +322,13 @@ export class DatabaseInstance {
     ///
     /// A transaction inside another one is independent: it has its own connection and commits on
     /// its own, while the outer one is still open.
-    async beginTransaction<T>(transaction: () => Promise<T>): Promise<T> {
+    ///
+    /// The isolation level only applies to this transaction. With 'READ COMMITTED', locking reads don't
+    /// block inserts of other transactions next to the rows they lock.
+    async beginTransaction<T>(
+        transaction: () => Promise<T>,
+        { isolationLevel }: { isolationLevel?: 'READ COMMITTED' } = {},
+    ): Promise<T> {
         // Started by work of a transaction that ended: the same rules as its queries (see
         // getTransactionConnection), its own transaction would otherwise keep half of that work
         this.getTransactionConnection();
@@ -330,12 +336,20 @@ export class DatabaseInstance {
         const metrics = this.poolMetrics;
         const connection = await this.acquireConnection();
         const running: Transaction = { connection, state: 'open', warned: false, afterCommit: [] };
-        // When the rollback or commit failed, the transaction may still be open on the connection
-        let broken = false;
+        // When the rollback or commit failed, the transaction may still be open on the connection. When
+        // it did not begin, the connection may keep the isolation level for whoever uses it next.
+        let broken = true;
         let result: T;
         const finish = metrics.startTransaction(connection);
         try {
-            await this.traceOperation('begin', () => connection.beginTransaction());
+            await this.traceOperation('begin', async () => {
+                if (isolationLevel) {
+                    // Without SESSION: only for the next transaction on this connection
+                    await connection.query(`SET TRANSACTION ISOLATION LEVEL ${isolationLevel}`);
+                }
+                await connection.beginTransaction();
+            });
+            broken = false;
 
             try {
                 result = await this.transactionStorage.run(running, transaction);

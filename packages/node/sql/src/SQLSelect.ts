@@ -88,6 +88,8 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
     _max_execution_time: number | null = null;
     private fromFirst = false;
     private ignoredIndex: string | null = null;
+    private forcedIndex: string | null = null;
+    private lock: { skipLocked: boolean } | null = null;
     _log = false;
 
     /**
@@ -190,6 +192,22 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         return this;
     }
 
+    /** Only use this index on the FROM table, e.g. so a locking read never walks through other rows. */
+    forceIndex(index: string): this {
+        this.forcedIndex = index;
+        return this;
+    }
+
+    /**
+     * Lock the selected rows until the end of the transaction.
+     *
+     * With skipLocked, rows that another transaction locked are left out instead of waiting for them.
+     */
+    forUpdate({ skipLocked = false }: { skipLocked?: boolean } = {}): this {
+        this.lock = { skipLocked };
+        return this;
+    }
+
     getSQL(options?: SQLExpressionOptions): SQLQuery {
         if (!this._from) {
             throw new Error('Forgot to define .from(...) for SQLSelect');
@@ -201,18 +219,21 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         if (this._max_execution_time !== null) {
             hints.push('MAX_EXECUTION_TIME(' + this._max_execution_time + ')');
         }
-        if (this.fromFirst || this.ignoredIndex !== null) {
+        const indexes = [this.ignoredIndex, this.forcedIndex].filter((index) => index !== null);
+        if (this.fromFirst || indexes.length > 0) {
             const table = this._from.getName();
             // Quoted SQL identifiers alone cannot prevent a comment terminator inside a hint.
-            if (
-                !/^\w+$/.test(table) ||
-                (this.ignoredIndex !== null && !/^\w+$/.test(this.ignoredIndex))
-            ) {
+            if ([table, ...indexes].some((name) => !/^\w+$/.test(name))) {
                 throw new Error('Invalid table or index in optimizer hint');
             }
             if (this.ignoredIndex !== null) {
                 hints.push(
                     `NO_INDEX(${Database.escapeId(table)} ${Database.escapeId(this.ignoredIndex)})`,
+                );
+            }
+            if (this.forcedIndex !== null) {
+                hints.push(
+                    `INDEX(${Database.escapeId(table)} ${Database.escapeId(this.forcedIndex)})`,
                 );
             }
             if (this.fromFirst) {
@@ -282,6 +303,10 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
             if (this._offset !== null && this._offset !== 0) {
                 query.push('OFFSET ' + this._offset);
             }
+        }
+
+        if (this.lock) {
+            query.push(this.lock.skipLocked ? 'FOR UPDATE SKIP LOCKED' : 'FOR UPDATE');
         }
 
         return joinSQLQuery(query, ' ');

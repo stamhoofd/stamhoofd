@@ -15,6 +15,7 @@ class EmptyClass {}
 export class SQLDelete extends Whereable(EmptyClass) implements SQLExpression {
     _from: SQLNamedExpression;
     _joins: InstanceType<typeof SQLJoin>[] = [];
+    _limit: number | null = null;
 
     clone(): this {
         const c = new SQLDelete();
@@ -32,7 +33,16 @@ export class SQLDelete extends Whereable(EmptyClass) implements SQLExpression {
         return this;
     }
 
+    /** Delete at most this many rows. MySQL does not support this together with a join. */
+    limit(limit: number | null): this {
+        this._limit = limit;
+        return this;
+    }
+
     getSQL(options?: SQLExpressionOptions): SQLQuery {
+        if (this._limit !== null && this._joins.length > 0) {
+            throw new Error('Cannot use SQLDelete with both a limit and a join');
+        }
         const query: SQLQuery[] = ['DELETE'];
 
         options = options ?? {};
@@ -59,6 +69,10 @@ export class SQLDelete extends Whereable(EmptyClass) implements SQLExpression {
                 query.push('WHERE');
                 query.push(this._where.getSQL(options));
             }
+        }
+
+        if (this._limit !== null) {
+            query.push('LIMIT ' + this._limit);
         }
 
         return joinSQLQuery(query, ' ');

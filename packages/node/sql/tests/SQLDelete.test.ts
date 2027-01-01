@@ -26,6 +26,16 @@ describe('SQLDelete', () => {
             });
         });
 
+        it('limits the number of deleted rows', () => {
+            const query = SQL.delete().from(SQL.table(table)).where('groupA', 'x').limit(2);
+
+            doesQueryMatch(query.getSQL(), {
+                query: 'DELETE FROM `sql_delete_test` WHERE `sql_delete_test`.`groupA` = ? LIMIT 2',
+                params: ['x'],
+            });
+            expect(() => query.join(SQL.join('other')).getSQL()).toThrow('both a limit and a join');
+        });
+
         it('combines multiple where conditions with AND', () => {
             const query = SQL.delete()
                 .from(SQL.table(table))
