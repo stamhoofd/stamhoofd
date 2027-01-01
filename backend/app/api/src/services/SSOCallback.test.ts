@@ -1,4 +1,4 @@
-import { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
+import { DecodedRequest, Request, Response } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, Platform, Token, User, UserFactory } from '@stamhoofd/models';
 import {
     LoginMethod,
@@ -36,7 +36,8 @@ async function callback(service: SSOService, user: User, claims: Record<string, 
         organizationId: service.organization?.id,
         clientType: SessionClientType.Browser,
     };
-    SSOService.sessionStorage.set('test-session', session);
+    const start = new Response(undefined);
+    await SSOService.storeSession(start, session);
     // The OIDC client has already verified the signature, audience and nonce. Whoever
     // controls the issuer controls the claims it asserts, including the email and subject.
     vi.spyOn(service, 'getClient').mockResolvedValue({
@@ -56,12 +57,16 @@ async function callback(service: SSOService, user: User, claims: Record<string, 
         method: 'POST',
         url: '/openid/callback',
         host: '',
-        headers: { cookie: 'oid_session_id=test-session' },
+        // storeSession sets one cookie. Like a browser, send only its name=value pair
+        // back on the callback, leaving out Set-Cookie attributes such as Path and HttpOnly.
+        headers: { cookie: start.headers['set-cookie']![0].split(';')[0] },
     });
     const decoded = await DecodedRequest.fromRequest(request, {}, undefined, undefined);
     const context = new ContextInstance(request);
+    const stored = await SSOService.getSession(decoded);
+    expect(stored).toEqual(session);
     const response = await ContextInstance.asyncLocalStorage.run(context, () =>
-        new SSOServiceWithSession(session, service, decoded).callback(),
+        new SSOServiceWithSession(stored!, service, decoded).callback(),
     );
     return new URL(response.headers.location as string);
 }
@@ -90,7 +95,6 @@ describe('SSO callback account scope', () => {
     });
 
     afterEach(() => {
-        SSOService.sessionStorage.clear();
         vi.restoreAllMocks();
     });
 
@@ -188,7 +192,6 @@ describe('SSO callback email verification', () => {
     });
 
     afterEach(() => {
-        SSOService.sessionStorage.clear();
         vi.restoreAllMocks();
     });
 
@@ -259,7 +262,6 @@ describe('SSO callback email verification', () => {
  */
 describe('SSO callback for accounts with a password', () => {
     afterEach(() => {
-        SSOService.sessionStorage.clear();
         vi.restoreAllMocks();
     });
 
@@ -360,7 +362,6 @@ describe('SSO callback email comparison', () => {
     });
 
     afterEach(() => {
-        SSOService.sessionStorage.clear();
         vi.restoreAllMocks();
     });
 
