@@ -92,6 +92,17 @@ export type ReservationsEnvironment = {
     readonly DB_USER: string;
     readonly DB_PASS: string;
     readonly DB_PORT?: number;
+
+    /** Signs the requests of the API. The same key as in the API. */
+    readonly INTERNAL_SECRET_KEY: string;
+
+    /** Keys of other platforms that use this service */
+    readonly EXTRA_INTERNAL_SECRET_KEYS?: string[];
+
+    /** Ed25519 key (JWK) that signs the sessions of visitors and the proofs of their reservations */
+    readonly RESERVATIONS_PRIVATE_KEY: jose.JWK;
+    /** Public part of RESERVATIONS_PRIVATE_KEY, the same as in the API */
+    readonly RESERVATIONS_PUBLIC_KEY: jose.JWK;
 };
 
 /**

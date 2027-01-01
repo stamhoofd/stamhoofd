@@ -258,7 +258,7 @@ Shutdown ends unfinished spans with `dev.outcome=cancelled` rather than ERROR.
 Span durations use producer monotonic timestamps, so synchronous compilation delaying
 socket delivery cannot collapse a long build to zero seconds. Backend inspector
 ports are allocated by `buildPorts` with the instance offset, starting at 5858
-(API), 5859 (stats) and 5860 (renderer). They participate in availability checks
+(API), 5859 (stats), 5860 (renderer) and 5861 (reservations). They participate in availability checks
 and session reservations. The supervisor receives them through `STAM_DEV_*_INSPECT_PORT`.
 VS Code attaches using its Node process picker, so it also works with shifted ports.
 
@@ -283,7 +283,7 @@ Restart the development session after editing tooling code.
 `stam dev all --docs` keeps application logs above one compact footer:
 
 ```text
-dashboard  api  docs  webshop  renderer  stats
+dashboard  api  docs  webshop  renderer  reservations  stats
 ```
 
 Only apps selected by the target appear. Labels use short application names and

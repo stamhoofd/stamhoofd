@@ -16,6 +16,7 @@ describe('buildPorts', () => {
             apiInspector: 7058,
             statsInspector: 7059,
             rendererInspector: 7060,
+            reservationsInspector: 7061,
         });
     });
     afterEach(() => {

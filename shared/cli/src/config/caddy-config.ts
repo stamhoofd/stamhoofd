@@ -405,6 +405,7 @@ export function buildCaddyRouteOptions(
     const proxyHost = options.proxyHost ?? localIpv4Host;
     const routes = [
         route([domains.renderer], ports.renderer, proxyHost),
+        route([domains.reservations], ports.reservations, proxyHost),
         route([domains.api, `*.${domains.api}`], ports.api, proxyHost),
         route([domains.docs], ports.docs, proxyHost),
         ...cspFrontendRoutes([domains.dashboard], ports.webApp, proxyHost, { customDomain: false }),
@@ -427,6 +428,7 @@ export function buildCaddyRouteOptions(
             domains.api,
             `*.${domains.api}`,
             domains.renderer,
+            domains.reservations,
             domains.registration,
             `*.${domains.registration}`,
             domains.docs,

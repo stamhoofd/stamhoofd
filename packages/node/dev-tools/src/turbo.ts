@@ -8,7 +8,8 @@ import { pipeline } from 'node:stream/promises';
 
 const appNames = new Map([
     ['@stamhoofd/backend#dev', 'api'], ['@stamhoofd/backend-renderer#dev', 'renderer'],
-    ['@stamhoofd/backend-statistics-syncer#dev', 'stats'], ['@stamhoofd/web-app#dev', 'dashboard'],
+    ['@stamhoofd/backend-statistics-syncer#dev', 'stats'], ['@stamhoofd/backend-reservations#dev', 'reservations'],
+    ['@stamhoofd/web-app#dev', 'dashboard'],
     ['@stamhoofd/webshop#dev', 'webshop'],
 ]);
 
