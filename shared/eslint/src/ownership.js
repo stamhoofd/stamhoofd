@@ -5,6 +5,7 @@ export const oxcPackages = [
     'backend/app/api',
     'backend/app/backup',
     'backend/app/redirecter',
+    'backend/app/reservations',
     'backend/app/statistics-syncer',
     'backend/shared/crons',
     'backend/shared/email',

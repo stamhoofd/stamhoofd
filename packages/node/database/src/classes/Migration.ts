@@ -190,7 +190,14 @@ export class Migration {
                 throw new Error('Setup migration missing');
             }
             await setupMigration.up();
-            await MigrationModel.markAsExecuted('000000000-setup-migrations.sql');
+            try {
+                await MigrationModel.markAsExecuted('000000000-setup-migrations.sql');
+            } catch (error) {
+                // Another application that shares this database did the same at the same time
+                if ((error as { code?: string }).code !== 'ER_DUP_ENTRY') {
+                    throw error;
+                }
+            }
         });
 
         const discovery = await withMigrationSpan('migration.discover', attributes, async () => {

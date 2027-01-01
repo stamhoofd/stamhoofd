@@ -4,4 +4,5 @@ export enum BackendApp {
     Redirecter = 'redirecter',
     Backup = 'backup',
     StatisticsSyncer = 'statistics-syncer',
+    Reservations = 'reservations',
 }

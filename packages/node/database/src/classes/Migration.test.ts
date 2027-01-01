@@ -50,6 +50,17 @@ describe('Migration.runAll', () => {
         });
     });
 
+    test('Applications that share a database can prepare it at the same time', async () => {
+        const history = "DELETE FROM migrations WHERE file = '000000000-setup-migrations.sql'";
+        for (let round = 0; round < 5; round++) {
+            await other.statement(history);
+            const runs = Array.from({ length: 5 }, () =>
+                Migration.runAll(folder, { database: other, throwOnError: true }),
+            );
+            expect(await Promise.all(runs)).toEqual([true, true, true, true, true]);
+        }
+    });
+
     test('Runs the migrations on the database it is given, and on no other', async () => {
         expect(ranSuccessfully).toBe(true);
         expect(await getTables(other)).toEqual(
