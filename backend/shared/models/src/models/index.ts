@@ -64,6 +64,7 @@ export * from './EmailRecipient.js';
 export * from './Event.js';
 export * from './EventNotification.js';
 export * from './MemberPlatformMembership.js';
+export * from './MemberTemporaryAccess.js';
 export * from './MemberUser.js';
 export * from './OrganizationRegistrationPeriod.js';
 export * from './RegistrationPeriod.js';

@@ -5,6 +5,7 @@ import {
     GroupFactory,
     Member,
     MemberFactory,
+    MemberTemporaryAccess,
     OrganizationFactory,
     RegistrationFactory,
     UserFactory,
@@ -31,7 +32,6 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
-import { hasTemporaryMemberAccess } from '../../../helpers/TemporaryMemberAccess.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { GetMembersEndpoint } from './GetMembersEndpoint.js';
 import { PatchOrganizationMembersEndpoint } from './PatchOrganizationMembersEndpoint.js';
@@ -202,7 +202,9 @@ describe('Endpoint.PatchOrganizationMembers.temporaryAccess', () => {
 
         expect(await getSensitiveData(null, token, a.group, member.id)).toEqual(nothing);
         expect(await getSensitiveData(a.organization, token, a.group, member.id)).toEqual(nothing);
-        expect(hasTemporaryMemberAccess(user.id, member.id, PermissionLevel.Read)).toBe(false);
+        expect(await MemberTemporaryAccess.getActiveForUser(user.id)).not.toContainEqual(
+            expect.objectContaining({ memberId: member.id }),
+        );
     });
 
     test('An admin can complete and register a new member, until the temporary access ends', async () => {
@@ -242,7 +244,9 @@ describe('Endpoint.PatchOrganizationMembers.temporaryAccess', () => {
 
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 * 60 * 60 * 25 });
         try {
-            expect(hasTemporaryMemberAccess(user.id, created.id, PermissionLevel.Read)).toBe(false);
+            expect(await MemberTemporaryAccess.getActiveForUser(user.id)).not.toContainEqual(
+                expect.objectContaining({ memberId: created.id }),
+            );
         } finally {
             vi.useRealTimers();
         }
@@ -259,7 +263,9 @@ describe('Endpoint.PatchOrganizationMembers.temporaryAccess', () => {
 
         const result = await putMember(a.organization, token, getName(member));
         expect(result.id).toBe(member.id);
-        expect(hasTemporaryMemberAccess(user.id, member.id, PermissionLevel.Read)).toBe(false);
+        expect(await MemberTemporaryAccess.getActiveForUser(user.id)).not.toContainEqual(
+            expect.objectContaining({ memberId: member.id }),
+        );
 
         // Write access is needed to register the member
         const patched = await patchMember(

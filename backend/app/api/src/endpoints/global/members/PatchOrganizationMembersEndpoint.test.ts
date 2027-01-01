@@ -14,6 +14,7 @@ import {
     MemberPlatformMembership,
     MemberResponsibilityRecord,
     MemberResponsibilityRecordFactory,
+    MemberTemporaryAccess,
     OrganizationFactory,
     OrganizationTagFactory,
     Platform,
@@ -69,7 +70,6 @@ import { UniqueMemberNumberService } from '../../../services/UniqueMemberNumberS
 import { PatchOrganizationMembersEndpoint } from './PatchOrganizationMembersEndpoint.js';
 import { SessionService } from '../../../services/SessionService.js';
 import { MemberUserSyncer } from '../../../helpers/MemberUserSyncer.js';
-import { hasTemporaryMemberAccess } from '../../../helpers/TemporaryMemberAccess.js';
 
 const emit = vi.fn<(record: LogRecord) => void>();
 
@@ -1066,7 +1066,9 @@ describe('Endpoint.PatchOrganizationMembersEndpoint', () => {
             expect(putError).not.toBeNull();
 
             // The access assertions below guard the vulnerability, whatever error the PUT produced
-            expect(hasTemporaryMemberAccess(user.id, victim.id, PermissionLevel.Read)).toBe(false);
+            expect(await MemberTemporaryAccess.getActiveForUser(user.id)).not.toContainEqual(
+                expect.objectContaining({ memberId: victim.id }),
+            );
 
             const patchArr: Body = new PatchableArray();
             patchArr.addPatch(

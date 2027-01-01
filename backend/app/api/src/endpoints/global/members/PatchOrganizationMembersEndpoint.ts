@@ -188,6 +188,10 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
         throw error;
     }
 
+    /**
+     * Apply member changes. A successful creation grants temporary access so the
+     * creator can finish registration in a later request, even on another API process.
+     */
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOptionalOrganizationScope();
         await Context.authenticate();
@@ -295,7 +299,7 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
             }
 
             // We risk creating a new member without being able to access it manually afterwards
-            // Cache access to this member temporarily in memory. Only after a successful save: the id is chosen by the client.
+            // Grant access only after a successful save: the id is chosen by the client.
             // Not for an existing member: that would give access to data the user can't access.
             if (!duplicate) {
                 await Context.auth.temporarilyGrantMemberAccess(member, PermissionLevel.Full);

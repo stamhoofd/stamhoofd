@@ -28,6 +28,7 @@ import {
     Member,
     MemberPlatformMembership,
     MemberResponsibilityRecord,
+    MemberTemporaryAccess,
     Organization,
     OrganizationRegistrationPeriod,
     Payment,
@@ -54,6 +55,7 @@ import {
     EventPeriodHelper,
     EventPermissionChecker,
     FinancialSupportSettings,
+    getPermissionLevelNumber,
     GroupStatus,
     GroupType,
     PermissionsResourceKey,
@@ -73,7 +75,6 @@ import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalanc
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { SMSService } from '../services/SMSService.js';
-import { addTemporaryMemberAccess, hasTemporaryMemberAccess } from './TemporaryMemberAccess.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -98,6 +99,14 @@ export class AdminPermissionChecker {
         OrganizationRegistrationPeriod | null | Promise<OrganizationRegistrationPeriod | null>
     > = new Map();
 
+    private readonly temporaryGrants = new Map<
+        string,
+        Pick<MemberTemporaryAccess, 'level' | 'validUntil'>[]
+    >();
+    private loadingTemporaryGrants?: Promise<void>;
+    private temporaryGrantCleanup?: Promise<number>;
+
+    /** Create a checker for one request so cached grants stay scoped to this user and request. */
     constructor(user: User, platform: PlatformStruct, organization?: Organization) {
         this.user = user;
         this.platform = platform;
@@ -696,6 +705,7 @@ export class AdminPermissionChecker {
         return await this.hasFullAccess(organizationId);
     }
 
+    /** Check member access, including unexpired grants for members without registrations. */
     async canAccessMember(
         member: MemberWithUsersAndRegistrations,
         permissionLevel: PermissionLevel = PermissionLevel.Read,
@@ -730,7 +740,7 @@ export class AdminPermissionChecker {
         }
 
         // Temporary access
-        if (hasTemporaryMemberAccess(this.user.id, member.id, permissionLevel)) {
+        if (await this.hasTemporaryMemberAccess(member.id, permissionLevel)) {
             logger.emit({
                 severityNumber: SeverityNumber.INFO,
                 body: 'User has temporary access to member',
@@ -747,9 +757,39 @@ export class AdminPermissionChecker {
         return false;
     }
 
+    /** Load all active grants in one query shared by concurrent checks in this request. */
+    private async loadTemporaryGrants() {
+        for (const grant of await MemberTemporaryAccess.getActiveForUser(this.user.id)) {
+            this.cacheTemporaryGrant(grant.memberId, grant.level, grant.validUntil);
+        }
+    }
+
+    /** Keep separate expiries so a longer read grant cannot extend write access. */
+    private cacheTemporaryGrant(memberId: string, level: PermissionLevel, validUntil: Date) {
+        const grants = this.temporaryGrants.get(memberId) ?? [];
+        grants.push({ level, validUntil });
+        this.temporaryGrants.set(memberId, grants);
+    }
+
+    /** Recheck expiry on every access, even when the grant was loaded earlier in the request. */
+    private async hasTemporaryMemberAccess(memberId: string, level: PermissionLevel) {
+        this.loadingTemporaryGrants ??= this.loadTemporaryGrants();
+        await this.loadingTemporaryGrants;
+        const now = new Date();
+        return (
+            this.temporaryGrants
+                .get(memberId)
+                ?.some(
+                    (grant) =>
+                        grant.validUntil > now &&
+                        getPermissionLevelNumber(grant.level) >= getPermissionLevelNumber(level),
+                ) ?? false
+        );
+    }
+
     /**
-     * The server will temporarily grant the user access to this member, and store this in the server
-     * memory. This is required for adding new members to an organization (first add member -> then patch with registrations, which requires write access).
+     * Grant this user access across API processes for 24 hours. Call only after
+     * creating a new member or verifying the member's security code.
      */
     async temporarilyGrantMemberAccess(
         member: MemberWithUsersRegistrationsAndGroups,
@@ -759,7 +799,13 @@ export class AdminPermissionChecker {
             severityNumber: SeverityNumber.INFO,
             body: 'Temporarily granting access to member',
         });
-        addTemporaryMemberAccess(this.user.id, member.id, permissionLevel);
+        const validUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        this.temporaryGrantCleanup ??= MemberTemporaryAccess.deleteExpired();
+        await this.temporaryGrantCleanup;
+        await MemberTemporaryAccess.grant(this.user.id, member.id, permissionLevel, validUntil);
+        if (this.loadingTemporaryGrants) {
+            this.cacheTemporaryGrant(member.id, permissionLevel, validUntil);
+        }
     }
 
     /**
@@ -2174,7 +2220,8 @@ export class AdminPermissionChecker {
     }
 
     /**
-     * Return a list of RecordSettings the current user can view or edit
+     * Check access to this member's financial data. A temporary grant must cover
+     * the requested level, and the user must be able to read the member.
      */
     async hasFinancialMemberAccess(
         member: MemberWithUsersAndRegistrations,
@@ -2193,7 +2240,7 @@ export class AdminPermissionChecker {
         }
 
         // Temporary access
-        if (hasTemporaryMemberAccess(this.user.id, member.id, level)) {
+        if (await this.hasTemporaryMemberAccess(member.id, level)) {
             return true;
         }
 
@@ -2288,7 +2335,8 @@ export class AdminPermissionChecker {
     }
 
     /**
-     * Return a list of RecordSettings the current user can view or edit
+     * Check access to the member's national register number. Only a full temporary
+     * grant can substitute for the specific right to manage that number.
      */
     async hasNRNAccess(
         member: MemberWithUsersAndRegistrations,
@@ -2304,7 +2352,7 @@ export class AdminPermissionChecker {
             return false;
         }
 
-        if (hasTemporaryMemberAccess(this.user.id, member.id, PermissionLevel.Full)) {
+        if (await this.hasTemporaryMemberAccess(member.id, PermissionLevel.Full)) {
             return true;
         }
 
@@ -2683,7 +2731,8 @@ export class AdminPermissionChecker {
     }
 
     /**
-     * Whether the answers of a member for a record in this category may be read or written.
+     * Check whether the member's answers in this category may be read or written.
+     * The temporary access check requires a full grant even for a read.
      */
     async canAccessRecordCategory({
         member,
@@ -2761,8 +2810,7 @@ export class AdminPermissionChecker {
             return true;
         }
 
-        if (hasTemporaryMemberAccess(this.user.id, member.id, PermissionLevel.Full)) {
-            // You created this member, so temporary can read all records in order to set the member up correctly
+        if (await this.hasTemporaryMemberAccess(member.id, PermissionLevel.Full)) {
             return true;
         }
 
