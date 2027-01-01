@@ -43,6 +43,8 @@ minimumReleaseAgeExclude:
     - css-what@8.1.0
     - node-forge@1.6.0
     - mailparser@3.15.11
+    - glob@15.0.20
+    - path-scurry@4.1.8
 strictDepBuilds: true
 allowBuilds:
     # Supported platforms get the CLI binary from its locked optional dependency.
@@ -95,10 +97,13 @@ overrides:
     'editorconfig>minimatch': '11.0.31'
     'eslint>minimatch': '11.0.31'
     'nodemon>minimatch': '11.0.31'
-    '@vercel/nft>glob': '14.0.9'
-    'archiver-utils>glob': '14.0.9'
-    'js-beautify>glob': '14.0.9'
-    'rimraf>glob': '14.0.9'
+    # glob <15.0.14 advisories (GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3) are only fixed in glob 15. Its breaking changes (Node 20 || >=22,
+    # removed stream APIs, `/**` no longer matching a file) do not affect these consumers: @vercel/nft (^14.0.6) uses glob() with mark/ignore/dot/nodir,
+    # archiver-utils (^10.0.0) glob.sync(), js-beautify (^13.0.6) only its CLI's hasMagic()/globSync(), and rimraf 4 (^9.2.0) and 6 (^13.0.3) glob()/globSync() with string results.
+    '@vercel/nft>glob': '15.0.20'
+    'archiver-utils>glob': '15.0.20'
+    'js-beautify>glob': '15.0.20'
+    'rimraf>glob': '15.0.20'
     # node-html-parser 5 (docs-migration, @capacitor/assets) > css-select 4 declares css-what ^6; 8.1.0 keeps the same API and is loaded through require(esm).
     'css-select>css-what': '8.1.0'
     # domutils <4.1.0 advisories: htmlparser2 10 (html-to-text) and css-select 4 (node-html-parser) have no release on a patched domutils.
