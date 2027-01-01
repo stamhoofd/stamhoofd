@@ -72,7 +72,7 @@ describe('migration.split-shared-event-waiting-lists', () => {
         expect(copy.periodId).toBe(kleuters.group.periodId);
         expect(copy.settings.minAge).toBe(2);
         expect(copy.settings.maxAge).toBe(6);
-        expect(copy.settings.name.toString()).toContain(kleuters.event.name);
+        expect(copy.settings.name.toString()).toContain(kleuters.event.name.toString());
     });
 
     test('lets one event keep the waiting list when it belongs to none of them', async () => {

@@ -1,4 +1,4 @@
-import { Address, Event, EventLocation, EventMeta, Group, GroupSettings, Platform } from '@stamhoofd/structures';
+import { Address, Event, EventLocation, EventMeta, Group, GroupSettings, Platform, TranslatedString } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -19,7 +19,7 @@ afterEach(() => {
 
 function renderRows(meta: Partial<EventMeta>, settings?: Partial<GroupSettings>) {
     const event = Event.create({
-        name: 'Weekend aan zee',
+        name: TranslatedString.create('Weekend aan zee'),
         startDate: new Date('2027-07-02T16:00:00Z'),
         endDate: new Date('2027-07-04T14:00:00Z'),
         meta: EventMeta.create(meta),

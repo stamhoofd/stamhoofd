@@ -268,7 +268,7 @@ describe('quick filters for a table with a part of the members of an organizatio
 
     function getCountOption(builder: RelationFilterBuilder<string | number | boolean | Date | null>, type: GroupType) {
         const object = type === GroupType.EventRegistration
-            ? Event.create({ name: 'Kamp', group: createGroup(type) })
+            ? Event.create({ name: TranslatedString.create('Kamp'), group: createGroup(type) })
             : createGroup(type);
         return builder.relationFetcher.resultsToOptions([object])[0];
     }
@@ -289,8 +289,8 @@ describe('quick filters for a table with a part of the members of an organizatio
     test('shows the cover photo of an activity large on the right, and an activity without one without image', () => {
         const builder = findBuilder(setup({ type: 'all' }), $t('%1IR'), RelationFilterBuilder);
         const coverPhoto = Image.create({ source: new File({ id: 'cover', server: 'https://files.example.com', path: 'kamp.jpg', size: 1000 }) });
-        const withCover = Event.create({ name: 'Kamp', group: createGroup(GroupType.EventRegistration), meta: EventMeta.create({ coverPhoto }) });
-        const withoutCover = Event.create({ name: 'Weekend', group: createGroup(GroupType.EventRegistration) });
+        const withCover = Event.create({ name: TranslatedString.create('Kamp'), group: createGroup(GroupType.EventRegistration), meta: EventMeta.create({ coverPhoto }) });
+        const withoutCover = Event.create({ name: TranslatedString.create('Weekend'), group: createGroup(GroupType.EventRegistration) });
 
         const [kamp, weekend] = builder.relationFetcher.resultsToOptions([withCover, withoutCover]);
         expect(kamp).toMatchObject({ image: coverPhoto, largeImage: true });
@@ -1140,7 +1140,7 @@ describe('group filters of an admin with limited rights', () => {
     kapoenen.waitingList = createGroup('Wachtlijst Kapoenen', GroupType.WaitingList);
     organization.period.groups = [kapoenen, welpen, givers];
     const ageGroups = [kapoenen, welpen, givers];
-    const kamp = Event.create({ name: 'Kamp', organizationId: organization.id, group: createGroup('Kamp', GroupType.EventRegistration) });
+    const kamp = Event.create({ name: TranslatedString.create('Kamp'), organizationId: organization.id, group: createGroup('Kamp', GroupType.EventRegistration) });
     // Loaded without its activity: only the server knows if the activity gives access to it
     const eventWaitingList = createGroup('Wachtlijst Kamp', GroupType.WaitingList);
 
@@ -1249,7 +1249,7 @@ describe('activity filters of members', () => {
             settings: GroupSettings.create({ name: new TranslatedString(name), allowRegistrationsByOrganization }),
         });
         return Event.create({
-            name,
+            name: TranslatedString.create(name),
             organizationId: national ? null : organization.id,
             // In Brussels: Wednesday 11 November 19:00 until Tuesday 17 November 12:00
             startDate: new Date('2026-11-11T18:00:00Z'),

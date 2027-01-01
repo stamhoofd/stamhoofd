@@ -19,7 +19,6 @@ import {
     WebshopStatus,
     WebshopTicketType,
 } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
 import { BalanceItemService } from './BalanceItemService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -259,9 +258,11 @@ export class OrderService {
                 (STAMHOOFD.domains.dashboard ?? 'stamhoofd.app') +
                 '/' +
                 i18n.locale +
+                '/beheerders/' +
+                organization.uri +
                 '/webshops/' +
-                Formatter.slug(webshop.meta.name) +
-                '/orders';
+                webshop.id +
+                '/bestellingen';
 
             // Send an email to all these notification emails
             for (const email of webshop.privateMeta.notificationEmails) {
@@ -313,7 +314,13 @@ export class OrderService {
 
         // Render all $t's (recipient replacements, order tables, template...) in the language
         // the customer used while placing the order, instead of the current request language.
-        const i18n = new I18n(order.consumerLanguage, order.webshop.organization.address.country);
+        // An email to the organization itself uses the language of the webshop or organization.
+        const organization = order.webshop.organization;
+        const organizationLanguage = order.webshop.meta.getMainLanguage(organization.language);
+        const i18n = new I18n(
+            (data.to && organizationLanguage) || order.consumerLanguage,
+            organization.address.country,
+        );
 
         await I18n.runWithLocale(i18n, async () => {
             let recipient = (await order.getStructure()).getRecipient(
@@ -325,7 +332,7 @@ export class OrderService {
                 // Clear first and last name
                 recipient.firstName = null;
                 recipient.lastName = null;
-                recipient.language = order.webshop.meta.defaultLanguage;
+                recipient.language = organizationLanguage;
                 recipient.replacements = recipient.replacements.filter(
                     (r) => !['firstName', 'lastName'].includes(r.token),
                 );

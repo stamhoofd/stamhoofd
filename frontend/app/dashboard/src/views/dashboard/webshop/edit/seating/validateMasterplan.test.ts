@@ -17,7 +17,7 @@ describe('getZoneProblem', () => {
         expect(hasProblem(createSection('Parterre', { A: ['1', '2'], B: ['1', '2'] }))).toBe(false);
         expect(hasProblem(createSection('Parterre', { A: ['1', '1'] }))).toBe(true);
         expect(hasProblem(createSection('Parterre', { A: ['1', ''] }))).toBe(true);
-        expect(hasProblem(createSection('Parterre', { '': ['1'] }))).toBe(true);
+        expect(hasProblem(createSection('Parterre', { '': ['1'], 'B': ['2'] }))).toBe(true);
     });
 
     test('only a hall with several zones needs their names', () => {
@@ -28,6 +28,18 @@ describe('getZoneProblem', () => {
     test('zones with the same name can not have the same seats', () => {
         expect(hasProblem(createSection('Parterre', { A: ['1'] }), createSection('Parterre', { A: ['2'] }))).toBe(false);
         expect(hasProblem(createSection('Parterre', { A: ['1'] }), createSection('Parterre', { A: ['1'] }))).toBe(true);
+    });
+
+    test('without rows, a number can exist only once in all zones without rows', () => {
+        const table = createSection('Tafel 1', { '': ['1', '2'] });
+        expect(hasProblem(table)).toBe(false);
+        expect(hasProblem(table, createSection('Tafel 2', { '': ['3', '4'] }))).toBe(false);
+        expect(hasProblem(table, createSection('Tafel 2', { '': ['2', '3'] }))).toBe(true);
+        expect(hasProblem(createSection('Tafel 1', { '': ['1', '1'] }))).toBe(true);
+        // A space is not a row, but not the same as no row either
+        expect(hasProblem(createSection('Tafel 1', { ' ': ['1', '2'] }))).toBe(true);
+        // A1 is not the same place as 1
+        expect(hasProblem(table, createSection('Parterre', { A: ['1', '2'] }))).toBe(false);
     });
 
     test('only the given zones are checked', () => {
@@ -73,6 +85,8 @@ test('a file with sizes that can not be drawn is refused', () => {
     expect(check({ radius: 0 })).toBe(false);
     expect(check({ radius: 0.001 })).toBe(false);
     expect(check({ radius: 400 })).toBe(true);
+    expect(check({ width: 2 * Math.PI * 40, radius: 40 })).toBe(true);
+    expect(check({ width: 7 * 40, radius: 40 })).toBe(false);
     expect(check({}, {}, { blockWidth: -2 })).toBe(false);
     expect(check({ seatGap: 500 })).toBe(false);
     expect(check({}, { height: 0 })).toBe(false);

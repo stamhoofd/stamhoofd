@@ -17,27 +17,32 @@ export type SeatNumbering = {
     starts: number[] | null;
     /** Every row continues after the highest number of the same row in this zone */
     afterSectionId: string | null;
+    /** Every row continues after the row in front of it, for a zone without row labels */
+    continueRows: boolean;
 };
 
 export type RowNumbering = {
-    /** Letter or number of the first row */
+    /** Letter or number of the first row. Empty when the rows have no label. */
     first: string;
     fromBack: boolean;
     /** Letters that are not used, such as IO because these look like 1 and 0 */
     skipLetters: string;
 };
 
-export const defaultSeatNumbering: SeatNumbering = { order: 'all', fromRight: false, start: 1, starts: null, afterSectionId: null };
+export const defaultSeatNumbering: SeatNumbering = { order: 'all', fromRight: false, start: 1, starts: null, afterSectionId: null, continueRows: false };
 
-/** The uuid of every seat without a number, or with one that another seat in its row has too */
-export function getInvalidSeats(rows: SeatingPlanRow[]) {
+/**
+ * The uuid of every seat without a number, or with one that another seat in its row has too. Without row labels all rows count as
+ * one, and `taken` are the numbers of the other zones.
+ */
+export function getInvalidSeats(rows: SeatingPlanRow[], taken = new Set<string>()) {
     const invalid = new Set<string>();
-    for (const row of rows) {
+    for (const rowSeats of hasNoRowLabels(rows) ? [rows.flatMap(r => r.seats)] : rows.map(r => r.seats)) {
         const seats = new Map<string, string>();
-        for (const { uuid, label } of row.seats.filter(s => !s.isSpace)) {
+        for (const { uuid, label } of rowSeats.filter(s => !s.isSpace)) {
             const slug = Formatter.slug(label);
             const same = seats.get(slug);
-            if (!slug || same) {
+            if (!slug || same || taken.has(slug)) {
                 invalid.add(uuid);
             }
             if (same) {
@@ -69,6 +74,9 @@ export function isLetter(label: string) {
 }
 
 export function getRowLabels(count: number, { first, fromBack, skipLetters }: RowNumbering): string[] {
+    if (!first) {
+        return Array.from({ length: count }, () => '');
+    }
     const labels: string[] = [];
     const letters = isLetter(first);
     const start = letters ? fromLetters(first) : parseInt(first);
@@ -82,13 +90,26 @@ export function getRowLabels(count: number, { first, fromBack, skipLetters }: Ro
     return fromBack ? labels.reverse() : labels;
 }
 
+function hasSeats(row: SeatingPlanRow) {
+    return row.seats.some(s => !s.isSpace);
+}
+
 /** Rows without seats are an aisle and have no letter */
 export function getSeatRows(section: SeatingPlanSection) {
-    return section.rows.filter(r => r.seats.some(s => !s.isSpace));
+    return section.rows.filter(hasSeats);
+}
+
+/** Such as the seats around a table: they only have a number, which no other seat of the seating plan can have */
+export function hasNoRowLabels(rows: SeatingPlanRow[]) {
+    const seatRows = rows.filter(hasSeats);
+    return seatRows.length > 0 && seatRows.every(r => !r.label);
 }
 
 /** How the rows are numbered now, or null when somebody chose their own letters */
 export function detectRowNumbering(section: SeatingPlanSection): RowNumbering | null {
+    if (hasNoRowLabels(section.rows)) {
+        return { first: '', fromBack: false, skipLetters: '' };
+    }
     const labels = getSeatRows(section).map(r => r.label);
     // The letters that nobody uses between the first and the last one
     const single = labels.filter(l => /^[A-Z]$/.test(l)).sort();
@@ -143,9 +164,28 @@ function getStart(row: SeatingPlanRow, index: number, numbering: SeatNumbering, 
     return Math.max(0, ...numbers) + 1;
 }
 
+/** The first number after the ones in these zones. Zones with rows do not count: A1 is not the same as 1. */
+export function getFirstFreeSeat(sections: SeatingPlanSection[]) {
+    return sections.filter(s => hasNoRowLabels(s.rows)).flatMap(s => s.rows).flatMap(r => r.seats).filter(s => !s.isSpace).reduce((highest, { label }) => Math.max(highest, parseInt(label) || 0), 0) + 1;
+}
+
+/** Copied seats keep their order, but their numbers start here */
+export function moveNumbers(rows: SeatingPlanRow[], start: number) {
+    const seats = rows.flatMap(r => r.seats).filter(s => !s.isSpace && /^\d+$/.test(s.label));
+    const lowest = seats.reduce((lowest, { label }) => Math.min(lowest, parseInt(label)), Infinity);
+    for (const seat of seats) {
+        seat.label = (parseInt(seat.label) - lowest + start).toString();
+    }
+}
+
 /** Labels of the seats of every row, without the aisles */
 function getLabels(section: SeatingPlanSection, numbering: SeatNumbering, seatingPlan: SeatingPlan, places: Map<SeatingPlanRow, number[]>) {
-    return getSeatRows(section).map((row, index) => getSeatLabels(places.get(row)!, numbering, getStart(row, index, numbering, seatingPlan)));
+    let next = numbering.start;
+    return getSeatRows(section).map((row, index) => {
+        const labels = getSeatLabels(places.get(row)!, numbering, numbering.continueRows ? next : getStart(row, index, numbering, seatingPlan));
+        next = Math.max(next, ...labels.map(label => parseInt(label) + 1));
+        return labels;
+    });
 }
 
 function getPlaces(section: SeatingPlanSection, zone: SeatingMasterplanZone) {
@@ -190,15 +230,19 @@ export function detectSeatNumbering(section: SeatingPlanSection, zone: SeatingMa
         return null;
     }
     const places = getPlaces(section, zone);
-    const neighbours = getNeighbours(seatingPlan, section).map(s => s.id);
+    const noRowLabels = hasNoRowLabels(section.rows);
+    const neighbours = noRowLabels ? [] : getNeighbours(seatingPlan, section).map(s => s.id);
     const matches = (numbering: SeatNumbering) => getLabels(section, numbering, seatingPlan, places).every((labels, index) => isSame(labels, current[index]));
     // A block that starts at 11 most likely continues after the 10 seats of the block next to it
     for (const afterSectionId of Math.min(...numbers) > 2 ? [...neighbours, null] : [null, ...neighbours]) {
         for (const order of ['all', 'odd', 'even', 'middle', 'outside'] as const) {
             for (const fromRight of [false, true]) {
-                const numbering: SeatNumbering = { order, fromRight, start: Math.min(...numbers), starts: null, afterSectionId };
+                const numbering: SeatNumbering = { order, fromRight, start: Math.min(...numbers), starts: null, afterSectionId, continueRows: false };
                 if (matches(numbering)) {
                     return order === 'middle' ? { ...numbering, start: 1, afterSectionId: null } : numbering;
+                }
+                if (noRowLabels && order !== 'middle' && matches({ ...numbering, continueRows: true })) {
+                    return { ...numbering, continueRows: true };
                 }
             }
         }
@@ -211,7 +255,7 @@ export function detectSeatNumbering(section: SeatingPlanSection, zone: SeatingMa
     }
     for (const order of ['all', 'odd', 'even', 'outside'] as const) {
         for (const fromRight of [false, true]) {
-            const numbering: SeatNumbering = { order, fromRight, start: Math.min(...starts), starts, afterSectionId: null };
+            const numbering: SeatNumbering = { order, fromRight, start: Math.min(...starts), starts, afterSectionId: null, continueRows: false };
             if (matches(numbering)) {
                 return numbering;
             }

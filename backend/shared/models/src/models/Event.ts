@@ -5,9 +5,15 @@ import {
     Event as EventStruct,
     GroupType,
     TranslatedString,
+    TranslatedStringDecoder,
 } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { Group } from './Group.js';
+
+function getSearchIndex(name: TranslatedString): string {
+    // Sorted, because MySQL returns the languages in another order than they were saved in
+    return [...new Set(name.values)].sort().join('\n');
+}
 
 export class Event extends QueryableModel {
     static table = 'events';
@@ -21,8 +27,21 @@ export class Event extends QueryableModel {
     })
     id!: string;
 
-    @column({ type: 'string' })
-    name: string;
+    @column({ type: 'json', decoder: TranslatedStringDecoder })
+    name: TranslatedString = new TranslatedString();
+
+    /**
+     * Only for searching: the name in every language, each on its own line so a search never matches across two
+     * languages. Filled in on every save.
+     */
+    @column({
+        type: 'string',
+        beforeSave(this: Event, value: string) {
+            // Not loaded, so there is nothing to derive the text from
+            return this.name ? getSearchIndex(this.name) : value;
+        },
+    })
+    readonly searchIndex: string = '';
 
     @column({ type: 'string' })
     typeId: string;
@@ -108,7 +127,7 @@ export class Event extends QueryableModel {
 
         if (group.type === GroupType.EventRegistration) {
             // Don't change the name of the waiting list
-            group.settings.name = new TranslatedString(this.name);
+            group.settings.name = this.name;
             group.settings.eventId = this.id;
         }
 

@@ -13,6 +13,7 @@ import {
     field,
     IntegerDecoder,
     StringDecoder,
+    SymbolDecoder,
 } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Colors, Formatter } from '@stamhoofd/utility';
@@ -33,6 +34,7 @@ import { PaymentMethod } from '../PaymentMethod.js';
 import { PermissionsByRole } from '../PermissionsByRole.js';
 import { Policy } from '../Policy.js';
 import { RichText } from '../RichText.js';
+import { TranslatedRichText } from '../TranslatedRichText.js';
 import { SeatingPlan } from '../SeatingPlan.js';
 import { SponsorConfig } from '../SponsorConfig.js';
 import { upgradePriceFrom2To4DecimalPlaces } from '../upgradePriceFrom2To4DecimalPlaces.js';
@@ -41,6 +43,7 @@ import { CustomerSettings } from './CustomerSettings.js';
 import { Discount } from './Discount.js';
 import { TransferSettings } from './TransferSettings.js';
 import { WebshopField } from './WebshopField.js';
+import { Multilingual } from './Multilingual.js';
 
 export enum WebshopLayout {
     Default = 'Default',
@@ -581,12 +584,16 @@ export class WebshopMetaData extends AutoEncoder {
     @field({
         decoder: RichText,
         version: 181,
-        upgrade: (data) => RichText.create({ text: data }),
-        downgrade: (data) => data.text,
-        upgradePatch: (data) => RichText.patch({ text: data }),
-        downgradePatch: (data) => data.text,
+        // Older data without a description already has the default value of the class here
+        upgrade: (data: string | TranslatedRichText) =>
+            typeof data === 'string' ? RichText.create({ text: data }) : data,
+        downgrade: (data: RichText) => data.text,
+        upgradePatch: (data: string | undefined) =>
+            data === undefined ? undefined : RichText.create({ text: data }),
+        downgradePatch: (data: RichText | AutoEncoderPatchType<RichText> | undefined) => data?.text,
     })
-    description = RichText.create({});
+    @field(TranslatedRichText.field({ ...NextVersion }))
+    description = TranslatedRichText.create();
 
     /**
      * Serves as a hint in the UI for better suggestions and UX.
@@ -913,7 +920,8 @@ export class WebshopMetaData extends AutoEncoder {
     customCode: string | null = null;
 
     /**
-     * The default language used when loading the webshop (instead of the hardcoded Dutch default).
+     * The only language of the webshop. Null uses the language of the organization. With Multilingual, visitors choose
+     * their language, also when the organization has a fixed language.
      */
     @field({ decoder: new EnumDecoder(Language), version: 404, defaultValue: () => Language.Dutch })
     @field({
@@ -924,7 +932,31 @@ export class WebshopMetaData extends AutoEncoder {
         downgrade: (d) => (d === null ? Language.Dutch : d),
         defaultValue: () => null,
     })
-    defaultLanguage: Language | null;
+    @field({
+        decoder: new SymbolDecoder(new EnumDecoder(Language), Multilingual),
+        nullable: true,
+        ...NextVersion,
+        downgrade: (d: Language | typeof Multilingual | null) => (d === Multilingual ? null : d),
+        defaultValue: () => null,
+    })
+    defaultLanguage: Language | typeof Multilingual | null;
+
+    /**
+     * The only language the webshop is shown in, or null when visitors can choose their language.
+     */
+    getFixedLanguage(organizationLanguage: Language | null): Language | null {
+        if (this.defaultLanguage === Multilingual) {
+            return null;
+        }
+        return this.defaultLanguage ?? organizationLanguage;
+    }
+
+    /**
+     * The language to use when the language of a customer is not known, also in a multilingual webshop.
+     */
+    getMainLanguage(organizationLanguage: Language | null): Language | null {
+        return this.getFixedLanguage(organizationLanguage) ?? organizationLanguage;
+    }
 
     /**
      * Enables crowdfunding: publicly shows the (goal and) progress of the total revenue of this webshop.

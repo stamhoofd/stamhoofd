@@ -22,7 +22,7 @@
                     </template>
                 </STDefinitionListItem>
                 <STDefinitionListItem icon="calendar" :label="$t('%ag')" :value="capitalizeFirstLetter(formatDateRange(notification.startDate, notification.endDate, undefined, false))" />
-                <STDefinitionListItem v-for="event of notification.events" :key="event.id" icon="event" :label="$t('%B9')" :value="event.name" :selectable="isReviewer" @click="openEvent(event)" />
+                <STDefinitionListItem v-for="event of notification.events" :key="event.id" icon="event" :label="$t('%B9')" :value="event.name.toString()" :selectable="isReviewer" @click="openEvent(event)" />
                 <STDefinitionListItem v-if="notification.events.length === 0" icon="event" :label="$t('%uB')" :placeholder="$t('%1FW')" />
                 <STDefinitionListItem v-if="app === 'admin'" icon="company" :label="$t('%cL')" :value="notification.organization.name" :description="notification.organization.uri" />
                 <STDefinitionListItem v-if="notification.submittedBy && notification.submittedAt" icon="user" :label="$t('%wC')" :value="notification.submittedBy.name" :description="formatDate(notification.submittedAt, true)" />

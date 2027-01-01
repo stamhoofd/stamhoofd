@@ -90,7 +90,8 @@ unchanged.
 `deepSet` merges own data values, never inherited values or getter results. Reads
 of verified own data properties go through the target so reactive proxies remain active. It
 preserves existing nested references, synchronizes the source references, and
-removes absent dictionary keys. Class setters remain supported. Generic cloning
+removes absent dictionary keys. When a nested value changes from a dictionary to
+a class instance or back, it is replaced instead of merged. Class setters remain supported. Generic cloning
 preserves the actual prototype; its fallback for objects without a `clone()`
 implementation remains shallow.
 

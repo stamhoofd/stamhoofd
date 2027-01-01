@@ -214,10 +214,11 @@ import { useGetGroupsById } from '@stamhoofd/components/hooks/networking/useGetG
 import { useGetPeriods } from '@stamhoofd/components/hooks/networking/useGetPeriods';
 import { usePatchOrganizationPeriod } from '@stamhoofd/components/hooks/networking/usePatchOrganizationPeriod';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import type { Group, MemberResponsibility, Organization, OrganizationRegistrationPeriod, RegistrationPeriod, TranslatedString } from '@stamhoofd/structures';
+import type { Group, MemberResponsibility, Organization, OrganizationRegistrationPeriod, RegistrationPeriod } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { EmailTemplateType, Event, EventLocation, EventMeta, GroupStatus, GroupType, NamedObject, RichText } from '@stamhoofd/structures';
+import { EmailTemplateType, Event, EventLocation, EventMeta, GroupStatus, GroupType, NamedObject } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 
 import { SimpleError } from '@stamhoofd/common-errors';
 
@@ -672,16 +673,6 @@ async function createEventFromGroup(group: Group, organization: Organization) {
         });
     }
 
-    function descriptionToRichtText(description: TranslatedString) {
-        const text = description.toString();
-        const html = text.split('\n').map(split => `<p>${Formatter.escapeHtml(split)}</p>`).join('');
-
-        return RichText.create({
-            text,
-            html,
-        });
-    }
-
     async function requireGroupIdsToNamedObjects(requireGroupIds: string[]): Promise<NamedObject[]> {
         // first try to find the group in the current period
         const groupsInPeriod = organization.period.groups;
@@ -757,8 +748,9 @@ async function createEventFromGroup(group: Group, organization: Organization) {
 
     const groupNamedObjects = await requireGroupIdsToNamedObjects(group.settings.requireGroupIds);
 
-    const name = group.settings.name.toString();
-    if (name.length < 2) {
+    // An event needs a name in each of its languages, a group doesn't
+    const name = group.settings.name.withoutEmptyLanguages();
+    if (!name.hasMinimumLength(2)) {
         // will fail in the backend otherwise
         throw new SimpleError({
             code: 'group-name-too-short',
@@ -770,12 +762,12 @@ async function createEventFromGroup(group: Group, organization: Organization) {
     return Event.create({
         organizationId: organization.id,
         name,
-        typeId: getEventTypeId(name),
+        typeId: getEventTypeId(name.toString()),
         startDate: group.settings.startDate,
         endDate: group.settings.endDate,
         meta: EventMeta.create({
             visible: true,
-            description: descriptionToRichtText(group.settings.description),
+            description: TranslatedRichText.fromTranslatedString(group.settings.description),
             location: group.settings.location ? EventLocation.create({ name: group.settings.location }) : null,
             groups: groupNamedObjects.length === 0 ? undefined : groupNamedObjects,
             coverPhoto: group.settings.coverPhoto,

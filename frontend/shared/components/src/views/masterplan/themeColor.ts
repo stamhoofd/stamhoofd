@@ -38,6 +38,9 @@ export function getElementColor(element: SeatingMasterplanElement, dark: boolean
     return isColored ? element.color : getThemeColor(element.color, dark);
 }
 
+/** Tables are a part of their zone. They have the same color as a new figure. */
+export const tableColor = '#e4e4e7';
+
 const darkColors = new Map<string, string>();
 
 /** Colors are chosen for a light background. In dark mode light and dark change places, and the hue stays the same. */

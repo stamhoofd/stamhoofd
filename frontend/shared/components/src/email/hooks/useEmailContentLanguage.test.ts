@@ -1,13 +1,27 @@
+import { PatchMap } from '@stamhoofd/common-encoding';
 import { Email, EmailContent } from '@stamhoofd/structures';
 import { TranslateResponse } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import type { TranslateRequest } from '@stamhoofd/structures/endpoints/TranslateRequest.js';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Language } from '@stamhoofd/types/Language';
-import { describe, expect, test, vi } from 'vitest';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { SmartButtonInlineNode, SmartButtonNode } from '../../editor/EditorSmartButton';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { shallowRef } from 'vue';
 import type { EmailContentHolder, EmailContentPatch } from './useEmailContentLanguage';
 import { createAddLanguagePatch, createRemoveLanguagePatch, createSetDefaultLanguagePatch, getChangedEmailContentLanguages, getEmailContentFor, getStaleEmailContentLanguages, useEmailContentLanguage } from './useEmailContentLanguage';
+
+// Without a listener, a toast tries to show itself again every second and is counted in later tests
+const toastListener = {};
+beforeAll(() => {
+    Toast.addListener(toastListener, () => {});
+});
+afterAll(() => {
+    Toast.removeListener(toastListener);
+});
 
 function buildContent(content: { subject?: string; json?: any } = {}): EmailContent {
     return EmailContent.create({
@@ -370,10 +384,10 @@ describe('EmailContentPatch on the Email structure', () => {
 });
 
 describe('useEmailContentLanguage translateToOtherLanguages', () => {
-    function createHook(initial: Email, translate: (request: TranslateRequest) => Promise<TranslateResponse>) {
+    function createHook(initial: Email, translate: (request: TranslateRequest) => Promise<TranslateResponse>, editor: Editor | null = null) {
         const email = shallowRef(initial);
         const hook = useEmailContentLanguage({
-            editor: () => null,
+            editor: () => editor,
             patched: () => email.value,
             addPatch: (patch: EmailContentPatch) => {
                 email.value = email.value.patch(Email.patch(patch));
@@ -416,6 +430,161 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         expect(hook.languages.value).toEqual([Language.Dutch, Language.French, Language.English]);
     });
 
+    function createEditorHook(getBody: (language: Language) => unknown, text: object = { type: 'text', text: 'Hallo' }) {
+        TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
+        const editor = new Editor({ extensions: [StarterKit, SmartButtonNode, SmartButtonInlineNode] });
+        const json = { type: 'doc', content: [{ type: 'paragraph', content: [text] }] };
+        const { email, hook } = createHook(Email.create({ subject: 'Onderwerp', json, language: Language.Dutch }), request => Promise.resolve(TranslateResponse.create({
+            translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([
+                ['subject', `${language}: Onderwerp`],
+                ['body', getBody(language)],
+            ])])),
+        })), editor);
+        return { email, hook, editor };
+    }
+
+    test('stores a translation like the editor writes it', async () => {
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language }, { type: 'text', text: ' tekst' }] }, { type: 'paragraph', content: [] }],
+        }));
+        await hook.translateToOtherLanguages();
+
+        const french = email.value.translations.get(Language.French)!;
+        expect(french.text).toContain('fr tekst');
+        expect(french.json.content).toEqual([
+            { type: 'paragraph', content: [{ type: 'text', text: 'fr tekst' }] },
+            { type: 'paragraph' },
+        ]);
+        expect(editor.getText()).toBe('Hallo');
+        editor.destroy();
+    });
+
+    test('translates an email with an empty button, which the editor can make', async () => {
+        const emptyButton = { type: 'smartButtonInline', attrs: { id: 'unsubscribeUrl' } };
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language }, emptyButton] }],
+        }), emptyButton);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.translations.get(Language.French)!.json.content[0].content).toEqual([
+            { type: 'text', text: 'fr' },
+            expect.objectContaining({ type: 'smartButtonInline' }),
+        ]);
+        editor.destroy();
+    });
+
+    test.each([
+        ['is applied', (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })],
+        ['fails', () => undefined],
+    ])('keeps what is typed while a translation is running that %s', async (_, getBody) => {
+        vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const during: unknown[] = [];
+        const { email, hook, editor } = createEditorHook((language) => {
+            editor.commands.setContent('<p>Hallo daar</p>');
+            editor.commands.setTextSelection(3);
+            // Already stored, for the auto save and the warning when the view is closed
+            during.push(email.value.json);
+            return getBody(language);
+        });
+        await hook.translateToOtherLanguages();
+
+        expect(editor.getText()).toBe('Hallo daar');
+        expect(editor.state.selection.from).toBe(3);
+        expect(during).toEqual([editor.getJSON(), editor.getJSON()]);
+        expect(email.value.json).toEqual(editor.getJSON());
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test.each([
+        ['the text was changed', true],
+        ['the same text was only stored by an auto save', false],
+    ])('asks to check the translation when %s during the translation', async (_, changed) => {
+        const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+        const { email, hook, editor } = createEditorHook((language) => {
+            if (changed) {
+                editor.commands.setContent('<p>Hallo daar</p>');
+            } else {
+                // The database returns the keys in another order
+                email.value = email.value.patch(Email.patch({ json: { content: [{ content: [{ text: 'Hallo', type: 'text' }], type: 'paragraph' }], type: 'doc' } }));
+            }
+            return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: language }] }] };
+        });
+        await hook.translateToOtherLanguages();
+
+        // The spinner, the success message and the question
+        expect(show).toHaveBeenCalledTimes(changed ? 3 : 2);
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test('replaces the default content when it translates from another language', async () => {
+        vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+        const { email, hook, editor } = createEditorHook(doc);
+        email.value = email.value.patch(Email.patch({ translations: new PatchMap([[Language.French, buildContent({ json: doc('Bonjour') })]]) }));
+        await hook.switchTo(Language.French);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.subject).toBe('nl: Onderwerp');
+        expect(email.value.text).toContain('nl');
+        expect([...email.value.translations.keys()].sort()).toEqual([Language.English, Language.French]);
+        expect(email.value.translations.get(Language.French)!.text).toContain('Bonjour');
+        expect(editor.getText()).toBe('Bonjour');
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test('keeps the subject of the other languages when there is none to translate', async () => {
+        vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French] });
+        const { email, hook } = createHook(Email.create({
+            subject: 'Onderwerp',
+            json: { type: 'doc' },
+            language: Language.Dutch,
+            translations: new Map([[Language.French, buildContent({ subject: '' })]]),
+        }), request => Promise.resolve(TranslateResponse.create({
+            translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['body', { type: 'doc', content: [] }]])])),
+        })));
+        await hook.switchTo(Language.French);
+        await hook.translateToOtherLanguages();
+
+        expect(email.value.subject).toBe('Onderwerp');
+        expect(email.value.json).toEqual({ type: 'doc', content: [] });
+        vi.restoreAllMocks();
+    });
+
+    test('changes nothing when a translation is missing', async () => {
+        const error = vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const body = { type: 'doc', content: [{ type: 'paragraph' }] };
+        const { email, hook, editor } = createEditorHook(language => language === Language.French ? body : undefined);
+        await hook.translateToOtherLanguages();
+
+        expect(error).toHaveBeenCalledOnce();
+        expect(email.value.translations.size).toBe(0);
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
+    test('changes nothing when the editor can not load one of the translations', async () => {
+        const error = vi.spyOn(Toast, 'fromError').mockReturnValue(new Toast('', null));
+        const success = vi.spyOn(Toast, 'success');
+        const { email, hook, editor } = createEditorHook(language => ({
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: language === Language.French ? 'Bonjour' : '' }] }],
+        }));
+        await hook.translateToOtherLanguages();
+
+        expect(error).toHaveBeenCalledOnce();
+        expect(success).not.toHaveBeenCalled();
+        expect(email.value.translations.size).toBe(0);
+        expect(editor.getText()).toBe('Hallo');
+        vi.restoreAllMocks();
+        editor.destroy();
+    });
+
     function createTranslatedHook(translate: (request: TranslateRequest) => Promise<TranslateResponse>) {
         return createHook(Email.create({
             subject: 'Onderwerp',
@@ -432,7 +601,7 @@ describe('useEmailContentLanguage translateToOtherLanguages', () => {
         const { email, hook } = createTranslatedHook(async (request) => {
             requests.push(request);
             return TranslateResponse.create({
-                translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['subject', `${language}: Onderwerp`]])])),
+                translations: new Map(request.targetLanguages.map(language => [language, new Map<string, any>([['subject', `${language}: Onderwerp`], ['body', { type: 'doc' }]])])),
             });
         });
 

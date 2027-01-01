@@ -3,6 +3,8 @@ import { getDefaultGenerator, ModelLogger } from './ModelLogger.js';
 import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@stamhoofd/structures';
 
 export const EventLogger = new ModelLogger(Event, {
+    // Follows from the name
+    skipKeys: ['searchIndex'],
     optionsGenerator: getDefaultGenerator({
         created: AuditLogType.EventAdded,
         updated: AuditLogType.EventEdited,
@@ -15,7 +17,7 @@ export const EventLogger = new ModelLogger(Event, {
                 'e',
                 AuditLogReplacement.create({
                     id: model.id,
-                    value: model.name,
+                    value: model.name.toString(),
                     type: AuditLogReplacementType.Event,
                 }),
             ],

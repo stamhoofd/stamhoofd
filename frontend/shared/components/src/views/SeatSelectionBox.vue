@@ -79,6 +79,7 @@ import { ReservedSeat, SeatingSizeConfiguration } from '@stamhoofd/structures';
 import { Colors } from '@stamhoofd/utility';
 import { computed, onMounted, ref, watchEffect } from 'vue';
 
+import { getSeatLabel } from '../helpers/seatSelectionText.ts';
 import { getSeatMarkingName, seatMarkingIcons } from './masterplan/masterplanIcons.ts';
 import { seatKey } from './masterplan/scene.ts';
 
@@ -201,7 +202,7 @@ function toReservedSeat(row: SeatingPlanRow, seat: SeatingPlanSeat) {
 function getSeatName(row: SeatingPlanRow, seat: SeatingPlanSeat) {
     const category = props.seatingPlan.categories.length > 1 && props.seatingPlan.categories.find(c => c.id === seat.category)?.name;
     return [
-        $t('%aca', { row: row.label, seat: seat.label }),
+        getSeatLabel(row.label, seat.label),
         ...(seat.accessibility ? [props.seatingPlan.masterplan ? getSeatMarkingName(seat.accessibility) : $t('%a8l')] : []),
         ...(isOccupied(row, seat) && !isSelected(row, seat) ? [$t('%ad4')] : []),
         ...(category ? [category] : []),
@@ -274,8 +275,8 @@ function onClick(row: SeatingPlanRow, seat: SeatingPlanSeat) {
             if (selectedSeat.equals(addedSeat) || selectedSeat.section !== props.seatingPlanSection.id) {
                 continue;
             }
-            const selectedRow = props.seatingPlanSection.rows.find(r => r.label === selectedSeat.row);
-            const seatData = selectedRow?.seats.find(s => s.label === selectedSeat.seat);
+            // Several rows can have no label
+            const seatData = props.seatingPlanSection.rows.filter(r => r.label === selectedSeat.row).flatMap(r => r.seats).find(s => s.label === selectedSeat.seat);
             if (!seatData) {
                 continue;
             }

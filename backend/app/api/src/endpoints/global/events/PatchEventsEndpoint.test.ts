@@ -43,6 +43,11 @@ import {
     RichText,
     TranslatedString,
 } from '@stamhoofd/structures';
+import {
+    TranslatedRichText,
+    TranslatedRichTextPatch,
+} from '@stamhoofd/structures/TranslatedRichText.js';
+import { Language } from '@stamhoofd/types/Language';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -87,6 +92,12 @@ const TestRequest = {
     },
 };
 
+const maliciousHtml =
+    '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
+
+/** The last version in which the rich text had no languages. Fixed, because Version increases with every release. */
+const versionBeforeTranslations = 434;
+
 describe('Endpoint.PatchEventsEndpoint', () => {
     let admin: User;
 
@@ -127,7 +138,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const newEvent = Event.create({
             organizationId: organization.id,
             typeId: (await new PlatformEventTypeFactory({}).create()).id,
-            name: 'test event',
+            name: TranslatedString.create('test event'),
             startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         });
@@ -173,14 +184,14 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const withoutGroups = Event.create({
             organizationId: organization.id,
             typeId,
-            name: 'without groups',
+            name: TranslatedString.create('without groups'),
             startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         });
         const withGroups = Event.create({
             organizationId: organization.id,
             typeId,
-            name: 'with groups',
+            name: TranslatedString.create('with groups'),
             startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
             meta: EventMeta.create({
@@ -233,7 +244,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             Event.create({
                 organizationId: organization.id,
                 typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                name: 'outside period',
+                name: TranslatedString.create('outside period'),
                 startDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 61 * 24 * 60 * 60 * 1000),
             }),
@@ -274,7 +285,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 id: deletedEvent.id,
                 organizationId: organization.id,
                 typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                name: 'test event',
+                name: TranslatedString.create('test event'),
                 startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
             }),
@@ -315,7 +326,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.create({
                     organizationId: organization.id,
                     typeId,
-                    name: 'test event',
+                    name: TranslatedString.create('test event'),
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                     meta: EventMeta.create({
@@ -368,7 +379,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.create({
                     organizationId: organization.id,
                     typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                    name: 'test event',
+                    name: TranslatedString.create('test event'),
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                 }),
@@ -397,7 +408,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.create({
                     organizationId: organization.id,
                     typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                    name: 'test event',
+                    name: TranslatedString.create('test event'),
                     startDate: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
                 }),
@@ -422,7 +433,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const newEvent = Event.create({
             organizationId: null,
             typeId: (await new PlatformEventTypeFactory({}).create()).id,
-            name: 'test event',
+            name: TranslatedString.create('test event'),
             startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         });
@@ -477,7 +488,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const newEvent = Event.create({
             organizationId: null,
             typeId: (await new PlatformEventTypeFactory({}).create()).id,
-            name: 'test event',
+            name: TranslatedString.create('test event'),
             startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         });
@@ -529,7 +540,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     Event.create({
                         organizationId: null,
                         typeId,
-                        name: 'global event',
+                        name: TranslatedString.create('global event'),
                         startDate,
                         endDate: new Date(startDate.getTime() + 2 * 24 * 60 * 60 * 1000),
                     }),
@@ -1107,7 +1118,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             const newEvent = Event.create({
                 organizationId: null,
                 typeId: OrganizationEventType.DEFAULT_ID,
-                name: 'test event',
+                name: TranslatedString.create('test event'),
                 startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
             });
@@ -1157,8 +1168,6 @@ describe('Endpoint.PatchEventsEndpoint', () => {
     });
 
     describe('description html', () => {
-        const maliciousHtml =
-            '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
         const sanitizedHtml = '<p>Welkom</p><p>klik</p>';
 
         test('The description of a new event is stored sanitized', async () => {
@@ -1173,11 +1182,13 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.create({
                     organizationId: organization.id,
                     typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                    name: 'test event',
+                    name: TranslatedString.create('test event'),
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                     meta: EventMeta.create({
-                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        ),
                     }),
                 }),
             );
@@ -1204,7 +1215,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.patch({
                     id: event.id,
                     meta: EventMeta.patch({
-                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                        ),
                     }),
                 }),
             );
@@ -1232,7 +1245,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.patch({
                     id: event.id,
                     meta: EventMeta.patch({
-                        description: RichText.create({ html, text: 'Titel' }),
+                        description: TranslatedRichText.create(
+                            RichText.create({ html, text: 'Titel' }),
+                        ),
                     }),
                 }),
             );
@@ -1252,7 +1267,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const event = await new EventFactory({
             organization,
             meta: EventMeta.create({
-                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+                description: TranslatedRichText.create(
+                    RichText.create({ html: legacyHtml, text: 'Oud' }),
+                ),
             }),
         }).create();
 
@@ -1260,7 +1277,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         body.addPatch(
             Event.patch({
                 id: event.id,
-                name: 'Nieuwe naam',
+                name: TranslatedString.create('Nieuwe naam'),
                 endDate: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000),
                 meta: EventMeta.patch({ visible: false }),
             }),
@@ -1268,13 +1285,13 @@ describe('Endpoint.PatchEventsEndpoint', () => {
 
         const result = await TestRequest.patch({ body, user, organization });
         expect(result.status).toBe(200);
-        expect(result.body[0].name).toBe('Nieuwe naam');
+        expect(result.body[0].name).toEqual(TranslatedString.create('Nieuwe naam'));
 
         const stored = await EventModel.getByID(event.id);
         expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 
-    test('A patch of only the html of a description is stored sanitized', async () => {
+    test('A patch of the description in one language is stored sanitized', async () => {
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({
             organization,
@@ -1283,7 +1300,9 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         const event = await new EventFactory({
             organization,
             meta: EventMeta.create({
-                description: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                description: TranslatedRichText.create({
+                    [Language.Dutch]: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                }),
             }),
         }).create();
 
@@ -1292,19 +1311,56 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             Event.patch({
                 id: event.id,
                 meta: EventMeta.patch({
-                    description: RichText.patch({
-                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                    description: new TranslatedRichTextPatch({
+                        [Language.French]: RichText.create({
+                            html: maliciousHtml,
+                            text: 'Welkom klik',
+                        }),
                     }),
                 }),
             }),
         );
 
         const result = await TestRequest.patch({ body, user, organization });
-        expect(result.body[0].meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
-        expect(result.body[0].meta.description.text).toBe('Oud');
+        expect(result.body[0].meta.description.get(Language.French).html).toBe(
+            '<p>Welkom</p><p>klik</p>',
+        );
 
         const stored = await EventModel.getByID(event.id);
-        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
+        expect(stored!.meta.description.get(Language.French).html).toBe('<p>Welkom</p><p>klik</p>');
+        expect(stored!.meta.description.get(Language.Dutch).html).toBe('<p>Oud</p>');
+    });
+
+    test('A patch of only the html from an API client on the previous version is refused', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const event = await new EventFactory({
+            organization,
+            meta: EventMeta.create({
+                description: TranslatedRichText.create(
+                    RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+                ),
+            }),
+        }).create();
+        const token = await SessionService.createSession(user);
+
+        const description = { _isPatch: true, html: '<p>Welkom</p>' };
+        const patch = { _isPatch: true, id: event.id, meta: { _isPatch: true, description } };
+        const request = new Request({
+            method: 'PATCH',
+            url: baseUrl,
+            host: organization.getApiHost(),
+            version: versionBeforeTranslations,
+            body: Promise.resolve(JSON.stringify([{ patch }])),
+            headers: { authorization: 'Bearer ' + token.accessToken },
+        });
+        await expect(testServer.test(endpoint, request)).rejects.toThrow('send the full rich text');
+
+        const stored = (await EventModel.getByID(event.id))!.meta.description;
+        expect(stored.html).toBe('<p>Oud</p>');
     });
 
     test('A description that is too long or too complex is refused', async () => {
@@ -1330,10 +1386,12 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 Event.create({
                     organizationId: organization.id,
                     typeId,
-                    name: 'test event',
+                    name: TranslatedString.create('test event'),
                     startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-                    meta: EventMeta.create({ description: RichText.create({ html }) }),
+                    meta: EventMeta.create({
+                        description: TranslatedRichText.create(RichText.create({ html })),
+                    }),
                 }),
             );
 
@@ -1352,11 +1410,13 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             Event.create({
                 organizationId: organization.id,
                 typeId: (await new PlatformEventTypeFactory({}).create()).id,
-                name: 'test event',
+                name: TranslatedString.create('test event'),
                 startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
                 endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
                 meta: EventMeta.create({
-                    description: RichText.create({ html: '<p>' + 'a'.repeat(200_001) + '</p>' }),
+                    description: TranslatedRichText.create(
+                        RichText.create({ html: '<p>' + 'a'.repeat(200_001) + '</p>' }),
+                    ),
                 }),
             }),
         );
@@ -1496,7 +1556,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     Event.create({
                         organizationId: organization.id,
                         typeId,
-                        name: 'Own event',
+                        name: TranslatedString.create('Own event'),
                         startDate: startDate(),
                         endDate: endDate(),
                         meta: metaFor(ageGroup),
@@ -2771,6 +2831,202 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             });
             expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
             expect((await GroupModel.getByID(group.id))!.eventId).toBe(event.id);
+        });
+    });
+
+    describe('Translated names', () => {
+        test('A put stores every translation of the name', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const name = new TranslatedString({ nl: 'Zomerkamp', en: 'Summer camp' });
+            const body: Body = new PatchableArray();
+            const newEvent = Event.create({
+                organizationId: organization.id,
+                typeId: (await new PlatformEventTypeFactory({}).create()).id,
+                name,
+                startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+            });
+            body.addPut(newEvent);
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body).toHaveLength(1);
+            expect(result.body[0].name).toEqual(name);
+
+            const model = await EventModel.getByID(newEvent.id);
+            expect(model!.name).toEqual(name);
+        });
+
+        test('A patch with a translation keeps the other languages', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const event = await new EventFactory({
+                organization,
+                name: new TranslatedString({ nl: 'Zomerkamp', en: 'Summer camp' }),
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    name: TranslatedString.patch({ en: 'Camp', fr: "Camp d'été" }),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].name).toEqual(
+                new TranslatedString({ nl: 'Zomerkamp', en: 'Camp', fr: "Camp d'été" }),
+            );
+
+            const model = await EventModel.getByID(event.id);
+            expect(model!.name).toEqual(
+                new TranslatedString({ nl: 'Zomerkamp', en: 'Camp', fr: "Camp d'été" }),
+            );
+        });
+
+        test('A patch with a full name removes the languages that are not in it', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const event = await new EventFactory({
+                organization,
+                name: new TranslatedString({
+                    nl: 'Zomerkamp',
+                    en: 'Summer camp',
+                    fr: "Camp d'été",
+                }),
+            }).create();
+
+            const name = new TranslatedString({ nl: 'Zomerkamp', en: 'Summer camp' });
+            const body: Body = new PatchableArray();
+            body.addPatch(Event.patch({ id: event.id, name }));
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].name).toEqual(name);
+
+            const model = await EventModel.getByID(event.id);
+            expect(model!.name).toEqual(name);
+        });
+
+        test('A patch with a plain string replaces the translations', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const event = await new EventFactory({
+                organization,
+                name: new TranslatedString({ nl: 'Zomerkamp', en: 'Summer camp' }),
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    name: TranslatedString.create('Kamp'),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].name).toEqual(TranslatedString.create('Kamp'));
+        });
+
+        test('The translated name is synced to the registration group', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const period = await new RegistrationPeriodFactory({
+                startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+                endDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            }).create();
+            await new OrganizationRegistrationPeriodFactory({ organization, period }).create();
+            const group = await new GroupFactory({
+                organization,
+                period,
+                type: GroupType.EventRegistration,
+            }).create();
+            const event = await new EventFactory({ organization, group }).create();
+
+            const name = new TranslatedString({ nl: 'Zomerkamp', en: 'Summer camp' });
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    name,
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].group!.settings.name).toEqual(name);
+
+            const groupModel = await GroupModel.getByID(group.id);
+            expect(groupModel!.settings.name).toEqual(name);
+        });
+
+        test('A name with one translation that is too short is rejected', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPut(
+                Event.create({
+                    organizationId: organization.id,
+                    typeId: (await new PlatformEventTypeFactory({}).create()).id,
+                    name: new TranslatedString({ nl: 'Zomerkamp', en: 'C' }),
+                    startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                }),
+            );
+
+            await expect(TestRequest.patch({ body, user, organization })).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: 'name' }),
+            );
+        });
+
+        test('A translated name that is too short is rejected', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPut(
+                Event.create({
+                    organizationId: organization.id,
+                    typeId: (await new PlatformEventTypeFactory({}).create()).id,
+                    name: new TranslatedString({ nl: 'K', en: 'C' }),
+                    startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                }),
+            );
+
+            await expect(TestRequest.patch({ body, user, organization })).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: 'name' }),
+            );
         });
     });
 });

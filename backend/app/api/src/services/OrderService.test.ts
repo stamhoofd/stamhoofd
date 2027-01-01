@@ -23,6 +23,7 @@ import {
     Product,
     ProductPrice,
     ProductType,
+    Recipient,
     WebshopMetaData,
     WebshopStatus,
     WebshopTicketType,
@@ -31,6 +32,7 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { OrderService } from './OrderService.js';
+import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 
 /**
  * The order emails are rendered in the language the customer ordered in. The status name below is
@@ -134,6 +136,65 @@ describe('OrderService', () => {
             expect(emails[0].html).not.toContain(orderStatusName[Language.Dutch]);
         });
 
+        test('renders an email to the organization of a multilingual webshop in the language of the organization', async () => {
+            TestUtils.setEnvironment('locales', {
+                [Country.Belgium]: [Language.Dutch, Language.French],
+            });
+
+            const organization = await new OrganizationFactory({}).create();
+            organization.language = Language.Dutch;
+            await organization.save();
+            const webshop = await new WebshopFactory({
+                organizationId: organization.id,
+                meta: WebshopMetaData.patch({ defaultLanguage: Multilingual }),
+            }).create();
+
+            await new EmailTemplateFactory({
+                organization,
+                webshopId: webshop.id,
+                type: EmailTemplateType.OrderNotification,
+                subject: 'Melding',
+                html: '<p>{{orderStatus}}</p>',
+                text: '{{orderStatus}}',
+            }).create();
+
+            const order = await createOrder(webshop, { consumerLanguage: Language.French });
+            await OrderService.sendEmailTemplate(loadRelations(order, webshop, organization), {
+                type: EmailTemplateType.OrderNotification,
+                to: Recipient.create({ email: 'admin@example.com' }),
+            });
+
+            const emails = await EmailMocker.transactional.getSucceededEmails();
+            expect(emails).toHaveLength(1);
+            expect(emails[0].html).toContain(orderStatusName[Language.Dutch]);
+            expect(emails[0].html).not.toContain(orderStatusName[Language.French]);
+        });
+
+        test('links to the order of a multilingual webshop in the language of the customer', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const webshop = await new WebshopFactory({
+                organizationId: organization.id,
+                meta: WebshopMetaData.patch({ defaultLanguage: Multilingual }),
+            }).create();
+            await new EmailTemplateFactory({
+                organization,
+                webshopId: webshop.id,
+                type: EmailTemplateType.OrderConfirmationOnline,
+                subject: 'Bevestiging',
+                html: '<p>{{orderUrl}}</p>',
+                text: '{{orderUrl}}',
+            }).create();
+            const order = await createOrder(webshop);
+
+            await OrderService.sendEmailTemplate(loadRelations(order, webshop, organization), {
+                type: EmailTemplateType.OrderConfirmationOnline,
+            });
+
+            const emails = await EmailMocker.transactional.getSucceededEmails();
+            expect(emails).toHaveLength(1);
+            expect(emails[0].html).toContain(`/nl/${webshop.uri}/order/${order.id}`);
+        });
+
         test('does not send anything for an archived webshop', async () => {
             const organization = await new OrganizationFactory({}).create();
             const webshop = await new WebshopFactory({
@@ -235,7 +296,9 @@ describe('OrderService', () => {
             expect(notification!.html).toContain('FR ');
 
             // The orderUrl of the notification points at the dashboard, not at the webshop order page
-            expect(notification!.html).toContain('/webshops/');
+            expect(notification!.html).toContain(
+                `/beheerders/${organization.uri}/webshops/${webshop.id}/bestellingen`,
+            );
 
             // The customer still receives their own confirmation
             expect(customerEmail!.subject).toBe('Bevestiging');

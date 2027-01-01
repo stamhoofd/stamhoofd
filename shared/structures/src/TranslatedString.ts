@@ -203,6 +203,38 @@ export class TranslatedString
         return new TranslatedStringPatch(patch);
     }
 
+    /**
+     * The text in every language, or only the text itself when it is not translated.
+     */
+    get values(): string[] {
+        if (typeof this.translations === 'string') {
+            return [this.translations];
+        }
+        return Object.values(this.translations) as string[];
+    }
+
+    /**
+     * Whether every translation is at least the given amount of characters long. A language without a text is too short.
+     */
+    hasMinimumLength(minimumLength: number): boolean {
+        const values = this.values;
+        return values.length > 0 && values.every((value) => value.trim().length >= minimumLength);
+    }
+
+    /**
+     * Without the languages that were added but not filled in.
+     */
+    withoutEmptyLanguages(): TranslatedString {
+        if (typeof this.translations === 'string') {
+            return this;
+        }
+        return new TranslatedString(
+            Object.fromEntries(
+                Object.entries(this.translations).filter(([, value]) => value.trim().length > 0),
+            ),
+        );
+    }
+
     get languages(): Language[] {
         if (typeof this.translations === 'string') {
             return [];

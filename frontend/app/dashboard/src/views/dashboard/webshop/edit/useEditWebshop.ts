@@ -8,6 +8,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
+import { useProvideTranslatable } from '@stamhoofd/components/inputs/hooks/useTranslatable.ts';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DarkMode, PrivateWebshop, WebshopMetaData, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
@@ -43,6 +44,7 @@ export function useEditWebshop({ validate, afterSave, shouldDismiss, getProps }:
         }),
     });
     const { patched: webshop, patch, addPatch, hasChanges, reset } = usePatch(originalWebshop);
+    useProvideTranslatable(computed(() => webshop.value.meta.getFixedLanguage(context.value.organization?.language ?? null) === null));
 
     async function save() {
         if (saving.value) {
@@ -50,6 +52,7 @@ export function useEditWebshop({ validate, afterSave, shouldDismiss, getProps }:
         }
 
         saving.value = true;
+        errors.errorBox = null;
         const props = getProps();
 
         try {
