@@ -52,11 +52,11 @@ const title = computed(() => {
     if (props.isNew) {
         return typeName + ' ' + $t('%14c');
     }
-    return (patchedProduct.value.name || typeName) + ' ' + $t('%Rw');
+    return patchedProduct.value.name.fallback(typeName) + ' ' + $t('%Rw');
 });
 
 async function save() {
-    if (patchedProduct.value.name.trim().length === 0) {
+    if (!patchedProduct.value.name.hasMinimumLength(1)) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: 'Name is empty',
@@ -102,7 +102,7 @@ function showExample() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: patchedProduct.value.name ? $t('%Zn2', { name: patchedProduct.value.name }) : $t('Dit artikel verwijderen?'),
+        title: patchedProduct.value.name.length ? $t('%Zn2', { name: patchedProduct.value.name }) : $t('Dit artikel verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%Zm6'),
         availabilityDelay: 2_000,

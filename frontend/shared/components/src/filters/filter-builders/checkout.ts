@@ -71,7 +71,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                         name: $t('%61'),
                         icon: 'bill',
                         options: product.prices.map((price) => {
-                            return new MultipleChoiceUIFilterOption(price.name, price.id);
+                            return new MultipleChoiceUIFilterOption(price.name.toString(), price.id);
                         }),
                         wrapper: {
                             productPrice: {
@@ -90,7 +90,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 if (product.customFields.length > 0) {
                     for (const customField of product.customFields) {
                         filters.push(new StringFilterBuilder({
-                            name: customField.name,
+                            name: customField.name.toString(),
                             icon: 'text-style',
                             key: 'answer',
                             wrapper: {
@@ -110,7 +110,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 }
 
                 return new GroupUIFilterBuilder({
-                    name: product.name,
+                    name: product.name.toString(),
                     icon: 'links',
                     builders: filters,
                     wrapper: {

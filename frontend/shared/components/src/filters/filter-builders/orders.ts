@@ -148,7 +148,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
             name: $t('%1Mf'),
             icon: 'box',
             options: preview.meta.checkoutMethods.map((checkoutMethod) => {
-                const name = Formatter.capitalizeFirstLetter(`${CheckoutMethodTypeHelper.getName(checkoutMethod.type)}: ${checkoutMethod.name}`);
+                const name = Formatter.capitalizeFirstLetter(`${CheckoutMethodTypeHelper.getName(checkoutMethod.type)}: ${checkoutMethod.name.toString()}`);
                 return new MultipleChoiceUIFilterOption(name, checkoutMethod.id);
             }),
             wrapper: {

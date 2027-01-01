@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import type { Organization } from '@stamhoofd/models';
 import { OrderFactory, OrganizationFactory, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions, SeatingPlan, UserPermissions, WebshopMetaData, WebshopStatus } from '@stamhoofd/structures';
+import { Permissions, SeatingPlan, TranslatedString, UserPermissions, WebshopMetaData, WebshopStatus } from '@stamhoofd/structures';
 import { TableHelper, WorkerData } from '../helpers/index.js';
 
 /**
@@ -251,12 +251,12 @@ test.describe('Webshops admin', () => {
         const sold = await new WebshopFactory({
             organizationId: organization.id,
             name: soldName,
-            meta: WebshopMetaData.create({ name: soldName, seatingPlans }),
+            meta: WebshopMetaData.create({ name: TranslatedString.create(soldName), seatingPlans }),
         }).create();
         await new WebshopFactory({
             organizationId: organization.id,
             name: unsoldName,
-            meta: WebshopMetaData.create({ name: unsoldName, seatingPlans }),
+            meta: WebshopMetaData.create({ name: TranslatedString.create(unsoldName), seatingPlans }),
         }).create();
         await new OrderFactory({ webshop: sold }).create();
 

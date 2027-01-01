@@ -1,6 +1,6 @@
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import { Option, OptionMenu } from '@stamhoofd/structures';
+import { Option, OptionMenu, TranslatedString } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
@@ -12,7 +12,7 @@ function renderNewOption() {
 
     render(EditOptionView, {
         props: {
-            optionMenu: OptionMenu.create({ name: 'Saus', options: [Option.create({ name: 'Ketchup' }), option] }),
+            optionMenu: OptionMenu.create({ name: TranslatedString.create('Saus'), options: [Option.create({ name: TranslatedString.create('Ketchup') }), option] }),
             option,
             isNew: true,
             saveHandler,
@@ -64,5 +64,5 @@ test('a new option with a name is saved', async () => {
 
     await vi.waitFor(() => expect(saveHandler).toHaveBeenCalledTimes(1));
     const saved = OptionMenu.create({ options: [option] }).patch(saveHandler.mock.calls[0][0]);
-    expect(saved.options[0].name).toBe('Mayonaise');
+    expect(saved.options[0].name.toString()).toBe('Mayonaise');
 });

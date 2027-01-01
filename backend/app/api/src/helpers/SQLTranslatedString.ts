@@ -4,7 +4,7 @@ import type {
     SQLExpressionOptions,
     SQLQuery,
 } from '@stamhoofd/node-sql';
-import { SQL } from '@stamhoofd/node-sql';
+import { SQL, SQLNullIf, SQLSafeValue } from '@stamhoofd/node-sql';
 import { Language } from '@stamhoofd/types/Language';
 
 export class SQLTranslatedString implements SQLExpression {
@@ -21,9 +21,14 @@ export class SQLTranslatedString implements SQLExpression {
 
         const languages = moveToFront(languageOrder, currentLanguage);
 
-        const languageValues: SQLExpression[] = languages.map((language) => {
+        const values: SQLExpression[] = languages.map((language) => {
             return SQL.jsonValue(this.columnExpression, `${this.path}.${language}`, 'CHAR');
         });
+        // An empty text is only used when no language has a text
+        const languageValues = [
+            ...values.map((value) => new SQLNullIf(value, new SQLSafeValue(''))),
+            ...values,
+        ];
 
         const type: SQLExpression = SQL.jsonType(SQL.jsonExtract(this.columnExpression, this.path));
 

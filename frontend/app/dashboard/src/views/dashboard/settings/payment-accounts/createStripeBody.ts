@@ -30,7 +30,7 @@ function getProductDescription(organization: Organization): string {
         sentences.push($t('%aNR', { name }));
     }
 
-    const names = webshops.filter(w => !w.isClosed()).slice(0, maximumWebshopNames).map(w => w.meta.name);
+    const names = webshops.filter(w => !w.isClosed()).slice(0, maximumWebshopNames).map(w => w.meta.name.toString());
     if (names.length) {
         sentences.push($t('%aOF', { name, webshops: Formatter.joinLast(names, ', ', ' ' + $t('%M1') + ' ') }));
     }

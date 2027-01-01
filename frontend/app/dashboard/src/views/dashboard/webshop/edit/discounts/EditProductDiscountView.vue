@@ -96,9 +96,7 @@
         <h2>{{ $t('%SV') }}</h2>
         <p>{{ $t("%SX") }}</p>
 
-        <STInputBox error-fields="cartLabel" :error-box="errors.errorBox" :title="$t(`%2R`)">
-            <input v-model="cartLabel" class="input" type="text" autocomplete="off" :placeholder="$t(`%14p`)">
-        </STInputBox>
+        <TInput v-model="cartLabel" error-fields="cartLabel" :error-box="errors.errorBox" :title="$t(`%2R`)" :placeholder="$t(`%14p`)" />
 
         <hr>
         <h2>{{ $t('%1EP') }}</h2>
@@ -111,6 +109,7 @@
 </template>
 
 <script lang="ts" setup>
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
@@ -127,7 +126,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
-import type { PrivateWebshop, ProductDiscountRepeatBehaviour, ProductsSelector } from '@stamhoofd/structures';
+import type { PrivateWebshop, ProductDiscountRepeatBehaviour, ProductsSelector, TranslatedString } from '@stamhoofd/structures';
 import { ProductDiscount, ProductDiscountSettings } from '@stamhoofd/structures';
 
 import { computed, ref } from 'vue';
@@ -165,10 +164,10 @@ const repeatBehaviour = computed({
     } });
 
 const cartLabel = computed({
-    get: () => patchedProductDiscount.value.cartLabel ?? '',
-    set: (cartLabel: string) => {
+    get: () => patchedProductDiscount.value.cartLabel,
+    set: (cartLabel: TranslatedString) => {
         addPatch(ProductDiscountSettings.patch({
-            cartLabel: cartLabel || null,
+            cartLabel,
         }));
     },
 });

@@ -302,8 +302,13 @@ describe('Breakdown builders', () => {
         amount: number;
     }) {
         const product = Product.create({
-            name: 'T-shirt',
-            prices: [ProductPrice.create({ name: 'Standaard', price: unitPrice })],
+            name: TranslatedString.create('T-shirt'),
+            prices: [
+                ProductPrice.create({
+                    name: TranslatedString.create('Standaard'),
+                    price: unitPrice,
+                }),
+            ],
         });
 
         const order = OrderData.create({

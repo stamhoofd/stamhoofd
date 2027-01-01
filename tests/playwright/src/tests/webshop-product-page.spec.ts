@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, Option, OptionMenu, PaymentMethod, Product, ProductPrice, Resolution, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
+import { File, Image, Option, OptionMenu, PaymentMethod, Product, ProductPrice, Resolution, RichText, STPackageBundle, TranslatedString, WebshopLayout, WebshopOrderMode } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -40,8 +40,8 @@ function longDescription() {
 
 function menu(name: string, optionCount: number) {
     return OptionMenu.create({
-        name,
-        options: Array.from({ length: optionCount }, (_, i) => Option.create({ name: `${name} ${i + 1}` })),
+        name: TranslatedString.create(name),
+        options: Array.from({ length: optionCount }, (_, i) => Option.create({ name: TranslatedString.create(`${name} ${i + 1}`) })),
     });
 }
 
@@ -50,8 +50,8 @@ function menu(name: string, optionCount: number) {
  */
 function product(name: string, optionMenus: OptionMenu[]) {
     return Product.create({
-        name,
-        description: longDescription(),
+        name: TranslatedString.create(name),
+        description: TranslatedRichText.create(longDescription()),
         prices: [ProductPrice.create({ price: 0 })],
         maxPerOrder: 1,
         optionMenus,

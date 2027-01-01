@@ -56,7 +56,7 @@ export function getEmailReplacementsForDiscountCode(
         }),
         Replacement.create({
             token: 'webshopName',
-            value: webshop?.meta.name ?? '',
+            value: webshop?.meta.name.toString() ?? '',
         }),
         Replacement.create({
             token: 'organizationName',

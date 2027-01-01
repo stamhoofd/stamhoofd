@@ -4,6 +4,7 @@ import { CartItem, CartItemOption } from '../webshops/CartItem.js';
 import { OrderData } from '../webshops/Order.js';
 import { Option, OptionMenu, Product, ProductPrice } from '../webshops/Product.js';
 import { getOrderArticles } from './orderArticles.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 describe('getOrderArticles', () => {
     it.each([
@@ -12,10 +13,16 @@ describe('getOrderArticles', () => {
     ])(
         'an option costs $optionPrice when customPriceIncludesExtraCosts is $customPriceIncludesExtraCosts',
         ({ customPriceIncludesExtraCosts, total, optionPrice }) => {
-            const option = Option.create({ name: 'Drink', price: 3_00_00 });
-            const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+            const option = Option.create({
+                name: TranslatedString.create('Drink'),
+                price: 3_00_00,
+            });
+            const optionMenu = OptionMenu.create({
+                name: TranslatedString.create('Extras'),
+                options: [option],
+            });
             const product = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 optionMenus: [optionMenu],
                 prices: [
                     ProductPrice.create({

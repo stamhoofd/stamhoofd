@@ -3,7 +3,7 @@
         <hr>
         <h2 class="style-with-button">
             <div @contextmenu.prevent="showContextMenu">
-                {{ optionMenu.name || 'Naamloos' }}
+                {{ optionMenu.name.fallback($t('%CL')) }}
                 <span class="style-tag inline-first">{{ 'Keuzemenu' }}</span>
             </div>
             <div>
@@ -47,7 +47,7 @@ watch(root, (value) => {
     if (value) {
         value.addEventListener('copy', (event) => {
             try {
-                (event as any).clipboardData.setData('text/plain', props.optionMenu.name || $t('%CL'));
+                (event as any).clipboardData.setData('text/plain', props.optionMenu.name.fallback($t('%CL')));
                 (event as any).clipboardData.setData('web stamhoofd/webshop-option-menu', JSON.stringify(new VersionBox(props.optionMenu).encode({ version: Version })));
                 event.preventDefault();
             } catch (e) {

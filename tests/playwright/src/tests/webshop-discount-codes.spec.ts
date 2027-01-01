@@ -88,7 +88,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         const context = await browser.newContext();
         const page = await context.newPage();
         await loginAs({ page, user: admin });
-        await openDiscountCodes(page, organization, webshop.meta.name);
+        await openDiscountCodes(page, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(page);
         await table.waitForFirstRow();
@@ -147,7 +147,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         const context = await browser.newContext();
         const page = await context.newPage();
         await loginAs({ page, user: admin });
-        await openDiscountCodes(page, organization, webshop.meta.name);
+        await openDiscountCodes(page, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(page);
         await table.waitForFirstRow();
@@ -204,7 +204,7 @@ test.describe('Webshop discount codes @webshop-discount-codes', () => {
         const context = await browser.newContext();
         const page = await context.newPage();
         await loginAs({ page, user: admin });
-        await openDiscountCodes(page, organization, webshop.meta.name);
+        await openDiscountCodes(page, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(page);
         await table.waitForFirstRow();

@@ -21,12 +21,12 @@ function containsUnknownFilter(filter: UIFilter): boolean {
 }
 
 describe('getCartFilterBuilder', () => {
-    const small = ProductPrice.create({ name: 'Klein' });
-    const large = ProductPrice.create({ name: 'Groot' });
-    const chocolate = Option.create({ name: 'Chocolade' });
-    const topping = OptionMenu.create({ name: 'Topping', options: [chocolate, Option.create({ name: 'Suiker' })] });
-    const remark = WebshopField.create({ name: 'Opmerking' });
-    const product = Product.create({ name: 'Wafels', prices: [small, large], optionMenus: [topping], customFields: [remark] });
+    const small = ProductPrice.create({ name: TranslatedString.create('Klein') });
+    const large = ProductPrice.create({ name: TranslatedString.create('Groot') });
+    const chocolate = Option.create({ name: TranslatedString.create('Chocolade') });
+    const topping = OptionMenu.create({ name: TranslatedString.create('Topping'), options: [chocolate, Option.create({ name: TranslatedString.create('Suiker') })] });
+    const remark = WebshopField.create({ name: TranslatedString.create('Opmerking') });
+    const product = Product.create({ name: TranslatedString.create('Wafels'), prices: [small, large], optionMenus: [topping], customFields: [remark] });
     const webshop = Webshop.create({ products: [product] });
     const builder = getCartFilterBuilder(webshop);
     const productGroupBuilder = builder.builders.find(b => b.name === 'Wafels');

@@ -165,9 +165,9 @@ const hasLights = computed(() => layers.value.lights.length > 0);
 /** Without the show lights: these are only a decoration, so nothing makes room for them */
 const elements = computed(() => visibleElements.value.filter(e => e.type !== SeatingMasterplanElementType.ShowLights));
 /** The ones that move away from the seats. A fixed text is a part of the drawing. */
-const allLabels = computed(() => elements.value.filter(e => e.label && (!e.fixed || e.landmark)).map((e): MasterplanLabel => {
+const allLabels = computed(() => elements.value.filter(e => e.label.length > 0 && (!e.fixed || e.landmark)).map((e): MasterplanLabel => {
     const zoomedIn = e.labelVisibility === SeatingMasterplanLabelVisibility.ZoomedIn;
-    return { element: e, text: e.label, x: e.x, y: e.y, landmark: e.landmark, below: 0, zoomedIn, priority: e.landmark ? 2 : (zoomedIn ? 0 : 1) };
+    return { element: e, text: e.label.toString(), x: e.x, y: e.y, landmark: e.landmark, below: 0, zoomedIn, priority: e.landmark ? 2 : (zoomedIn ? 0 : 1) };
 }));
 const categoryColors = computed(() => [...new Set(scene.value.seats.map(s => s.color).filter(c => !!c))]);
 const landmarks = computed(() => allLabels.value.filter(l => l.landmark));
@@ -857,10 +857,10 @@ function updateHover(point: Point) {
         hovered.value = null;
         return;
     }
-    const category = props.seatingPlan.categories.length > 1 ? props.seatingPlan.categories.find(c => c.id === seat.seat.category)?.name : undefined;
+    const category = props.seatingPlan.categories.length > 1 ? props.seatingPlan.categories.find(c => c.id === seat.seat.category)?.name.toString() : undefined;
     clearTimeout(tooltipTimeout);
     // The tab already shows the name of the zone
-    showTooltip(seat, [seat.section.name === activeZone.value ? undefined : seat.section.name, getSeatLabel(seat.row.label, seat.seat.label), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
+    showTooltip(seat, [seat.section.name.toString() === activeZone.value ? undefined : seat.section.name.toString(), getSeatLabel(seat.row.label, seat.seat.label), seat.seat.accessibility ? getSeatMarkingName(seat.seat.accessibility) : undefined, category].filter(Boolean).join(' • '));
 }
 
 // -- Drawing
@@ -1203,7 +1203,7 @@ function drawElements(context: CanvasRenderingContext2D, ratio: number, still: b
             if (element.type === SeatingMasterplanElementType.Text) {
                 const fontSize = getFontSize(element);
                 context.font = `600 ${fontSize}px ${font}`;
-                context.fillText(element.label, 0, fontSize * 0.07);
+                context.fillText(element.label.toString(), 0, fontSize * 0.07);
             } else {
                 drawIcon(context, element, height * getIconShare(element));
             }
@@ -1466,13 +1466,13 @@ function placeNames(context: CanvasRenderingContext2D): PlacedZoneName[] {
     });
     // Not on the stage, which has its own name, on other texts or behind the legend and the zoom buttons
     const taken = [
-        ...elements.value.filter(e => isSign(e) || (e.label && e.type !== SeatingMasterplanElementType.Image)).map((e) => {
+        ...elements.value.filter(e => isSign(e) || (e.label.length > 0 && e.type !== SeatingMasterplanElementType.Image)).map((e) => {
             if (!isWall(e)) {
                 return getScreenRect(e);
             }
             // There is room inside an outline, except on its own name
             const { x, y } = toScreen(e);
-            const half = measure(e.label, `600 13px ${font}`) / 2 + 6;
+            const half = measure(e.label.toString(), `600 13px ${font}`) / 2 + 6;
             return { left: x - half, right: x + half, top: y - 10, bottom: y + 10 };
         }),
         ...controlRects.map(({ left, right, top, bottom }) => ({ left: left - 4, right: right + 4, top: top - 4, bottom: bottom + 4 })),

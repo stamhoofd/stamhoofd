@@ -291,7 +291,7 @@ function createOrderItemPaymentRows(
             createSyntheticBalanceItemPayment({
                 source: item,
                 order,
-                customTitle: orderItem.product.name,
+                customTitle: orderItem.product.name.toString(),
                 description: orderItem.description,
                 amount: orderItem.amount,
                 price: orderItem.getPrice(),

@@ -17,6 +17,7 @@ import {
     Permissions,
     STPackageBundle,
     Token as TokenStruct,
+    TranslatedString,
     Version,
     WebshopOnSiteMethod,
     WebshopTakeoutMethod,
@@ -187,7 +188,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
             expect(await scanner.countOffline('tickets')).toBe(1);
             await scanner.goOffline();
             const second = await scanner.page.context().newPage();
-            await denyOrdersWithoutStorage(second, organization, webshop.meta.name);
+            await denyOrdersWithoutStorage(second, organization, webshop.meta.name.toString());
             await scanner.showToCamera(getTicketUrl(order.tickets[0]));
             await expect(scanner.page.getByText('Je hebt geen toegang tot de bestellingen van deze webshop.')).toBeVisible();
             await expect(scanner.page.getByTestId('valid-ticket-view')).toHaveCount(0);
@@ -203,7 +204,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await TestOrders.create(webshop, [{ number: 1, firstName: 'Anne', lastName: 'Peeters' }]);
         const admin = await createAdmin(organization);
         await loginAs({ page, user: admin });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const table = new TableHelper(page);
         await table.waitForFirstRow();
         const order = page.getByTestId('table-row').filter({ hasText: 'Anne Peeters' });
@@ -215,7 +216,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
         const second = await page.context().newPage();
         try {
-            await denyOrdersWithoutStorage(second, organization, webshop.meta.name);
+            await denyOrdersWithoutStorage(second, organization, webshop.meta.name.toString());
             await expect(order).toHaveCount(0);
             const downloads: Download[] = [];
             page.on('download', file => downloads.push(file));
@@ -240,7 +241,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         const adminContext = await browser.newContext();
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         // Create two orders via the dashboard
         const ordersView = new WebshopOrdersView(adminPage);
@@ -380,12 +381,12 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         await TestOrders.create(webshop, [
-            { number: 1, firstName: 'Jane', lastName: 'Janssens', checkoutMethod: WebshopOnSiteMethod.create({ name: 'Parochiezaal', address: Address.createDefault() }) },
-            { number: 2, firstName: 'Bob', lastName: 'Peeters', checkoutMethod: WebshopTakeoutMethod.create({ name: 'Lokaal', address: Address.createDefault() }) },
+            { number: 1, firstName: 'Jane', lastName: 'Janssens', checkoutMethod: WebshopOnSiteMethod.create({ name: TranslatedString.create('Parochiezaal'), address: Address.createDefault() }) },
+            { number: 2, firstName: 'Bob', lastName: 'Peeters', checkoutMethod: WebshopTakeoutMethod.create({ name: TranslatedString.create('Lokaal'), address: Address.createDefault() }) },
         ]);
 
         await loginAs({ page, user: await createAdmin(organization) });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(page);
         await table.waitForFirstRow();
@@ -433,7 +434,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         const adminContext = await browser.newContext();
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(adminPage);
         await table.waitForFirstRow();
@@ -508,7 +509,7 @@ test.describe('Webshop order list @table-list-view', () => {
         const organization = await createWebshopOrganization('NoListView');
         const { webshop } = await TestWebshops.create({ organization });
         await loginAs({ page, user: await createAdmin(organization) });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         await selectTab(page, 'settings');
         await page.getByText('Experimenten', { exact: true }).first().click();
 
@@ -537,7 +538,7 @@ test.describe('Webshop order list @table-list-view', () => {
             permissions: Permissions.create({ level: PermissionLevel.Full }),
         }).create();
         await loginAs({ page, user: admin });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         await expect(page.getByTestId('table-head')).toBeVisible();
         await expect(page.getByTestId('table-list')).toHaveCount(0);
         await selectTab(page, 'settings');
@@ -547,7 +548,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await labs.getByTestId('save-button').click();
         await expect(labs).toHaveCount(0);
 
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const list = page.getByTestId('table-list');
         await expect(list).toContainText('Jane Janssens');
         await expect(page.getByTestId('table-head')).toBeHidden();
@@ -661,7 +662,7 @@ test.describe('Webshop order list @table-list-view', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         await loginAs({ page, user: await createAdmin(organization) });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const orders = new WebshopOrdersView(page);
         await orders.addOrder({
             firstName: 'Anne',
@@ -715,7 +716,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await table.clickActions(['Wijzig betaalstatus', 'Niet betaald']);
         await expect(anne).toContainText(Formatter.price(30_0000) + ' te betalen');
 
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         await showUnpaidOrdersByStatus();
         await expect(headings).toHaveText([/^Nieuw\s*2$/]);
         await expect(rows).toHaveCount(2);
@@ -733,8 +734,8 @@ test.describe('Webshop order list @table-list-view', () => {
         ]);
         const second = await page.context().newPage();
         await loginAs({ page: second, user: await createAdmin(organization) });
-        await openWebshopOrders(second, organization, webshop.meta.name);
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(second, organization, webshop.meta.name.toString());
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const table = new OrdersTable(page);
         const rows = page.getByTestId('table-list').getByTestId('table-row');
         await expect(rows).toHaveCount(2);
@@ -783,7 +784,7 @@ test.describe('Webshop order list @table-list-view', () => {
         ]);
         const admin = await createAdmin(organization);
         await loginAs({ page, user: admin });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const table = new OrdersTable(page);
         const list = page.getByTestId('table-list');
         const rows = list.getByTestId('table-row');
@@ -848,12 +849,12 @@ test.describe('Webshop order list @table-list-view', () => {
         const admin = await createAdmin(organization);
         const second = await page.context().newPage();
         await loginAs({ page: second, user: admin });
-        await openWebshopOrders(second, organization, webshop.meta.name);
+        await openWebshopOrders(second, organization, webshop.meta.name.toString());
         const otherRows = second.getByTestId('table-list').getByTestId('table-row');
         await expect(otherRows).toHaveCount(2);
         await otherRows.filter({ hasText: hidden.name }).getByRole('checkbox').click();
 
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const table = new OrdersTable(page);
         const list = page.getByTestId('table-list');
         const rows = list.getByTestId('table-row');
@@ -924,7 +925,7 @@ test.describe('Webshop order list @table-list-view', () => {
             }).create();
         }
         await loginAs({ page, user: await createAdmin(organization) });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
         const list = page.getByTestId('table-list');
         await expect(list.getByTestId('table-row').first()).toBeVisible();
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
@@ -965,7 +966,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Peeters', status: OrderStatus.Completed }).create();
         await new OrderFactory({ webshop, firstName: 'Anne', lastName: 'Janssens' }).create();
         await loginAs({ page, user: await createAdmin(organization) });
-        await openWebshopOrders(page, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name.toString());
 
         const table = new TableHelper(page);
         const list = page.getByTestId('table-list');
@@ -1060,7 +1061,7 @@ test.describe('Webshop order list @table-list-view', () => {
             await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
             await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
             await loginAs({ page, user: await createAdmin(organization) });
-            await openWebshopOrders(page, organization, webshop.meta.name);
+            await openWebshopOrders(page, organization, webshop.meta.name.toString());
 
             const list = page.getByTestId('table-list');
             const rows = list.getByTestId('table-row');

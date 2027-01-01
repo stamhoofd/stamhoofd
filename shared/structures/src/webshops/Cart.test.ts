@@ -15,10 +15,11 @@ import { UitpasNumberAndPrice } from './UitpasNumberAndPrice.js';
 import { WebshopField } from './WebshopField.js';
 import { Webshop } from './Webshop.js';
 import { WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 function createWebshop(orderMode: WebshopOrderMode) {
-    const productA = Product.create({ name: 'A' });
-    const productB = Product.create({ name: 'B' });
+    const productA = Product.create({ name: TranslatedString.create('A') });
+    const productB = Product.create({ name: TranslatedString.create('B') });
     const webshop = Webshop.create({
         meta: WebshopMetaData.create({ orderMode }),
         products: [productA, productB],
@@ -57,7 +58,7 @@ describe('Cart.validate', () => {
     });
 
     it('keeps the units that are still in stock in Bulk mode', () => {
-        const product = Product.create({ name: 'Workshop', stock: 2 });
+        const product = Product.create({ name: TranslatedString.create('Workshop'), stock: 2 });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Bulk }),
             products: [product],
@@ -70,7 +71,7 @@ describe('Cart.validate', () => {
     });
 
     it('validates one unit against the units before it', () => {
-        const product = Product.create({ name: 'Workshop', stock: 2 });
+        const product = Product.create({ name: TranslatedString.create('Workshop'), stock: 2 });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Bulk }),
             products: [product],
@@ -83,13 +84,19 @@ describe('Cart.validate', () => {
     });
 
     it('rejects the same UiTPAS number on units that are combined in the order', () => {
-        const basePrice = ProductPrice.create({ name: 'Normaal', price: 10_0000 });
+        const basePrice = ProductPrice.create({
+            name: TranslatedString.create('Normaal'),
+            price: 10_0000,
+        });
         const uitpasPrice = ProductPrice.create({
-            name: 'UiTPAS kansentarief',
+            name: TranslatedString.create('UiTPAS kansentarief'),
             price: 2_0000,
             uitpasBaseProductPriceId: basePrice.id,
         });
-        const product = Product.create({ name: 'Voorstelling', prices: [basePrice, uitpasPrice] });
+        const product = Product.create({
+            name: TranslatedString.create('Voorstelling'),
+            prices: [basePrice, uitpasPrice],
+        });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Bulk }),
             products: [product],
@@ -122,7 +129,10 @@ describe('Cart.validate', () => {
  */
 describe('Cart.removeItem and Cart.replaceItem with a participant per item', () => {
     function setup() {
-        const product = Product.create({ name: 'A', enableCustomer: true });
+        const product = Product.create({
+            name: TranslatedString.create('A'),
+            enableCustomer: true,
+        });
         const withCustomer = (firstName: string) =>
             CartItem.create({
                 product,
@@ -157,13 +167,13 @@ describe('Cart.removeItem and Cart.replaceItem with a participant per item', () 
     });
 
     it('still merges an edited item without a participant into an item with the same choices', () => {
-        const option = Option.create({ name: 'Option' });
+        const option = Option.create({ name: TranslatedString.create('Option') });
         const product = Product.create({
-            name: 'B',
+            name: TranslatedString.create('B'),
             optionMenus: [
                 OptionMenu.create({
-                    name: 'Menu',
-                    options: [Option.create({ name: 'Default' }), option],
+                    name: TranslatedString.create('Menu'),
+                    options: [Option.create({ name: TranslatedString.create('Default') }), option],
                 }),
             ],
         });
@@ -189,7 +199,11 @@ describe('Cart.removeItem and Cart.replaceItem with a participant per item', () 
 
 describe('Cart.validate with duplicate item ids', () => {
     function setup() {
-        const product = Product.create({ name: 'A', stock: 5, maxPerOrder: 2 });
+        const product = Product.create({
+            name: TranslatedString.create('A'),
+            stock: 5,
+            maxPerOrder: 2,
+        });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({ orderMode: WebshopOrderMode.Cart }),
             products: [product],
@@ -279,7 +293,10 @@ describe('Cart.grouped', () => {
     });
 
     it('keeps the units with a participant of their own apart', () => {
-        const product = Product.create({ name: 'Kamp', enableCustomer: true });
+        const product = Product.create({
+            name: TranslatedString.create('Kamp'),
+            enableCustomer: true,
+        });
         const cart = Cart.create({ items: [item(product), item(product)] });
 
         expect(cart.grouped().items.map((i) => i.amount)).toEqual([1, 1]);
@@ -301,7 +318,10 @@ describe('Cart.validate without seat validation', () => {
                 }),
             ],
         });
-        const product = Product.create({ name: 'Seated', seatingPlanId: seatingPlan.id });
+        const product = Product.create({
+            name: TranslatedString.create('Seated'),
+            seatingPlanId: seatingPlan.id,
+        });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({
                 orderMode: WebshopOrderMode.Bulk,
@@ -337,7 +357,10 @@ describe('Cart.validate with seats', () => {
             ],
         });
         const section = seatingPlan.sections[0].id;
-        const product = Product.create({ name: 'Voorstelling', seatingPlanId: seatingPlan.id });
+        const product = Product.create({
+            name: TranslatedString.create('Voorstelling'),
+            seatingPlanId: seatingPlan.id,
+        });
         const webshop = Webshop.create({
             meta: WebshopMetaData.create({
                 orderMode: WebshopOrderMode.Bulk,
@@ -361,15 +384,17 @@ describe('Cart.validate with seats', () => {
 describe('Cart.validate without details validation', () => {
     it('keeps items without options, fields and customer when validateDetails is false', () => {
         const optionMenu = OptionMenu.create({
-            name: 'Maaltijd',
+            name: TranslatedString.create('Maaltijd'),
             multipleChoice: false,
             autoSelectFirst: false,
-            options: [Option.create({ name: 'A' })],
+            options: [Option.create({ name: TranslatedString.create('A') })],
         });
         const product = Product.create({
-            name: 'Workshop',
+            name: TranslatedString.create('Workshop'),
             optionMenus: [optionMenu],
-            customFields: [WebshopField.create({ name: 'Naam', required: true })],
+            customFields: [
+                WebshopField.create({ name: TranslatedString.create('Naam'), required: true }),
+            ],
             enableCustomer: true,
         });
         const webshop = Webshop.create({

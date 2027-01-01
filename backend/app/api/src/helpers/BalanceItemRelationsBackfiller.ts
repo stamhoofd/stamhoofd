@@ -170,7 +170,7 @@ async function backfillOrderBalanceItems(): Promise<number> {
                         BalanceItemRelationType.Webshop,
                         BalanceItemRelation.create({
                             id: webshop.id,
-                            name: new TranslatedString(webshop.meta.name),
+                            name: webshop.meta.name,
                         }),
                     ],
                 ]);

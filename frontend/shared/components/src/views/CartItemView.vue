@@ -1,6 +1,6 @@
 <template>
     <form :class="embedded ? 'cart-item-view embedded' : 'st-view cart-item-view'" data-testid="cart-item-view" @submit.prevent="addToCart">
-        <STNavigationBar v-if="!embedded" :title="cartItem.product.name">
+        <STNavigationBar v-if="!embedded" :title="cartItem.product.name.toString()">
             <template #left>
                 <p v-if="(!webshop.isAllFree || pricedItem.getPriceWithDiscounts()) && !cartItem.productPrice.allowCustomPrice">
                     <span v-if="formattedPriceWithDiscount" class="style-tag discount">{{ formattedPriceWithDiscount }}</span>
@@ -52,7 +52,7 @@
 
             <STDefinitionList v-if="(cartItem.product.type === 'Ticket' || cartItem.product.type === 'Voucher') && (cartItem.product.location || cartItem.product.dateRange)" :aria-label="$t('%YI')">
                 <STDefinitionListItem v-if="cartItem.product.dateRange" :label="$t('%ag')" :value="formatDateRange(cartItem.product.dateRange)" />
-                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name ? cartItem.product.location.address?.toString() : null" />
+                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name.toString() || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name.length ? cartItem.product.location.address?.toString() : null" />
             </STDefinitionList>
 
             <div v-if="cartItem.product.filteredPrices({admin}).length > 1" class="container">
@@ -63,7 +63,7 @@
                             <Radio v-model="selectedPrice" :value="price" :name="cartItem.product.id+'price'" :disabled="!canSelectPrice(price)" />
                         </template>
                         <h4 class="style-title-list">
-                            {{ price.name || $t('%CL') }}
+                            {{ price.name.fallback($t('%CL')) }}
                         </h4>
 
                         <STSecondaryText
@@ -86,7 +86,7 @@
 
             <template v-if="cartItem.productPrice.allowCustomPrice">
                 <hr>
-                <h2>{{ cartItem.productPrice.name || $t('%Zkv') }}</h2>
+                <h2>{{ cartItem.productPrice.name.fallback($t('%Zkv')) }}</h2>
                 <PriceInputBox v-model="cartItem.productPrice.price" class="max" data-testid="custom-price-input" :validator="errors.validator" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" />
             </template>
 

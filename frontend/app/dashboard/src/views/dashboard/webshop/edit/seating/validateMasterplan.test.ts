@@ -1,11 +1,11 @@
-import { ReservedSeat, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanPoint, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection } from '@stamhoofd/structures';
+import { ReservedSeat, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanPoint, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
 import { findMasterplanProblem, findMovedSeats, getZoneProblem, hasValidSizes } from './validateMasterplan.ts';
 
 function createSection(name: string, rows: Record<string, string[]>) {
     return SeatingPlanSection.create({
-        name,
+        name: TranslatedString.create(name),
         rows: Object.entries(rows).map(([label, seats]) => SeatingPlanRow.create({ label, seats: seats.map(seat => SeatingPlanSeat.create({ label: seat })) })),
     });
 }
@@ -40,6 +40,20 @@ describe('getZoneProblem', () => {
         expect(hasProblem(createSection('Tafel 1', { ' ': ['1', '2'] }))).toBe(true);
         // A1 is not the same place as 1
         expect(hasProblem(table, createSection('Parterre', { A: ['1', '2'] }))).toBe(false);
+    });
+
+    test('zones with the same name in one language can not have the same seats', () => {
+        const [left, right] = [createSection('Links', { A: ['1'] }), createSection('Rechts', { A: ['1'] })];
+        left.name = TranslatedString.create({ nl: 'Links', fr: 'Parterre' });
+        expect(hasProblem(left, right)).toBe(false);
+        right.name = TranslatedString.create({ nl: 'Rechts', fr: 'Parterre' });
+        expect(getZoneProblem(left, SeatingPlan.create({ sections: [left, right] }))).toContain('Rechts');
+    });
+
+    test('a zone needs a name in every language that was added', () => {
+        const zone = createSection('Parterre', { A: ['1'] });
+        zone.name = TranslatedString.create({ nl: 'Parterre', fr: '' });
+        expect(hasProblem(zone, createSection('Balkon', { A: ['1'] }))).toBe(true);
     });
 
     test('only the given zones are checked', () => {

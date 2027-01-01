@@ -152,7 +152,7 @@ const rows = computed(() => props.seatingPlanSection.rows);
 const stageName = computed(() => {
     const { masterplan } = props.seatingPlan;
     const isPlaced = masterplan?.zones.some(z => z.sectionId === props.seatingPlanSection.id);
-    return isPlaced ? masterplan!.elements.find(e => e.landmark && e.label)?.label : undefined;
+    return isPlaced ? masterplan!.elements.find(e => e.landmark && e.label.length > 0)?.label.toString() : undefined;
 });
 const size = computed(() => props.seatingPlanSection.calculateSize(sizeConfig.value));
 
@@ -200,7 +200,7 @@ function toReservedSeat(row: SeatingPlanRow, seat: SeatingPlanSeat) {
 
 /** For screen readers, that do not see the row and the color of a seat. */
 function getSeatName(row: SeatingPlanRow, seat: SeatingPlanSeat) {
-    const category = props.seatingPlan.categories.length > 1 && props.seatingPlan.categories.find(c => c.id === seat.category)?.name;
+    const category = props.seatingPlan.categories.length > 1 && props.seatingPlan.categories.find(c => c.id === seat.category)?.name.toString();
     return [
         getSeatLabel(row.label, seat.label),
         ...(seat.accessibility ? [props.seatingPlan.masterplan ? getSeatMarkingName(seat.accessibility) : $t('%a8l')] : []),

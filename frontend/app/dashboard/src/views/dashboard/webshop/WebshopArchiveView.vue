@@ -37,7 +37,7 @@ const $navigate = useNavigate();
 
 const webshops = computed(() => organization.value?.webshops
     .filter(webshop => webshop.meta.status === WebshopStatus.Archived)
-    .sort((a, b) => Sorter.byStringValue(a.meta.name, b.meta.name)) ?? []);
+    .sort((a, b) => Sorter.byStringValue(a.meta.name.toString(), b.meta.name.toString())) ?? []);
 
 enum Routes {
     Webshop = 'webshop',

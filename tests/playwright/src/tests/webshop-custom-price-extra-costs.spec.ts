@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, SeatingPlanCategory, Token as TokenStruct, TranslatedString, Version, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -31,19 +31,19 @@ async function createWebshop() {
         withSeatingPlan: true,
         paymentMethods: [PaymentMethod.PointOfSale],
         buildProducts: ({ seatingPlanId }) => ['Vrijdag', 'Zaterdag'].map(name => Product.create({
-            name,
+            name: TranslatedString.create(name),
             type: ProductType.Ticket,
             seatingPlanId,
             prices: [ProductPrice.create({ price: 15_00_00, allowCustomPrice: true })],
             optionMenus: [OptionMenu.create({
-                name: 'Drankje',
-                options: [Option.create({ name: 'Water', price: 0 }), Option.create({ name: 'Cocktail', price: 3_00_00 })],
+                name: TranslatedString.create('Drankje'),
+                options: [Option.create({ name: TranslatedString.create('Water'), price: 0 }), Option.create({ name: TranslatedString.create('Cocktail'), price: 3_00_00 })],
             })],
         })),
     });
 
     const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
+    seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: TranslatedString.create('VIP'), price: 5_00_00 })];
     for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
         seat.category = 'vip';
     }
@@ -92,7 +92,7 @@ async function orderTicket(page: Page, webshop: Webshop, productName: string, { 
     await flow.expectOrderConfirmed();
 
     const orders = await Order.where({ webshopId: webshop.id });
-    return orders.find(order => order.data.cart.items[0].product.name === productName)!.data.totalPrice;
+    return orders.find(order => order.data.cart.items[0].product.name.toString() === productName)!.data.totalPrice;
 }
 
 test.describe('Extra costs of a price the customer chooses @custom-price-extra-costs', () => {
@@ -109,7 +109,7 @@ test.describe('Extra costs of a price the customer chooses @custom-price-extra-c
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Aanbod tickets en vouchers', exact: true }).click();
 
         // Only change the ticket for Friday

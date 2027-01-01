@@ -20,6 +20,7 @@
                 @change="dropEmptyLanguage(language)"
             />
         </div>
+        <slot />
 
         <template #right>
             <TInputButton v-model="value" />

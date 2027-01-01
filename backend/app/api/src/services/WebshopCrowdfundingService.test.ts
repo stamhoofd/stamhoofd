@@ -33,6 +33,7 @@ import {
     Product,
     ProductPrice,
     TransferSettings,
+    TranslatedString,
     WebshopCrowdfunding,
     WebshopMetaData,
     WebshopPrivateMetaData,
@@ -259,12 +260,12 @@ describe('WebshopCrowdfundingService', () => {
         let token: Token;
 
         const productPrice = ProductPrice.create({
-            name: 'productPrice',
+            name: TranslatedString.create('productPrice'),
             price: 10_0000,
         });
 
         const product = Product.create({
-            name: 'product',
+            name: TranslatedString.create('product'),
             prices: [productPrice],
         });
 

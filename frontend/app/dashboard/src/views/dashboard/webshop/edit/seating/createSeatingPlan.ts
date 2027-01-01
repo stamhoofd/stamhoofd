@@ -1,5 +1,5 @@
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
-import { SeatingMasterplan, SeatingMasterplanElement, seatingGridSize, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import { SeatingMasterplan, SeatingMasterplanElement, seatingGridSize, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType, TranslatedString } from '@stamhoofd/structures';
 
 /** Only organizations with this feature can draw their hall on a masterplan. Customers always see the masterplan of a hall that has one. */
 export const seatingMasterplanFeatureFlag = 'seating-masterplan';
@@ -13,13 +13,12 @@ export function createSeatingPlan() {
         categories: [
             SeatingPlanCategory.create({
                 id: '0',
-                name: $t('%v6'),
+                name: TranslatedString.create($t('%v6')),
                 price: 0,
             }),
         ],
         sections: [
             SeatingPlanSection.create({
-                name: '',
                 rows: [
                     SeatingPlanRow.create({
                         label: 'B',
@@ -71,7 +70,7 @@ export function withNewId(seatingPlan: SeatingPlan) {
  * The zones of an existing seating plan still have to be placed.
  */
 export function createMasterplan(seatingPlan: SeatingPlan, isNew: boolean): AutoEncoderPatchType<SeatingPlan> {
-    const stage = SeatingMasterplanElement.create({ width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: $t('%a4K'), landmark: true });
+    const stage = SeatingMasterplanElement.create({ width: 8 * seatingGridSize, height: 4 * seatingGridSize, label: TranslatedString.create($t('%a4K')), landmark: true });
     const patch = SeatingPlan.patch({ masterplan: SeatingMasterplan.create({ elements: [stage] }) });
     // Only the example has a stage between its rows, not a small zone that was already on a masterplan
     const hasStageRow = seatingPlan.sections[0]?.rows.at(-1)?.seats[0]?.isSpace;

@@ -20,12 +20,11 @@
         </button>
 
         <div v-if="showName || showType" class="split-inputs">
-            <STInputBox v-if="showName" error-fields="name" :error-box="errorBox" :title="$t(`%1Os`)">
-                <input ref="firstInput" v-model="name" v-autofocus="isNew" class="input" type="text" :placeholder="$t(`%1Os`) + ' '+typeName" autocomplete="off" enterkeyhint="next">
+            <TInput v-if="showName" v-model="name" error-fields="name" :error-box="errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%1Os`) + ' '+typeName" enterkeyhint="next" :autofocus="isNew">
                 <p v-if="nameWarning" class="warning-box">
                     {{ nameWarning }}
                 </p>
-            </STInputBox>
+            </TInput>
             <STInputBox v-if="showType && isTicket" error-fields="type" :error-box="errorBox" :title="$t(`%1B`)">
                 <Dropdown v-model="type">
                     <option value="Ticket">
@@ -49,9 +48,7 @@
             </STInputBox>
         </div>
 
-        <STInputBox v-if="showDescription" error-fields="description" :error-box="errorBox" class="max" :title="$t(`%6o`)">
-            <WYSIWYGTextInput v-model="description" :color="webshop.meta.color" :placeholder="$t(`%U1`)" />
-        </STInputBox>
+        <TWYSIWYGTextInput v-if="showDescription" v-model="description" error-fields="description" :error-box="errorBox" class="max" :title="$t(`%6o`)" :color="webshop.meta.color" :placeholder="$t(`%U1`)" :validator="validator" />
 
         <template v-if="isTicket">
             <!-- Optional: added with the button below -->
@@ -469,6 +466,9 @@
 </template>
 
 <script lang="ts" setup>
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
+import TWYSIWYGTextInput from '@stamhoofd/components/inputs/TWYSIWYGTextInput.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
@@ -487,7 +487,6 @@ import TimeInput from '@stamhoofd/components/inputs/TimeInput.vue';
 import { providePickedPhotos } from '@stamhoofd/components/images/useImageEditor.ts';
 import CropImageButton from '@stamhoofd/components/inputs/CropImageButton.vue';
 import UploadButton from '@stamhoofd/components/inputs/UploadButton.vue';
-import WYSIWYGTextInput from '@stamhoofd/components/inputs/WYSIWYGTextInput.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -495,8 +494,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useSetUitpasEvent } from '@stamhoofd/components/uitpas/useSetUitpasEvent.ts';
 import ImageComponent from '@stamhoofd/components/views/ImageComponent.vue';
-import type { Image, PrivateWebshop, RichText } from '@stamhoofd/structures';
-import { Address, OptionMenu, ProductDateRange, Product, ProductPrice, ProductType, ResolutionRequest, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper, Version, WebshopField, WebshopTicketType, ProductLocation } from '@stamhoofd/structures';
+import type { Image, PrivateWebshop } from '@stamhoofd/structures';
+import { Address, OptionMenu, ProductDateRange, Product, ProductPrice, ProductType, ResolutionRequest, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper, Version, WebshopField, WebshopTicketType, ProductLocation, TranslatedString } from '@stamhoofd/structures';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Country } from '@stamhoofd/types/Country';
 import type { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
@@ -570,7 +569,7 @@ function shows(isUsed: (product: Product) => boolean) {
     return !props.formMode || isUsed(initialProduct);
 }
 
-const showName = computed(() => shows(p => p.name !== props.webshop.meta.name));
+const showName = computed(() => shows(p => !p.name.isEqual(props.webshop.meta.name)));
 const showType = computed(() => shows(p => p.type === ProductType.Voucher || p.type === ProductType.Person));
 const showDescription = computed(() => shows(p => !p.description.isEmpty));
 const { goToUitpasConfiguration, goToUitpasEventSearch, goToUitpasSettings } = useGoToUitpasConfiguration(patchedProduct, addProductPatch);
@@ -614,7 +613,7 @@ async function onPaste(event: Event) {
                     p.optionMenus.addPut(decoded.data);
                     addProductPatch(p);
 
-                    new Toast($t('%ZyV', { name: decoded.data.name || $t('%CL') }), 'copy').show();
+                    new Toast($t('%ZyV', { name: decoded.data.name.fallback($t('%CL')) }), 'copy').show();
 
                     event.preventDefault();
                 }
@@ -666,18 +665,18 @@ function chooseSeatingPlan() {
 
 const name = computed({
     get: () => patchedProduct.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addProductPatch({ name });
     },
 });
 
 const nameWarning = computed(() => {
-    if (!name.value) {
+    if (name.value.length === 0) {
         return null;
     }
     const lowerName = name.value.toLowerCase().trim();
     for (const p of patchedWebshop.value.products) {
-        if (p.id !== props.product.id && p.name && p.name.toLowerCase().trim() === lowerName) {
+        if (p.id !== props.product.id && p.name.toLowerCase().trim() === lowerName) {
             return $t('%1PX');
         }
     }
@@ -718,7 +717,7 @@ function getOtherProduct(has: (product: Product) => boolean) {
 function addLocation() {
     const other = getOtherProduct(p => p.location !== null)?.location;
     location.value = ProductLocation.create({
-        name: other?.name ?? '',
+        name: other?.name,
         address: other?.address?.clone() ?? Address.createDefault(I18nController.shared?.countryCode ?? Country.Belgium),
     });
 }
@@ -752,8 +751,8 @@ const type = computed({
 
 const description = computed({
     get: () => patchedProduct.value.description,
-    set: (description: RichText) => {
-        addProductPatch({ description });
+    set: (description: TranslatedRichText) => {
+        addProductPatch({ description: TranslatedRichText.createPatch(patchedProduct.value.description, description) });
     },
 });
 
@@ -1006,7 +1005,7 @@ async function addProductPrice(enableUitpasSocialTariff: boolean = false) {
         }
         const onFixed = async (navigationActions?: NavigationActions) => {
             price.uitpasBaseProductPriceId = productPricesAvailableForUitpasBaseProductPrice.value[0].id;
-            price.name = $t('%a8V');
+            price.name = TranslatedString.create($t('%a8V'));
             const p = Product.patch({ id: props.product.id });
             p.prices.addPut(price);
             if (navigationActions) {

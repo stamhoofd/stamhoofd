@@ -8,9 +8,7 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%TM`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%TM`)" :autofocus="isNew" />
 
         <STList>
             <STListItem :selectable="true" element-name="label">
@@ -54,6 +52,8 @@
 </template>
 
 <script lang="ts" setup>
+import type { TranslatedString } from '@stamhoofd/structures';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
@@ -64,7 +64,6 @@ import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { Option, OptionMenu, Product } from '@stamhoofd/structures';
@@ -97,7 +96,7 @@ const patchedOptionMenu = computed(() => {
 
 const name = computed({
     get: () => patchedOptionMenu.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addOptionMenuPatch(OptionMenu.patch({ name }));
     },
 });
@@ -136,7 +135,7 @@ function addOption() {
 }
 
 function save() {
-    if (patchedOptionMenu.value.options.some(option => option.name.trim().length === 0)) {
+    if (patchedOptionMenu.value.options.some(option => !option.name.hasMinimumLength(1))) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             message: 'Option name is empty',
@@ -150,7 +149,7 @@ function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Dit keuzemenu verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Dit keuzemenu verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%67'),
         availabilityDelay: 2_000,

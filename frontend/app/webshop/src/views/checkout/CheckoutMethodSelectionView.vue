@@ -13,7 +13,7 @@
                     {{ getTypeName(checkoutMethod.type) }}: {{ checkoutMethod.name }}
                 </h2>
                 <p class="style-description-small">
-                    {{ checkoutMethod.description || (checkoutMethod as any).address || "" }}
+                    {{ checkoutMethod.description.fallback((checkoutMethod as any).address?.toString() ?? '') }}
                 </p>
                 <p v-if="checkoutMethod.timeSlots.timeSlots.length === 1" class="style-description-small">
                     {{ capitalizeFirstLetter(formatDate(checkoutMethod.timeSlots.timeSlots[0].date)) }} {{ $t('%ZpQ') }} {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].startTime) }} - {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].endTime) }}

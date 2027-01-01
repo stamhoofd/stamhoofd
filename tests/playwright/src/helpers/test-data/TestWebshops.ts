@@ -1,7 +1,7 @@
 import type { Organization } from '@stamhoofd/models';
 import { Webshop, WebshopFactory } from '@stamhoofd/models';
 import type { DarkMode, RecordCategory } from '@stamhoofd/structures';
-import { PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, Product, ProductPrice, ProductType, ReservedSeat, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TransferSettings, WebshopDeliveryMethod, WebshopMetaData, WebshopOrderMode, WebshopPrivateMetaData, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
+import { PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, Product, ProductPrice, ProductType, ReservedSeat, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TransferSettings, TranslatedString, WebshopDeliveryMethod, WebshopMetaData, WebshopOrderMode, WebshopPrivateMetaData, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import { CustomerSettings } from '@stamhoofd/structures/webshops/CustomerSettings.js';
 import type { Country } from '@stamhoofd/types/Country';
@@ -102,8 +102,8 @@ export class TestWebshops {
         if (!buildProducts) {
             for (let i = 0; i < productCount; i++) {
                 products.push(Product.create({
-                    name: `Product ${i + 1}`,
-                    prices: buildPrices?.() ?? [ProductPrice.create({ name: `Price ${i + 1}`, price })],
+                    name: TranslatedString.create(`Product ${i + 1}`),
+                    prices: buildPrices?.() ?? [ProductPrice.create({ name: TranslatedString.create(`Price ${i + 1}`), price })],
                     type: productType,
                     seatingPlanId: withSeatingPlan ? seatingPlanId : null,
                     // Like the existing webshops that order one at a time: the amount can still be chosen
@@ -141,7 +141,7 @@ export class TestWebshops {
 
         if (deliveryCountries) {
             meta.checkoutMethods.addPut(WebshopDeliveryMethod.create({
-                name: 'Levering',
+                name: TranslatedString.create('Levering'),
                 countries: deliveryCountries,
             }));
         }
@@ -204,13 +204,13 @@ export class TestWebshops {
         meta.seatingPlans.addPut(seatingPlan);
 
         const productPrice1 = ProductPrice.create({
-            name: 'productPrice1',
+            name: TranslatedString.create('productPrice1'),
             price: 150000,
         });
 
         // products
         const product1 = Product.create({
-            name: 'product1',
+            name: TranslatedString.create('product1'),
             prices: [productPrice1],
             type: ProductType.Ticket,
             seatingPlanId: seatingPlan.id,

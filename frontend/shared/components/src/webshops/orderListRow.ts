@@ -41,7 +41,7 @@ function getCheckoutPills({ checkoutMethod, address }: OrderData, time: string, 
     }
     const { type, typeName, name } = checkoutMethod;
     const method = { icon: checkoutMethodIcons[type], iconLabel: typeName };
-    const place = type === CheckoutMethodType.Delivery ? address?.shortString() : name;
+    const place = type === CheckoutMethodType.Delivery ? address?.shortString() : name.toString();
     const location = place && place !== typeName ? place : '';
     if (time) {
         return [{ ...method, label: time }, ...(location ? [{ label: location, icon: 'location' }] : [])];

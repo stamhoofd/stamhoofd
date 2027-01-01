@@ -75,8 +75,8 @@ test('tells the method with the icon of the first pill about the pick-up or deli
         return getContent(order, fields).pills;
     };
     const address = Address.create({ street: 'Kerkstraat', number: '4', city: 'Gent' });
-    const takeout = WebshopTakeoutMethod.create({ name: 'Sporthal', address });
-    const delivery = WebshopDeliveryMethod.create({ name: 'Levering aan huis' });
+    const takeout = WebshopTakeoutMethod.create({ name: TranslatedString.create('Sporthal'), address });
+    const delivery = WebshopDeliveryMethod.create({ name: TranslatedString.create('Levering aan huis') });
     const time = slot('2027-02-24T11:00:00Z', 14 * 60, 16 * 60);
 
     expect(getPills(takeout, time)).toMatchObject([{ icon: 'bag', iconLabel: takeout.typeName }, { icon: 'location', label: 'Sporthal' }]);
@@ -116,7 +116,7 @@ test('stacks the articles, and hides them and the comments with their field', ()
     const order = createOrder();
     order.data.comments = 'Apart verpakken';
     order.data.cart.items = ['Pasta', 'Soep', 'IJs', 'Brood', 'Fruit'].map((name) => {
-        const product = Product.create({ name });
+        const product = Product.create({ name: TranslatedString.create(name) });
         return CartItem.create({ product, productPrice: product.prices[0], amount: 2 });
     });
     expect(getContent(order).details).toEqual(['2x Pasta\n2x Soep\n2x IJs\n+ 2 andere artikels', 'Apart verpakken']);

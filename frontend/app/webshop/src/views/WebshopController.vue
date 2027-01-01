@@ -89,7 +89,7 @@ const progress = computed(() => {
         // holds the item of that product. With several products the visitor picked it on the webshop itself.
         const products = getVisibleProducts(webshopManager.webshop);
         const product = checkoutManager.cart.items[0]?.product ?? products[0];
-        steps.unshift({ title: product?.name ?? $t('%1DQ'), url: CheckoutStepsManager.productUrl });
+        steps.unshift({ title: product?.name.toString() ?? $t('%1DQ'), url: CheckoutStepsManager.productUrl });
         if (products.length > 1) {
             steps.unshift({ title: $t('%TE'), url: rootStepUrl });
         }

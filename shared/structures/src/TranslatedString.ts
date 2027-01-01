@@ -214,6 +214,46 @@ export class TranslatedString
     }
 
     /**
+     * Whether there is no text in any language.
+     */
+    get isEmpty(): boolean {
+        return !this.values.some((value) => value.trim().length > 0);
+    }
+
+    /**
+     * Changes the text in every language.
+     */
+    map(callback: (text: string) => string): TranslatedString {
+        if (typeof this.translations === 'string') {
+            return new TranslatedString(callback(this.translations));
+        }
+        return new TranslatedString(
+            Object.fromEntries(
+                Object.entries(this.translations).map(([language, text]) => [
+                    language,
+                    callback(text),
+                ]),
+            ),
+        );
+    }
+
+    /**
+     * Whether both have the same text in the same languages.
+     */
+    isEqual(other: TranslatedString): boolean {
+        if (typeof this.translations === 'string' || typeof other.translations === 'string') {
+            return this.translations === other.translations;
+        }
+        const translations = other.translations;
+        return (
+            this.languages.length === other.languages.length &&
+            this.languages.every(
+                (language) => this.getIfExists(language) === translations[language],
+            )
+        );
+    }
+
+    /**
      * Whether every translation is at least the given amount of characters long. A language without a text is too short.
      */
     hasMinimumLength(minimumLength: number): boolean {
@@ -235,6 +275,28 @@ export class TranslatedString
         );
     }
 
+    /**
+     * Whether people who use the same language can see the same text for both.
+     */
+    isEqualInSomeLanguage(other: TranslatedString): boolean {
+        const languages = new Set([...this.languages, ...other.languages]);
+        if (languages.size === 0) {
+            return this.toString() === other.toString();
+        }
+        return [...languages].some((language) => this.get(language) === other.get(language));
+    }
+
+    /**
+     * Whether people see the same text for both, in every language.
+     */
+    isEqualInEveryLanguage(other: TranslatedString): boolean {
+        const languages = [...this.languages, ...other.languages];
+        if (languages.length === 0) {
+            return this.toString() === other.toString();
+        }
+        return languages.every((language) => this.get(language) === other.get(language));
+    }
+
     get languages(): Language[] {
         if (typeof this.translations === 'string') {
             return [];
@@ -253,24 +315,21 @@ export class TranslatedString
         return null;
     }
 
+    /**
+     * The text to show to a reader: a language that was added but not written yet falls back to another one
+     */
     get(language: Language): string {
         if (typeof this.translations === 'string') {
             return this.translations;
         }
 
-        if (this.translations[language] !== undefined) {
-            return this.translations[language] as string;
+        for (const candidate of [language, Language.English, Language.Dutch, ...this.languages]) {
+            const value = this.translations[candidate];
+            if (value) {
+                return value;
+            }
         }
-
-        const keys = Object.keys(this.translations);
-        if (keys.length === 0) {
-            return '';
-        }
-        return (
-            this.translations[Language.English] ??
-            this.translations[Language.Dutch] ??
-            this.translations[keys[0]]
-        );
+        return '';
     }
 
     static field(options: {
@@ -284,13 +343,25 @@ export class TranslatedString
             decoder: TranslatedStringDecoder,
             upgrade: TranslatedString.upgrade,
             downgrade: TranslatedString.downgrade,
-            upgradePatch: (str: PatchType<string>): PatchType<TranslatedString> => {
-                if (!str || typeof str !== 'string') {
+            upgradePatch: (str: PatchType<string> | null): PatchType<TranslatedString> => {
+                if (str === '' || str === null) {
+                    // Cleared: without a language, because another translation would be shown otherwise
+                    return new TranslatedStringPatch('');
+                }
+                if (typeof str !== 'string') {
                     return new TranslatedStringPatch({});
                 }
                 return new TranslatedStringPatch({ [Language.Dutch]: str }); // Note: before the version we expect the string to be in Dutch
             },
-            downgradePatch: (name: TranslatedStringPatch): PatchType<string> => {
+            downgradePatch: (
+                name: TranslatedStringPatch | string | undefined,
+            ): PatchType<string> => {
+                if (name === undefined || typeof name === 'string') {
+                    return name;
+                }
+                if (typeof name.translations === 'string') {
+                    return name.translations;
+                }
                 return (
                     name.translations[$getLanguage()] ??
                     name.translations[Language.English] ??
@@ -326,7 +397,8 @@ export class TranslatedString
         if (keys.length === 1) {
             return this.translations[keys[0]];
         }
-        return this.translations;
+        // A copy, because a reactive object can't be stored in IndexedDB
+        return typeof this.translations === 'string' ? this.translations : { ...this.translations };
     }
 
     clone(): TranslatedString {

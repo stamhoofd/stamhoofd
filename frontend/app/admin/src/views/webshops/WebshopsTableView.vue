@@ -67,7 +67,7 @@ const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
         id: 'name',
         name: $t('%1Os'),
-        getValue: item => item.webshop.meta.name,
+        getValue: item => item.webshop.meta.name.toString(),
         minimumWidth: 100,
         recommendedWidth: 250,
         grow: true,

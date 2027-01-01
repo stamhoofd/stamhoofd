@@ -10,7 +10,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Organization, OrganizationFactory, Token, UserFactory, Webshop } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopTicketType } from '@stamhoofd/structures';
+import { PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, TranslatedString, Version, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
@@ -82,7 +82,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
         const dashboard = new DashboardPage(adminPage);
         await dashboard.openOrganizationDashboard({ organizationUri: refreshed.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await adminPage.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await adminPage.getByTestId('open-seating-button').click();
 
         const seats = adminPage.getByTestId('seat-button');
@@ -161,8 +161,8 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
                 ticketType: WebshopTicketType.Tickets,
                 withSeatingPlan: true,
                 buildProducts: ({ seatingPlanId }) => [
-                    Product.create({ name: 'Friday', type: ProductType.Ticket, seatingPlanId, prices: [ProductPrice.create({ price: 0 })] }),
-                    Product.create({ name: 'Saturday', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] }),
+                    Product.create({ name: TranslatedString.create('Friday'), type: ProductType.Ticket, seatingPlanId, prices: [ProductPrice.create({ price: 0 })] }),
+                    Product.create({ name: TranslatedString.create('Saturday'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 0 })] }),
                 ],
             });
 
@@ -185,7 +185,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             const dashboard = new DashboardPage(page);
             await dashboard.openOrganizationDashboard({ organizationUri: refreshed.uri });
             await dashboard.openTab(DashboardTab.Webshops);
-            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
 
             return { webshop, otherWebshop };
         }
@@ -323,7 +323,7 @@ test.describe('Webshop seating overview (organization mode) @webshop-seating', (
             await expect(page.getByTestId('seating-plan-row')).toHaveCount(2);
             expect(await getSavedPlans(webshop)).toEqual({ Friday: 'plan1', Saturday: 'New hall' });
             const created = (await Webshop.getByID(webshop.id))!.meta.seatingPlans.find(plan => plan.name === 'New hall')!;
-            expect(created.sections.map(section => section.name)).toEqual(['Stalls', 'Balcony']);
+            expect(created.sections.map(section => section.name.toString())).toEqual(['Stalls', 'Balcony']);
         });
 
         test('A zone that is removed after saving failed is not saved', async ({ page }) => {

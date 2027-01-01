@@ -56,7 +56,7 @@
                             {{ getTypeName(checkoutMethod.type) }}: {{ checkoutMethod.name }}
                         </h2>
                         <p class="style-description-small">
-                            {{ checkoutMethod.description || (checkoutMethod as any).address || "" }}
+                            {{ checkoutMethod.description.fallback((checkoutMethod as any).address?.toString() ?? '') }}
                         </p>
                         <p v-if="checkoutMethod.timeSlots.timeSlots.length === 1" class="style-description-small">
                             {{ capitalizeFirstLetter(formatDate(checkoutMethod.timeSlots.timeSlots[0].date)) }} {{ $t('%ZpQ') }} {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].startTime) }} - {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].endTime) }}
@@ -83,11 +83,11 @@
                 </h2>
 
                 <p v-if="selectedMethod.type === 'Takeout'">
-                    {{ $t('%Uq') }}: {{ selectedMethod.name ? selectedMethod.name + ',' : '' }} {{ (selectedMethod as WebshopTakeoutMethod).address }}
+                    {{ $t('%Uq') }}: {{ selectedMethod.name.length ? selectedMethod.name + ',' : '' }} {{ (selectedMethod as WebshopTakeoutMethod).address }}
                 </p>
 
                 <p v-if="selectedMethod.type === 'OnSite'">
-                    {{ $t('%8a') }}: {{ selectedMethod.name ? selectedMethod.name + ',' : '' }} {{ (selectedMethod as WebshopOnSiteMethod).address }}
+                    {{ $t('%8a') }}: {{ selectedMethod.name.length ? selectedMethod.name + ',' : '' }} {{ (selectedMethod as WebshopOnSiteMethod).address }}
                 </p>
 
                 <STList>
@@ -426,7 +426,7 @@ const contactPersonOptions = computed(() => [
     ...contactPersonCandidates.value.map(item => ({
         id: item.id,
         title: item.customer!.name,
-        description: item.product.name,
+        description: item.product.name.toString(),
         selected: selectedContactItemId.value === item.id,
         select: () => selectContactPerson(item),
     })),
@@ -768,7 +768,7 @@ async function editCartItem(cartItem: CartItem) {
 
 async function deleteItem(cartItem: CartItem) {
     if (!await CenteredMessage.confirm({
-        title: cartItem.product.name ? $t('%Zn2', { name: cartItem.product.name }) : $t('Dit verwijderen?'),
+        title: cartItem.product.name.length ? $t('%Zn2', { name: cartItem.product.name }) : $t('Dit verwijderen?'),
         confirmText: $t('%55'),
         description: $t('%ZoM'),
         availabilityDelay: 2_000,

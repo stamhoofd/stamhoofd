@@ -11,6 +11,7 @@ import type {
     UitpasClientCredentialsStatus,
     UitpasOrganizersResponse,
 } from '@stamhoofd/structures';
+import { Language } from '@stamhoofd/types/Language';
 import { OrderStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
@@ -155,8 +156,15 @@ function toError(e: unknown): Error {
     return e instanceof Error ? e : new Error('Unknown UiTPAS error', { cause: e });
 }
 
+/**
+ * Registered ticket sales are found back with this label, and registered again when it changes. So it is in Dutch,
+ * and not in the language of the request or the customer. A name without Dutch uses another language.
+ */
 function makeBaseProductPriceLabel(product: Product, productPrice: ProductPrice): string {
-    const label = [product.name, productPrice.name].filter((name) => !!name).join(' - ');
+    const label = [product.name, productPrice.name]
+        .map((name) => name.get(Language.Dutch))
+        .filter((name) => name)
+        .join(' - ');
     return label.slice(0, 255); // Length of the column
 }
 

@@ -99,7 +99,7 @@ const title = computed(() => {
     if (building.value) {
         return [$t('%acc'), $t('%acJ'), $t('%acp'), $t('%ag0')][step.value];
     }
-    return section.value.name ? $t('%aho', { name: section.value.name }) : $t('%ahx');
+    return section.value.name.length > 0 ? $t('%aho', { name: section.value.name.toString() }) : $t('%ahx');
 });
 
 const editDescription = $t('%adj');

@@ -75,7 +75,7 @@ function getOriginalSeatingPlanId(ticket: Product) {
 }
 
 function getName(ticket: Product) {
-    return ticket.name || $t('%CL');
+    return ticket.name.fallback($t('%CL'));
 }
 
 function getDescription(ticket: Product) {

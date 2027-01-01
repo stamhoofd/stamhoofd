@@ -52,7 +52,7 @@ test.describe('Webshop settings @webshop-settings-save', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Algemeen' }).click();
         await expect(page.getByRole('heading', { name: 'Algemene instellingen', level: 1 }).first()).toBeVisible();
 
@@ -60,7 +60,7 @@ test.describe('Webshop settings @webshop-settings-save', () => {
         await page.locator('.st-view').last().locator('input[type="text"]').first().fill(newName);
         await page.locator('.st-view').last().getByTestId('save-button').click();
 
-        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.name).toBe(newName);
+        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.name.toString()).toBe(newName);
         // Saving closes the settings view (pushed or presented) and keeps the dashboard open
         await expect(page.getByRole('heading', { name: 'Algemene instellingen', level: 1 })).toHaveCount(0);
         await expect(page.getByRole('heading', { name: newName, level: 1 }).first()).toBeVisible();

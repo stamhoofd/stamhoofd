@@ -38,7 +38,7 @@
             </p>
 
             <STDefinitionList size="large" :aria-label="$t('%YI')">
-                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name ? cartItem.product.location.address?.toString() : null" />
+                <STDefinitionListItem v-if="cartItem.product.location" :label="$t('%8a')" :value="cartItem.product.location.name.toString() || cartItem.product.location.address?.toString()" :description="cartItem.product.location.name.length ? cartItem.product.location.address?.toString() : null" />
                 <STDefinitionListColumns :items="indexDescription.map(part => ({ label: part.title, value: part.value }))">
                     <template #footer>
                         <STButton variant="text" @click="showSeats">

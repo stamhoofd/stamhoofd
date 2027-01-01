@@ -7,7 +7,7 @@ export function useWebshopsRelationFetcher() {
 
     return new RelationFetcher({
         fetcher,
-        getName: w => w.webshop.meta.name,
+        getName: w => w.webshop.meta.name.toString(),
         getValue: w => w.id,
         sort: [{ key: 'name', order: SortItemDirection.ASC }],
     });

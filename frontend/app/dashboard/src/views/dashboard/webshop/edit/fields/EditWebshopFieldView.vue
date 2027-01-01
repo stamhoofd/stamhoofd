@@ -8,13 +8,9 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$t(`%Sk`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)" :placeholder="$t(`%Sk`)" enterkeyhint="next" />
 
-        <STInputBox error-fields="description" :error-box="errors.errorBox" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%14p`)" />
-        </STInputBox>
+        <TTextarea v-model="description" error-fields="description" :error-box="errors.errorBox" :title="$t(`%6o`)" :placeholder="$t(`%14p`)" />
         <p class="style-description-small">
             {{ $t('%Sg') }}
         </p>
@@ -24,9 +20,7 @@
         </Checkbox>
 
         <template v-if="required">
-            <STInputBox error-fields="placeholder" :error-box="errors.errorBox" :title="$t(`%Q`)+'*'">
-                <input v-model="placeholder" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sl`)">
-            </STInputBox>
+            <TInput v-model="placeholder" error-fields="placeholder" :error-box="errors.errorBox" :title="$t(`%Q`)+'*'" :placeholder="$t(`%Sl`)" />
             <p class="style-description-small">
                 * {{ $t("%Sj") }}
             </p>
@@ -35,6 +29,9 @@
 </template>
 
 <script lang="ts" setup>
+import type { TranslatedString } from '@stamhoofd/structures';
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
@@ -43,7 +40,6 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { WebshopField } from '@stamhoofd/structures';
@@ -62,7 +58,7 @@ const pop = usePop();
 
 const name = computed({
     get: () => patched.value.name,
-    set: (name: string) => {
+    set: (name: TranslatedString) => {
         addPatch(WebshopField.patch({ name }));
     },
 });
@@ -76,14 +72,14 @@ const required = computed({
 
 const description = computed({
     get: () => patched.value.description,
-    set: (description: string) => {
+    set: (description: TranslatedString) => {
         addPatch(WebshopField.patch({ description }));
     },
 });
 
 const placeholder = computed({
     get: () => patched.value.placeholder,
-    set: (placeholder: string) => {
+    set: (placeholder: TranslatedString) => {
         addPatch(WebshopField.patch({ placeholder }));
     },
 });
@@ -100,7 +96,7 @@ async function save() {
 
 async function deleteMe() {
     if (!await CenteredMessage.confirm({
-        title: name.value ? $t('%Zn2', { name: name.value }) : $t('Deze vraag verwijderen?'),
+        title: name.value.length ? $t('%Zn2', { name: name.value }) : $t('Deze vraag verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%Zmx'),
         availabilityDelay: 2_000,

@@ -1,5 +1,5 @@
 import type { SeatingPlanSection } from '@stamhoofd/structures';
-import { SeatingMasterplan, SeatingMasterplanZone, SeatingPlan } from '@stamhoofd/structures';
+import { SeatingMasterplan, SeatingMasterplanZone, SeatingPlan, TranslatedString } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { ComponentPublicInstance } from 'vue';
@@ -18,7 +18,7 @@ function createHall(...figures: ZoneFigure[]) {
         const seats = figure === 'table' ? 4 : 8;
         const drawn = SeatingMasterplanZone.create({ sectionId: id, x: 300 * index, width: 200, height: 200 });
         const { section, zone } = generateSeats(plan, drawn, { ...getDefaultLayout(drawn, figure), first: seats, last: seats }, { first: '', fromBack: false, skipLetters: '' }, { ...defaultSeatNumbering, fromRight: figure === 'round-table', start: 8 * index + 1, continueRows: true });
-        section.name = id;
+        section.name = TranslatedString.create(id);
         plan.sections.push(section);
         plan.masterplan!.zones.push(zone);
     }

@@ -98,7 +98,7 @@ const entries = computed(() => {
 
         const subtitle: string[] = [];
         if (item.product.prices.length > 1) {
-            subtitle.push(item.productPrice.name);
+            subtitle.push(item.productPrice.name.toString());
         }
         if (item.seats.length > 0) {
             subtitle.push(item.seats.map(s => s.getNameString(webshop.value, item.product)).join(', '));

@@ -1,7 +1,7 @@
 <template>
     <STListItem :selectable="true" class="right-stack" @click="editField()">
         <h2 class="style-title-list">
-            {{ field.name || 'Naamloos' }}
+            {{ field.name.fallback($t('%CL')) }}
         </h2>
 
         <template #right>

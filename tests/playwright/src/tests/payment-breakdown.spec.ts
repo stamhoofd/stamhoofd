@@ -163,7 +163,7 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
             unitPrice: price,
             pricePaid: price,
             relations: new Map([
-                [BalanceItemRelationType.Webshop, BalanceItemRelation.create({ id: webshop.id, name: new TranslatedString(webshop.meta.name) })],
+                [BalanceItemRelationType.Webshop, BalanceItemRelation.create({ id: webshop.id, name: webshop.meta.name })],
             ]),
         }).create();
 

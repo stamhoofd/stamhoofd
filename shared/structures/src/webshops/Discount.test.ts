@@ -14,27 +14,31 @@ import {
 import { Option, OptionMenu, Product, ProductPrice } from './Product.js';
 import { Webshop } from './Webshop.js';
 import { WebshopMetaData } from './WebshopMetaData.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 function createProduct() {
     return Product.create({
-        name: 'T-shirt',
+        name: TranslatedString.create('T-shirt'),
         prices: [
-            ProductPrice.create({ name: 'Klein', price: 10_00_00 }),
-            ProductPrice.create({ name: 'Groot', price: 20_00_00 }),
+            ProductPrice.create({ name: TranslatedString.create('Klein'), price: 10_00_00 }),
+            ProductPrice.create({ name: TranslatedString.create('Groot'), price: 20_00_00 }),
         ],
     });
 }
 
 function createProductWithOptions(multipleChoice = true) {
     const optionMenu = OptionMenu.create({
-        name: "Kies je extra's",
+        name: TranslatedString.create("Kies je extra's"),
         multipleChoice,
-        options: [Option.create({ name: 'Opdruk' }), Option.create({ name: 'Naam' })],
+        options: [
+            Option.create({ name: TranslatedString.create('Opdruk') }),
+            Option.create({ name: TranslatedString.create('Naam') }),
+        ],
     });
 
     const product = Product.create({
-        name: 'T-shirt',
-        prices: [ProductPrice.create({ name: 'Klein', price: 10_00_00 })],
+        name: TranslatedString.create('T-shirt'),
+        prices: [ProductPrice.create({ name: TranslatedString.create('Klein'), price: 10_00_00 })],
         optionMenus: [optionMenu],
     });
 

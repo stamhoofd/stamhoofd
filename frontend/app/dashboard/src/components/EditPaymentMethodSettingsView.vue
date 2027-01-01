@@ -49,9 +49,7 @@
             <h2>{{ $t('%Iy') }}</h2>
             <p>{{ $t('%Iz') }}</p>
 
-            <STInputBox title="" error-fields="infoDescription" :error-box="errors.errorBox" class="max">
-                <textarea v-model="infoDescription" class="input" autocomplete="off" :placeholder="$t(`%JC`)" />
-            </STInputBox>
+            <TTextarea v-model="infoDescription" error-fields="infoDescription" :error-box="errors.errorBox" class="max" :title="$t('%YV')" :placeholder="$t(`%JC`)" />
 
             <hr>
             <h2>{{ $t('%HQ') }}</h2>
@@ -92,9 +90,7 @@
                 </h3>
 
                 <div v-if="useWarning" class="split-inputs option" @click.stop.prevent>
-                    <STInputBox title="" error-fields="warningText" :error-box="errors.errorBox" class="max">
-                        <textarea v-model="warningText" class="input" autocomplete="off" :placeholder="$t(`%JE`)" />
-                    </STInputBox>
+                    <TTextarea v-model="warningText" error-fields="warningText" :error-box="errors.errorBox" class="max" :title="$t('%zJ')" :placeholder="$t(`%JE`)" />
                 </div>
             </STListItem>
 
@@ -116,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import TTextarea from '@stamhoofd/components/inputs/TTextarea.vue';
 import type { AutoEncoderPatchType, PartialWithoutMethods } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -126,7 +123,7 @@ import IBANInput from '@stamhoofd/components/inputs/IBANInput.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PaymentMethodSettings, TransferDescriptionType, TransferSettings } from '@stamhoofd/structures';
+import { PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PaymentMethodSettings, TransferDescriptionType, TransferSettings, TranslatedString } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
 const props = withDefaults(
@@ -195,14 +192,15 @@ const warningAmount = computed({
     set: warningAmount => addPatchSettings({ warningAmount }),
 });
 
-const cachedUseWarning = ref(false);
+// Stays on while the text is empty, to write a new one
+const cachedUseWarning = ref(!settings.value.warningText.isEmpty);
 
 const useWarning = computed({
-    get: () => !!settings.value.warningText || cachedUseWarning.value,
+    get: () => !settings.value.warningText.isEmpty || cachedUseWarning.value,
     set: (useWarning) => {
         cachedUseWarning.value = useWarning;
         if (!useWarning) {
-            warningText.value = '';
+            warningText.value = TranslatedString.create();
         }
     },
 });

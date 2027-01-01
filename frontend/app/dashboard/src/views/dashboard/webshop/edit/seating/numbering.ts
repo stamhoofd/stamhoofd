@@ -127,7 +127,7 @@ export function detectRowNumbering(section: SeatingPlanSection): RowNumbering | 
 
 /** The first row after the ones of the other blocks of the same zone */
 export function getFirstFreeRow(seatingPlan: SeatingPlan, section: SeatingPlanSection) {
-    const used = seatingPlan.sections.filter(s => s.id !== section.id && s.name === section.name).flatMap(s => s.rows.map(r => r.label)).filter(isLetter);
+    const used = seatingPlan.sections.filter(s => s.id !== section.id && s.name.isEqualInSomeLanguage(section.name)).flatMap(s => s.rows.map(r => r.label)).filter(isLetter);
     return toLetters(Math.max(0, ...used.map(fromLetters)) + 1);
 }
 

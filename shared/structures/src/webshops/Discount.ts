@@ -17,6 +17,7 @@ import type { CartItem, CartItemPrice } from './CartItem.js';
 import type { Checkout } from './Checkout.js';
 import type { Option, OptionMenu } from './Product.js';
 import type { Webshop } from './Webshop.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 export enum OptionSelectionRequirement {
     Required = 'Required',
@@ -152,7 +153,7 @@ export class ProductSelector extends AutoEncoder {
                 $t('%ss') +
                 ' ' +
                 Formatter.joinLast(
-                    excludedOptions.map((o) => o.name),
+                    excludedOptions.map((o) => o.name.toString()),
                     ', ',
                     ' ' + $t('%GT') + ' ',
                 );
@@ -161,7 +162,7 @@ export class ProductSelector extends AutoEncoder {
                 $t('%st') +
                 ' ' +
                 Formatter.joinLast(
-                    requiredOptions.map((o) => o.name),
+                    requiredOptions.map((o) => o.name.toString()),
                     ', ',
                     ' ' + $t('%M1') + ' ',
                 );
@@ -170,7 +171,7 @@ export class ProductSelector extends AutoEncoder {
                 $t('%st') +
                 ' ' +
                 Formatter.joinLast(
-                    requiredOptions.map((o) => o.name),
+                    requiredOptions.map((o) => o.name.toString()),
                     ', ',
                     ' ' + $t('%M1') + ' ',
                 ) +
@@ -178,7 +179,7 @@ export class ProductSelector extends AutoEncoder {
                 $t('%su') +
                 ' ' +
                 Formatter.joinLast(
-                    excludedOptions.map((o) => o.name),
+                    excludedOptions.map((o) => o.name.toString()),
                     ', ',
                     ' ' + $t('%GT') + ' ',
                 );
@@ -375,8 +376,17 @@ export class ProductDiscountSettings extends AutoEncoder {
     @field({ decoder: new EnumDecoder(ProductDiscountRepeatBehaviour) })
     repeatBehaviour = ProductDiscountRepeatBehaviour.Once;
 
+    /**
+     * Shown in the cart instead of the calculated description of the discount. Empty for the calculated description.
+     */
     @field({ decoder: StringDecoder, nullable: true, version: 238 })
-    cartLabel: string | null = null;
+    @field({
+        ...TranslatedString.field({ ...NextVersion }),
+        // Missing data already has the default value here
+        upgrade: (label: string | TranslatedString | null) => TranslatedString.upgrade(label ?? ''),
+        downgrade: (label: TranslatedString) => label.toString() || null,
+    })
+    cartLabel = TranslatedString.create();
 
     @field({ decoder: BooleanDecoder, optional: true })
     allowMultipleDiscountsToSameItem = true;
@@ -412,8 +422,8 @@ export class ProductDiscountSettings extends AutoEncoder {
             footnotes.push(index + ' ' + n.footnote);
         }
 
-        if (this.cartLabel) {
-            descriptions.push(this.cartLabel);
+        if (this.cartLabel.length > 0) {
+            descriptions.push(this.cartLabel.toString());
         } else if (this.discounts.length === 1) {
             const discount = this.discounts[0];
 

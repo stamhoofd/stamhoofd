@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService, UitpasMocker } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory, UitpasClientCredential, UserFactory, Webshop } from '@stamhoofd/models';
-import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, SeatingPlanCategory, STPackageBundle, Token as TokenStruct, UitpasEventResponse, Version, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, SeatingPlanCategory, Token as TokenStruct, TranslatedString, UitpasEventResponse, Version, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -31,7 +31,7 @@ async function createWebshop({ linked, seats, orderMode }: { linked: boolean; se
     credential.clientSecret = 'sk_test_client';
     await credential.save();
 
-    const basePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
+    const basePrice = ProductPrice.create({ name: TranslatedString.create('Basistarief'), price: 20_00_00 });
     const { webshop } = await TestWebshops.create({
         organization,
         name: `Theater ${key}`,
@@ -40,13 +40,13 @@ async function createWebshop({ linked, seats, orderMode }: { linked: boolean; se
         withSeatingPlan: seats,
         paymentMethods: [PaymentMethod.PointOfSale],
         buildProducts: ({ seatingPlanId }) => [Product.create({
-            name: 'Voorstelling',
+            name: TranslatedString.create('Voorstelling'),
             type: ProductType.Ticket,
             seatingPlanId,
-            prices: [basePrice, ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: basePrice.id })],
+            prices: [basePrice, ProductPrice.create({ name: TranslatedString.create('Kansentarief'), price: 4_00_00, uitpasBaseProductPriceId: basePrice.id })],
             optionMenus: [OptionMenu.create({
-                name: 'Drankje',
-                options: [Option.create({ name: 'Water', price: 0 }), Option.create({ name: 'Cocktail', price: 3_00_00 })],
+                name: TranslatedString.create('Drankje'),
+                options: [Option.create({ name: TranslatedString.create('Water'), price: 0 }), Option.create({ name: TranslatedString.create('Cocktail'), price: 3_00_00 })],
             })],
             uitpasEvent: linked ? UitpasEventResponse.create({ url: 'https://io-test.uitdatabank.be/event/test-event', name: 'Voorstelling' }) : null,
         })],
@@ -54,7 +54,7 @@ async function createWebshop({ linked, seats, orderMode }: { linked: boolean; se
 
     if (seats) {
         const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-        seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: 'VIP', price: 5_00_00 })];
+        seatingPlan.categories = [SeatingPlanCategory.create({ id: 'vip', name: TranslatedString.create('VIP'), price: 5_00_00 })];
         for (const seat of seatingPlan.sections[0].rows.flatMap(row => row.seats)) {
             seat.category = 'vip';
         }
@@ -79,7 +79,7 @@ async function loginAsAdmin(page: Page, organization: Organization) {
  * Turns on the setting for the social tariff in the dashboard. Only without a linked event, the discount can be chosen.
  */
 async function enableReducedExtraCosts(page: Page, webshop: Webshop, { discount }: { discount: string | null }) {
-    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
     await page.getByRole('heading', { name: 'Aanbod tickets en vouchers', exact: true }).click();
 
     const productList = page.getByTestId('save-view').filter({ has: page.getByTestId('add-product-button') });
@@ -257,7 +257,7 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Aanbod tickets en vouchers', exact: true }).click();
         const productList = page.getByTestId('save-view').filter({ has: page.getByTestId('add-product-button') });
         await productList.getByRole('heading', { name: 'Voorstelling', exact: true }).click();
@@ -300,7 +300,7 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         const openRegistrations = async () => {
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
-            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+            await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
             await page.getByTestId('open-uitpas-registrations-button').click();
         };
         const registration = page.getByTestId('table-row').filter({ hasText: '0900 011 354 819', visible: true });
@@ -356,7 +356,7 @@ test.describe('UiTPAS social tariff on options and seats @uitpas-extra-costs', (
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByTestId('open-uitpas-registrations-button').click();
 
         const registration = page.getByTestId('table-row').filter({ hasText: '0900 011 354 819', visible: true });

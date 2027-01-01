@@ -33,11 +33,11 @@ export function createOrderDataHTMLTable(order: Order, webshop: Webshop): string
             })(order),
             value: ((order) => {
                 if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout) {
-                    return order.data.checkoutMethod.name;
+                    return order.data.checkoutMethod.name.toString();
                 }
 
                 if (order.data.checkoutMethod?.type === CheckoutMethodType.OnSite) {
-                    return order.data.checkoutMethod.name;
+                    return order.data.checkoutMethod.name.toString();
                 }
 
                 return order.data.address?.shortString() ?? '';
@@ -82,7 +82,7 @@ export function createOrderDataHTMLTable(order: Order, webshop: Webshop): string
         ...order.data.fieldAnswers
             .filter((a) => a.answer)
             .map((a) => ({
-                title: a.field.name,
+                title: a.field.name.toString(),
                 value: a.answer,
             })),
         ...RecordCategory.sortAnswers(order.data.recordAnswers, webshop.meta.allRecordCategories)

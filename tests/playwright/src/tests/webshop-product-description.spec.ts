@@ -7,7 +7,8 @@ import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { Permissions, Product, ProductPrice, RichText, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Permissions, Product, ProductPrice, RichText, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -25,8 +26,8 @@ test.describe('Webshop product description @webshop-product-description', () => 
             organization,
             name: `Eetfestijn ${WorkerData.id}`,
             buildProducts: () => ['Spaghetti', 'Lasagne'].map(name => Product.create({
-                name,
-                description: RichText.create({ text: 'Oude beschrijving' }),
+                name: TranslatedString.create(name),
+                description: TranslatedRichText.create(RichText.create({ text: 'Oude beschrijving' })),
                 prices: [ProductPrice.create({ price: 12_00_00 })],
             })),
         });
@@ -42,7 +43,7 @@ test.describe('Webshop product description @webshop-product-description', () => 
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Productaanbod' }).click();
         await page.locator('.st-list-item').filter({ hasText: 'Spaghetti' }).click();
 

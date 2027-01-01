@@ -6,7 +6,7 @@ import { getWebshopStatusTag } from './getWebshopStatusTag.ts';
 const defaults = ['organization', 'type', 'status', 'orderCount'];
 
 export const webshopListRow: ListRow<WebshopWithOrganization> = {
-    getTitle: ({ webshop }) => webshop.meta.name || $t('%CL'),
+    getTitle: ({ webshop }) => webshop.meta.name.fallback($t('%CL')),
     isDefaultField: column => defaults.includes(column.id),
     getContent({ webshop, orderCount }, fields) {
         const status = getWebshopStatusTag(webshop);

@@ -21,6 +21,8 @@ import type { Webshop } from './Webshop.js';
 import { WebshopField } from './WebshopField.js';
 import { upgradePriceFrom2To4DecimalPlaces } from '../upgradePriceFrom2To4DecimalPlaces.js';
 import { CustomerSettings } from './CustomerSettings.js';
+import { TranslatedRichText } from '../TranslatedRichText.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 export class ProductPrice extends AutoEncoder {
     /**
@@ -34,7 +36,8 @@ export class ProductPrice extends AutoEncoder {
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     /**
      * Price is always in cents, to avoid floating point errors
@@ -131,7 +134,8 @@ export class Option extends AutoEncoder {
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     /**
      * Price added (can be negative) is always in cents, to avoid floating point errors
@@ -173,7 +177,8 @@ export class OptionMenu extends AutoEncoder {
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: BooleanDecoder })
     multipleChoice = false;
@@ -207,7 +212,8 @@ export class ProductLocation extends AutoEncoder {
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: Address })
     @field({
@@ -249,14 +255,15 @@ export class Product extends AutoEncoder {
     id: string;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
     @field({
         decoder: RichText,
         version: 431,
         // Older data without a description already has the default RichText here
-        upgrade: (old: string | RichText) =>
+        upgrade: (old: string | TranslatedRichText) =>
             typeof old === 'string' ? RichText.create({ text: old }) : old,
         downgrade: (richText: RichText) => richText.text,
         // An older client only knows the text: clear the html, otherwise the old html stays visible
@@ -265,7 +272,8 @@ export class Product extends AutoEncoder {
         downgradePatch: (richText: RichText | AutoEncoderPatchType<RichText> | undefined) =>
             richText?.text,
     })
-    description = RichText.create({});
+    @field(TranslatedRichText.field({ ...NextVersion }))
+    description = TranslatedRichText.create();
 
     @field({ decoder: BooleanDecoder })
     enabled = true;
@@ -395,7 +403,6 @@ export class Product extends AutoEncoder {
         decoder: new ArrayDecoder(ProductPrice),
         defaultValue: () => [
             ProductPrice.create({
-                name: '',
                 price: 0,
             }),
         ],

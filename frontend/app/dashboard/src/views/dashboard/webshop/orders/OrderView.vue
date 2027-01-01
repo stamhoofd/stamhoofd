@@ -35,7 +35,7 @@
             <STDefinitionList :aria-label="$t('%YI')">
                 <STDefinitionListItem :label="$t('%ZwU')" :value="order.data.customer.name || order.data.customer.email" :description="order.data.customer.name ? order.data.customer.email : null" truncate-description :placeholder="$t('%1CJ')" :variant="emailWarning ? 'warning' : undefined" :variant-label="emailWarning ?? undefined" selectable data-testid="order-customer-row" @click="openCustomer" />
                 <STDefinitionListItem v-if="order.data.checkoutMethod" :label="order.data.checkoutMethod.typeName" :description="order.data.timeSlot ? Formatter.capitalizeFirstLetter(order.data.timeSlot.toString()) : null" selectable data-testid="order-checkout-method-row" @click="openCheckoutMethod">
-                    <NameWithThumbnail plain :icon="checkoutMethodIcons[order.data.checkoutMethod.type]" :name="order.data.checkoutMethod.name || order.data.checkoutMethod.typeName" />
+                    <NameWithThumbnail plain :icon="checkoutMethodIcons[order.data.checkoutMethod.type]" :name="order.data.checkoutMethod.name.fallback(order.data.checkoutMethod.typeName)" />
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="order.totalToPay || !webshop?.isAllFree" :label="$t('%VQ')" :value="formatPrice(order.totalToPay)" />
                 <STDefinitionListItem v-if="(order.totalToPay || !webshop?.isAllFree) && (isMissingPayments || (order.pricePaid > 0 && order.pricePaid !== order.totalToPay))" :label="$t('%1OD')" :value="formatPrice(order.pricePaid)" :variant="order.openBalance > 0 ? 'warning' : undefined" :description="order.openBalance > 0 ? $t('%aKG', {price: formatPrice(order.openBalance)}) : null" />
@@ -50,7 +50,7 @@
                     </template>
                 </STDefinitionListItem>
                 <STDefinitionListItem v-if="hasTickets" :label="tickets.length > 1 || (!hasSingleTickets && tickets.length === 0) ? $t('%1t') : $t('%2K')" :value="loadingTickets ? '-' : ticketStatus" :selectable="tickets.length > 0" data-testid="tickets-button" @click="openTickets()" />
-                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
+                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name.toString()" :value="a.answer" :placeholder="$t('%1CJ')" />
                 <STDefinitionListItem layout="stacked" :label="$t('%Ve')" :value="order.data.comments" data-testid="order-comments-row">
                     <template v-if="hasWrite" #actions>
                         <STButton variant="icon" size="small" icon="edit" :label="$t('%ZoU')" @click="editComments()" />

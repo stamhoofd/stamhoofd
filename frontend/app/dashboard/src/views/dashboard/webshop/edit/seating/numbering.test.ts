@@ -1,4 +1,4 @@
-import { SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatType } from '@stamhoofd/structures';
+import { SeatType, SeatingMasterplanZone, SeatingPlan, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 
 import type { SeatNumbering } from './numbering.ts';
@@ -7,7 +7,7 @@ import { applyRowNumbering, applySeatNumbering, defaultSeatNumbering, detectRowN
 /** '-' is a seat and ' ' is an aisle of one seat wide */
 function createSection(rows: string[], name = 'Parterre') {
     return SeatingPlanSection.create({
-        name,
+        name: TranslatedString.create(name),
         rows: rows.map(seats => SeatingPlanRow.create({
             seats: [...seats].map(char => SeatingPlanSeat.create(char === ' ' ? { type: SeatType.Space, blockWidth: 2 } : { label: '1' })),
         })),

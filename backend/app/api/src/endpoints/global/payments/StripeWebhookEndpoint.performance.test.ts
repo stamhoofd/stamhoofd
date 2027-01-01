@@ -24,6 +24,7 @@ import {
     Product as ProductStruct,
     ProductPrice,
     ProductType,
+    TranslatedString,
     Version,
     WebshopMetaData,
     WebshopPrivateMetaData,
@@ -88,7 +89,7 @@ describe('StripeWebhookEndpoint performance', () => {
         // Limited stock, like a ticket sale or a registration opening
         group = await new GroupFactory({ organization, price: 15_0000, maxMembers: 1000 }).create();
         ticket = ProductStruct.create({
-            name: 'Ticket',
+            name: TranslatedString.create('Ticket'),
             type: ProductType.Ticket,
             stock: 1000,
             prices: [ProductPrice.create({ price: 15_0000 })],

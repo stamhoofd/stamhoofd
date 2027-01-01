@@ -103,7 +103,7 @@ test.describe('Webshops offline', () => {
 
             // open webshop overview
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: webshop.meta.name })
+                .filter({ hasText: webshop.meta.name.toString() })
                 .click();
 
             // open orders
@@ -138,7 +138,7 @@ test.describe('Webshops offline', () => {
             await dashboard.openTab(DashboardTab.Webshops);
 
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: webshop.meta.name })
+                .filter({ hasText: webshop.meta.name.toString() })
                 .click();
 
             // open orders
@@ -239,7 +239,7 @@ test.describe('Webshops offline', () => {
 
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item')
-            .filter({ hasText: testWebshop.meta.name })
+            .filter({ hasText: testWebshop.meta.name.toString() })
             .click();
         await page.getByTestId('scan-tickets-button').click();
         await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));
@@ -264,7 +264,7 @@ test.describe('Webshops offline', () => {
 
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item')
-            .filter({ hasText: webshop.meta.name })
+            .filter({ hasText: webshop.meta.name.toString() })
             .click();
 
         await page.getByTestId('scan-tickets-button').click();
@@ -291,7 +291,7 @@ test.describe('Webshops offline', () => {
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
         }
@@ -363,7 +363,7 @@ test.describe('Webshops offline', () => {
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item')
-            .filter({ hasText: testWebshop.meta.name })
+            .filter({ hasText: testWebshop.meta.name.toString() })
             .click();
         await page.getByTestId('scan-tickets-button').click();
 
@@ -440,7 +440,7 @@ test.describe('Webshops offline', () => {
 
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item')
-            .filter({ hasText: testWebshop.meta.name })
+            .filter({ hasText: testWebshop.meta.name.toString() })
             .click();
 
         const ticketsDownloaded = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/webshop/tickets/private') && new URL(response.url()).searchParams.has('pageFilter'));
@@ -487,7 +487,7 @@ test.describe('Webshops offline', () => {
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item')
-            .filter({ hasText: testWebshop.meta.name })
+            .filter({ hasText: testWebshop.meta.name.toString() })
             .click();
 
         await test.step('start the download from the orders list', async () => {
@@ -522,7 +522,7 @@ test.describe('Webshops offline', () => {
         async function openTicketScanner() {
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
             await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));
@@ -566,7 +566,7 @@ test.describe('Webshops offline', () => {
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
         }
@@ -634,7 +634,7 @@ test.describe('Webshops offline', () => {
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
             await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));
@@ -686,7 +686,7 @@ test.describe('Webshops offline', () => {
             await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
             await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));
@@ -724,7 +724,7 @@ test.describe('Webshops offline', () => {
         async function openTicketScanner() {
             await dashboard.openTab(DashboardTab.Webshops);
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: testWebshop.meta.name })
+                .filter({ hasText: testWebshop.meta.name.toString() })
                 .click();
             await page.getByTestId('scan-tickets-button').click();
             await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));

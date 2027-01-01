@@ -6,6 +6,7 @@ import {
     PrivateWebshop,
     Product,
     RichText,
+    TranslatedString,
     WebshopMetaData,
 } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
@@ -59,7 +60,7 @@ describe('Endpoint.CreateWebshop', () => {
     ) {
         const body = PrivateWebshop.create({
             meta: WebshopMetaData.create({
-                name: 'Promo',
+                name: TranslatedString.create('Promo'),
             }),
             domain,
             domainUri,
@@ -217,7 +218,7 @@ describe('Endpoint.CreateWebshop', () => {
     ) {
         const body = PrivateWebshop.create({
             meta: WebshopMetaData.create({
-                name: 'Test webshop',
+                name: TranslatedString.create('Test webshop'),
                 noServiceFees: true,
             }),
         });
@@ -263,7 +264,7 @@ describe('Endpoint.CreateWebshop', () => {
         const { organization, token } = await createAdminContext();
         const body = PrivateWebshop.create({
             meta: WebshopMetaData.create({
-                name: 'Promo',
+                name: TranslatedString.create('Promo'),
                 description: TranslatedRichText.create({
                     [Language.Dutch]: unsafe(),
                     [Language.French]: unsafe(),
@@ -296,14 +297,16 @@ describe('Endpoint.CreateWebshop', () => {
     test('The description of a product is stored sanitized', async () => {
         const { organization, token } = await createAdminContext();
         const body = PrivateWebshop.create({
-            meta: WebshopMetaData.create({ name: 'Promo' }),
+            meta: WebshopMetaData.create({ name: TranslatedString.create('Promo') }),
             products: [
                 Product.create({
-                    name: 'Spaghetti',
-                    description: RichText.create({
-                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
-                        text: 'Welkom klik',
-                    }),
+                    name: TranslatedString.create('Spaghetti'),
+                    description: TranslatedRichText.create(
+                        RichText.create({
+                            html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                            text: 'Welkom klik',
+                        }),
+                    ),
                 }),
             ],
         });

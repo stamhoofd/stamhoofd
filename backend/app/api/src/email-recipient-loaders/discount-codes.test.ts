@@ -1,3 +1,4 @@
+import { I18n } from '@stamhoofd/backend-i18n';
 import { Database } from '@stamhoofd/node-database';
 import type { Organization, Webshop } from '@stamhoofd/models';
 import {
@@ -15,9 +16,12 @@ import {
     Permissions,
     ResourcePermissions,
     SortItemDirection,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
+import { Language } from '@stamhoofd/types/Language';
 
 import './discount-codes.js';
 import { ContextInstance } from '../helpers/Context.js';
@@ -111,7 +115,10 @@ describe('EmailRecipientLoader.WebshopDiscountCodes', () => {
                     token: 'discountUrl',
                     value: expect.stringContaining('/code/ALPHA'),
                 }),
-                expect.objectContaining({ token: 'webshopName', value: webshop.meta.name }),
+                expect.objectContaining({
+                    token: 'webshopName',
+                    value: webshop.meta.name.toString(),
+                }),
                 expect.objectContaining({ token: 'organizationName', value: organization.name }),
             ]),
         );
@@ -126,6 +133,37 @@ describe('EmailRecipientLoader.WebshopDiscountCodes', () => {
                 }),
             ]),
         );
+    });
+
+    test('uses the name of the webshop in the language of the organization, not of the administrator', async () => {
+        TestUtils.setEnvironment('locales', {
+            [Country.Belgium]: [Language.Dutch, Language.French],
+        });
+        organization.language = Language.Dutch;
+        await organization.save();
+        webshop.meta.name = TranslatedString.create({
+            [Language.Dutch]: 'Eetfestijn',
+            [Language.French]: 'Souper',
+        });
+        await webshop.save();
+        await createDiscountCode({ code: 'ALPHA', email: 'alpha@example.com' });
+        const user = await createFullAdmin();
+
+        const getLanguageAndName = async (allowedLanguages: Language[] | null) => {
+            const response = await I18n.runWithLocale(
+                new I18n(Language.French, Country.Belgium),
+                () =>
+                    ContextInstance.startForUser(user, organization, () =>
+                        loader().fetch(buildRequest(), null, undefined, { allowedLanguages }),
+                    ),
+            );
+            const { language, replacements } = response.results[0];
+            return [language, replacements.find((r) => r.token === 'webshopName')?.value];
+        };
+
+        expect(await getLanguageAndName(null)).toEqual([Language.Dutch, 'Eetfestijn']);
+        // An email that is only written in French
+        expect(await getLanguageAndName([Language.French])).toEqual([Language.French, 'Souper']);
     });
 
     test('follows next pages without repeating recipients', async () => {

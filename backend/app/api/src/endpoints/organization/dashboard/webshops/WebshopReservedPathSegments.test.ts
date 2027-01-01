@@ -7,7 +7,12 @@ import {
     WebshopFactory,
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions, PrivateWebshop, WebshopMetaData } from '@stamhoofd/structures';
+import {
+    Permissions,
+    PrivateWebshop,
+    TranslatedString,
+    WebshopMetaData,
+} from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -98,7 +103,7 @@ describe('Endpoint.WebshopReservedPathSegments', () => {
         const { organization, token } = await createAdminContext();
         const body = PrivateWebshop.create({
             meta: WebshopMetaData.create({
-                name: 'Tickets',
+                name: TranslatedString.create('Tickets'),
             }),
         });
         const request = Request.buildJson('POST', '/webshop', organization.getApiHost(), body);

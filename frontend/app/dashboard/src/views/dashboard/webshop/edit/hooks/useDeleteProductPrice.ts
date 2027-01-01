@@ -12,7 +12,7 @@ export function useDeleteProductPrice() {
             return;
         }
         const confirmed = await CenteredMessage.confirm({
-            title: productPrice.name ? $t('%ZmV', { name: productPrice.name }) : $t('%1Af'),
+            title: productPrice.name.length ? $t('%ZmV', { name: productPrice.name }) : $t('%1Af'),
             confirmText: $t('%CJ'),
             description: $t('%6I'),
             availabilityDelay: 2_000,

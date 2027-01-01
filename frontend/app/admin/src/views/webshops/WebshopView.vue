@@ -91,7 +91,7 @@ const props = defineProps<{
 
 const { goBack, goForward, hasNext, hasPrevious, showBackForward } = useBackForward('webshopWithOrganization', props);
 
-const title = computed(() => props.webshopWithOrganization.webshop.meta.name);
+const title = computed(() => props.webshopWithOrganization.webshop.meta.name.toString());
 
 const typeLabel = computed(() => getWebshopTypeName(props.webshopWithOrganization.webshop.meta.type));
 

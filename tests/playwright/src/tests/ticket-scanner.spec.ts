@@ -333,11 +333,11 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
 
             const device = await TicketScannerDevice.create({ browser, storageState, organization, webshop });
             await device.openScannerSetup();
-            await device.page.locator('label').filter({ hasText: otherProduct.name }).click();
+            await device.page.locator('label').filter({ hasText: otherProduct.name.toString() }).click();
             await device.startScanner();
             await device.waitUntilReady();
 
-            await device.expectRejected(getTicketUrl(otherTicket), otherProduct.name);
+            await device.expectRejected(getTicketUrl(otherTicket), otherProduct.name.toString());
             await device.expectValid(selectedTicket);
         });
 
@@ -740,7 +740,7 @@ test.describe('Ticket scanner @ticket-scanner @extra', () => {
                     level: PermissionLevel.None,
                     resources: new Map([
                         [PermissionsResourceType.Webshops, new Map([[webshop.id, ResourcePermissions.create({
-                            resourceName: webshop.meta.name,
+                            resourceName: webshop.meta.name.toString(),
                             level: PermissionLevel.None,
                             accessRights: [AccessRight.WebshopScanTickets],
                         })]])],

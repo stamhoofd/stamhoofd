@@ -113,7 +113,7 @@ function deleteItem() {
     emit('delete');
 }
 
-const labels = computed(() => props.cartItem.discounts.filter(d => !!d.cartLabel));
+const labels = computed(() => props.cartItem.discounts.filter(d => d.cartLabel.length > 0));
 
 // A webshop where everything is free is about the registration, not about payments: don't show a price of 0
 const showPrice = computed(() => !props.webshop.isAllFree || props.cartItem.getPriceWithoutDiscounts() !== 0);

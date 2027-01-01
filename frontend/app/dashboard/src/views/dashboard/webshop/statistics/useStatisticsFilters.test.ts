@@ -1,11 +1,11 @@
-import { PrivateWebshop, Product, WebshopPreview } from '@stamhoofd/structures';
+import { PrivateWebshop, Product, TranslatedString, WebshopPreview } from '@stamhoofd/structures';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { nextTick, shallowRef } from 'vue';
 import { useStatisticsFilters } from './useStatisticsFilters';
 
 test('[Regression] a change in the webshop does not replace a filter that is being edited', async () => {
-    const webshop = shallowRef<PrivateWebshop | null>(PrivateWebshop.create({ products: [Product.create({ name: 'Toegang' })] }));
+    const webshop = shallowRef<PrivateWebshop | null>(PrivateWebshop.create({ products: [Product.create({ name: TranslatedString.create('Toegang') })] }));
     let state!: ReturnType<typeof useStatisticsFilters>;
     render({
         setup() {
@@ -14,7 +14,7 @@ test('[Regression] a change in the webshop does not replace a filter that is bei
         },
     });
     const change = async (name: string) => {
-        webshop.value = PrivateWebshop.create({ products: [Product.create({ name })] });
+        webshop.value = PrivateWebshop.create({ products: [Product.create({ name: TranslatedString.create(name) })] });
         await nextTick();
     };
     const first = state.filters.value;

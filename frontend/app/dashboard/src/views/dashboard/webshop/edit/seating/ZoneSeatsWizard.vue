@@ -181,7 +181,7 @@ const zone = props.seatingPlan.masterplan!.zones.find(z => z.sectionId === props
 const existing = section.seatCount;
 /** In percents of the width of a seat */
 const seatGap = ref(zone.seatGap);
-const landmark = props.seatingPlan.masterplan!.elements.find(e => e.landmark && e.label);
+const landmark = props.seatingPlan.masterplan!.elements.find(e => e.landmark && e.label.length > 0);
 const step = defineModel<number>('step', { required: true });
 
 // -- Figure and number of seats
@@ -193,7 +193,7 @@ const upsideDown = computed(() => isUpsideDown(props.onlyNumbering ? zone : shap
 /** The seats go all the way around, so there is no left and right */
 const isCircle = computed(() => layout.figure === 'round-table' || (layout.figure === 'curved' && layout.curve >= 360));
 /** A table or circle has no front */
-const stageName = computed(() => isTable(layout.figure) || isCircle.value ? null : landmark?.label ?? $t('%aeI'));
+const stageName = computed(() => isTable(layout.figure) || isCircle.value ? null : landmark?.label.toString() ?? $t('%aeI'));
 
 /** Every row has the same length, so there is nothing to align */
 const isEven = computed(() => new Set(getCounts(layout)).size === 1);
@@ -402,7 +402,7 @@ const continueOptions = computed<DropdownOption<string | null>[]>(() => {
     const others = (props.onlyNumbering ? getNeighbours(props.seatingPlan, section) : props.seatingPlan.sections.filter(s => s.id !== props.sectionId && s.seatCount)).filter(s => !hasNoRowLabels(s.rows));
     return [
         { value: null, label: $t('%ahg') },
-        ...others.map(s => ({ value: s.id, label: $t('%ac0', { name: s.name || $t('%ahd') }), description: $t('Elke rij telt verder na dezelfde rij in die zone') })),
+        ...others.map(s => ({ value: s.id, label: $t('%ac0', { name: s.name.toString() || $t('%ahd') }), description: $t('Elke rij telt verder na dezelfde rij in die zone') })),
     ];
 });
 

@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file */
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
-import { Organization, Webshop } from '@stamhoofd/structures';
+import { Organization, TranslatedString, Webshop } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -50,14 +50,14 @@ function renderComponent(component: any, props: Record<string, unknown> = {}, sl
 test('OrganizationLogo uses the organization identity unless the webshop opts into its own logo', async () => {
     const organization = Organization.create({ name: 'Scouts Gent' });
     const webshop = Webshop.create({});
-    webshop.meta.name = 'Weekendwinkel';
+    webshop.meta.name = TranslatedString.create('Weekendwinkel');
     webshop.meta.useLogo = false;
 
     const result = renderComponent(OrganizationLogo, { organization, webshop });
     expect(document.querySelector('.organization-logo-text')?.textContent).toBe('Scouts Gent');
 
     const webshopWithLogo = Webshop.create({});
-    webshopWithLogo.meta.name = 'Weekendwinkel';
+    webshopWithLogo.meta.name = TranslatedString.create('Weekendwinkel');
     webshopWithLogo.meta.useLogo = true;
     await result.rerender({ organization, webshop: webshopWithLogo });
     expect(document.querySelector('.organization-logo-text')?.textContent).toBe('Weekendwinkel');

@@ -65,13 +65,13 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
                 Product.create({
-                    name: 'Drankje',
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 2_00_00 })],
+                    name: TranslatedString.create('Drankje'),
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 2_00_00 })],
                 }),
             ],
         });
@@ -123,10 +123,10 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
                     customerSettings: CustomerSettings.create({ email: CustomerFieldRequirement.Required, birthDay: CustomerFieldRequirement.Required }),
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -158,9 +158,9 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -208,10 +208,10 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
                     customerSettings: CustomerSettings.create({ email: CustomerFieldRequirement.Required, birthDay: CustomerFieldRequirement.Required }),
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -237,10 +237,10 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
                     customerSettings: CustomerSettings.create({ email: CustomerFieldRequirement.Required, birthDay: CustomerFieldRequirement.Required }),
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -266,9 +266,9 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -286,7 +286,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByTestId('open-orders-button').click();
         await page.getByTestId('table').waitFor();
 
@@ -359,9 +359,9 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -388,7 +388,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByTestId('open-orders-button').click();
         await page.getByTestId('table').waitFor();
 
@@ -422,9 +422,9 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -460,7 +460,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Productaanbod' }).click();
         await page.getByText('Product 1').first().click();
 
@@ -536,9 +536,9 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             name: `Participant mode ${WorkerData.id}`,
             ticketType: WebshopTicketType.Tickets,
             buildProducts: () => [
-                Product.create({ name: 'Volwassene', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 10_00_00 })] }),
-                Product.create({ name: 'Kind', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 5_00_00 })] }),
-                Product.create({ name: 'Drankkaart', type: ProductType.Voucher, prices: [ProductPrice.create({ price: 10_00_00 })] }),
+                Product.create({ name: TranslatedString.create('Volwassene'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 10_00_00 })] }),
+                Product.create({ name: TranslatedString.create('Kind'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 5_00_00 })] }),
+                Product.create({ name: TranslatedString.create('Drankkaart'), type: ProductType.Voucher, prices: [ProductPrice.create({ price: 10_00_00 })] }),
             ],
         });
 
@@ -552,7 +552,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
         const dashboard = new DashboardPage(page);
         await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
         await dashboard.openTab(DashboardTab.Webshops);
-        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
         await page.getByRole('heading', { name: 'Contactgegevens' }).click();
 
         const productRow = (name: string) => page.getByTestId('participant-product').filter({ hasText: name });
@@ -618,10 +618,10 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     type: ProductType.Ticket,
                     enableCustomer: true,
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });
@@ -671,7 +671,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
             buildProducts: () => [
                 Product.create({
-                    name: 'Deelname',
+                    name: TranslatedString.create('Deelname'),
                     type: ProductType.Ticket,
                     enableCustomer: true,
                     customerSettings: CustomerSettings.create({
@@ -685,7 +685,7 @@ test.describe('Webshop per-item customers @webshop-item-customer', () => {
                             })],
                         }),
                     }),
-                    prices: [ProductPrice.create({ name: 'Standaard', price: 5_00_00 })],
+                    prices: [ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 5_00_00 })],
                 }),
             ],
         });

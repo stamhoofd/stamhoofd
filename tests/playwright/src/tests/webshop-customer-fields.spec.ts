@@ -193,7 +193,7 @@ test.describe('Webshop customer fields (organization mode) @webshop-customer-fie
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
 
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         await new WebshopOrdersView(adminPage).addOrder({
             firstName: 'Jane',

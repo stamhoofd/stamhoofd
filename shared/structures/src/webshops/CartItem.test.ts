@@ -26,7 +26,7 @@ describe('Structure.CartItem', () => {
         'rejects injected seats for products without a seating plan (%i)',
         (price) => {
             const product = Product.create({
-                name: 'Ordinary product',
+                name: TranslatedString.create('Ordinary product'),
                 prices: [ProductPrice.create({ price: 10_00_00 })],
             });
             const item = CartItem.create({
@@ -50,7 +50,7 @@ describe('Structure.CartItem', () => {
             [0, true],
             [-1, true],
         ])('rejects amount %i (admin: %s)', (amount, admin) => {
-            const product = Product.create({ name: 'Product' });
+            const product = Product.create({ name: TranslatedString.create('Product') });
             const webshop = Webshop.create({ products: [product] });
             const item = CartItem.create({ product, productPrice: product.prices[0], amount });
 
@@ -60,7 +60,10 @@ describe('Structure.CartItem', () => {
         });
 
         it('sets a negative amount to 1 when the product can only be ordered once', () => {
-            const product = Product.create({ name: 'Product', allowMultiple: false });
+            const product = Product.create({
+                name: TranslatedString.create('Product'),
+                allowMultiple: false,
+            });
             const webshop = Webshop.create({ products: [product] });
             const item = CartItem.create({ product, productPrice: product.prices[0], amount: -10 });
 
@@ -69,7 +72,10 @@ describe('Structure.CartItem', () => {
         });
 
         it('sets a negative amount to 1 when the product collects a customer per item', () => {
-            const product = Product.create({ name: 'Ticket', enableCustomer: true });
+            const product = Product.create({
+                name: TranslatedString.create('Ticket'),
+                enableCustomer: true,
+            });
             const webshop = Webshop.create({ products: [product] });
             const item = CartItem.create({
                 product,
@@ -84,16 +90,16 @@ describe('Structure.CartItem', () => {
     });
 
     it('can contain multiple options for the same multiple choice menu', () => {
-        const optionA = Option.create({ name: 'A' });
-        const optionB = Option.create({ name: 'B' });
+        const optionA = Option.create({ name: TranslatedString.create('A') });
+        const optionB = Option.create({ name: TranslatedString.create('B') });
         const optionMenu = OptionMenu.create({
-            name: "Kies je extra's",
+            name: TranslatedString.create("Kies je extra's"),
             multipleChoice: true,
             options: [optionA, optionB],
         });
 
         const product = Product.create({
-            name: 'Test',
+            name: TranslatedString.create('Test'),
             optionMenus: [optionMenu],
         });
 
@@ -113,16 +119,16 @@ describe('Structure.CartItem', () => {
     });
 
     it('can not contain multiple options for the same multiple choice menu', () => {
-        const optionA = Option.create({ name: 'A' });
-        const optionB = Option.create({ name: 'B' });
+        const optionA = Option.create({ name: TranslatedString.create('A') });
+        const optionB = Option.create({ name: TranslatedString.create('B') });
         const optionMenu = OptionMenu.create({
-            name: "Kies je extra's",
+            name: TranslatedString.create("Kies je extra's"),
             multipleChoice: false,
             options: [optionA, optionB],
         });
 
         const product = Product.create({
-            name: 'Test',
+            name: TranslatedString.create('Test'),
             optionMenus: [optionMenu],
         });
 
@@ -150,10 +156,16 @@ describe('Structure.CartItem', () => {
         ])(
             'charges $expected (allowCustomPrice: $allowCustomPrice, customPriceIncludesExtraCosts: $customPriceIncludesExtraCosts)',
             ({ allowCustomPrice, customPriceIncludesExtraCosts, expected }) => {
-                const option = Option.create({ name: 'Drink', price: 3_00_00 });
-                const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+                const option = Option.create({
+                    name: TranslatedString.create('Drink'),
+                    price: 3_00_00,
+                });
+                const optionMenu = OptionMenu.create({
+                    name: TranslatedString.create('Extras'),
+                    options: [option],
+                });
                 const product = Product.create({
-                    name: 'Ticket',
+                    name: TranslatedString.create('Ticket'),
                     seatingPlanId: 'seating-plan',
                     optionMenus: [optionMenu],
                     prices: [
@@ -178,10 +190,16 @@ describe('Structure.CartItem', () => {
         );
 
         it('also drops negative extra costs', () => {
-            const option = Option.create({ name: 'No drink', price: -3_00_00 });
-            const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+            const option = Option.create({
+                name: TranslatedString.create('No drink'),
+                price: -3_00_00,
+            });
+            const optionMenu = OptionMenu.create({
+                name: TranslatedString.create('Extras'),
+                options: [option],
+            });
             const product = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 seatingPlanId: 'seating-plan',
                 optionMenus: [optionMenu],
                 prices: [
@@ -215,18 +233,27 @@ describe('Structure.CartItem', () => {
             linked = false,
             optionPrice = 10_00_00,
         }) {
-            const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+            const basePrice = ProductPrice.create({
+                name: TranslatedString.create('Regular'),
+                price: 20_00_00,
+            });
             const uitpasPrice = ProductPrice.create({
-                name: 'UiTPAS',
+                name: TranslatedString.create('UiTPAS'),
                 price: 4_00_00,
                 uitpasBaseProductPriceId: basePrice.id,
                 uitpasReducesExtraCosts: reduces,
                 uitpasExtraCostsDiscount: discount,
             });
-            const option = Option.create({ name: 'Dinner', price: optionPrice });
-            const optionMenu = OptionMenu.create({ name: 'Extras', options: [option] });
+            const option = Option.create({
+                name: TranslatedString.create('Dinner'),
+                price: optionPrice,
+            });
+            const optionMenu = OptionMenu.create({
+                name: TranslatedString.create('Extras'),
+                options: [option],
+            });
             const product = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 seatingPlanId: 'seating-plan',
                 optionMenus: [optionMenu],
                 prices: [basePrice, uitpasPrice],
@@ -407,13 +434,19 @@ describe('Structure.CartItem', () => {
     });
 
     describe('UiTPAS numbers', () => {
-        const basePrice = ProductPrice.create({ name: 'Regular', price: 20_00_00 });
+        const basePrice = ProductPrice.create({
+            name: TranslatedString.create('Regular'),
+            price: 20_00_00,
+        });
         const uitpasPrice = ProductPrice.create({
-            name: 'UiTPAS',
+            name: TranslatedString.create('UiTPAS'),
             price: 4_00_00,
             uitpasBaseProductPriceId: basePrice.id,
         });
-        const product = Product.create({ name: 'Play', prices: [basePrice, uitpasPrice] });
+        const product = Product.create({
+            name: TranslatedString.create('Play'),
+            prices: [basePrice, uitpasPrice],
+        });
 
         function createItem(uitpasNumbers: string[]) {
             return CartItem.create({
@@ -441,7 +474,7 @@ describe('Structure.CartItem', () => {
             cart.items[1].options = [
                 CartItemOption.create({
                     optionMenu: OptionMenu.create({ options: [] }),
-                    option: Option.create({ name: 'Different item' }),
+                    option: Option.create({ name: TranslatedString.create('Different item') }),
                 }),
             ];
 
@@ -459,9 +492,12 @@ describe('Structure.CartItem', () => {
     });
 
     it('rejects an option of a multiple choice menu that is chosen twice', () => {
-        const option = Option.create({ name: 'Voucher', price: -5_00_00 });
+        const option = Option.create({ name: TranslatedString.create('Voucher'), price: -5_00_00 });
         const optionMenu = OptionMenu.create({ multipleChoice: true, options: [option] });
-        const product = Product.create({ name: 'Play', optionMenus: [optionMenu] });
+        const product = Product.create({
+            name: TranslatedString.create('Play'),
+            optionMenus: [optionMenu],
+        });
         const webshop = Webshop.create({ products: [product] });
         const chosen = () => CartItemOption.create({ optionMenu, option });
         const createItem = (options: CartItemOption[]) =>
@@ -474,10 +510,13 @@ describe('Structure.CartItem', () => {
     });
 
     it('accepts the same option in a copied menu', () => {
-        const options = [Option.create({ name: 'Water' }), Option.create({ name: 'Cola' })];
+        const options = [
+            Option.create({ name: TranslatedString.create('Water') }),
+            Option.create({ name: TranslatedString.create('Cola') }),
+        ];
         // Copying a menu in the dashboard only changes the id of the menu
         const optionMenus = [OptionMenu.create({ options }), OptionMenu.create({ options })];
-        const product = Product.create({ name: 'Meal', optionMenus });
+        const product = Product.create({ name: TranslatedString.create('Meal'), optionMenus });
         const item = CartItem.create({
             product,
             productPrice: product.prices[0],
@@ -495,12 +534,12 @@ describe('Structure.CartItem', () => {
 
         function buildWebshop({ allowCustomPrice }: { allowCustomPrice: boolean }) {
             const productPrice = ProductPrice.create({
-                name: 'Support us',
+                name: TranslatedString.create('Support us'),
                 price: suggestedPrice,
                 allowCustomPrice,
             });
             const product = Product.create({
-                name: 'Donation',
+                name: TranslatedString.create('Donation'),
                 prices: [productPrice],
             });
             const webshop = Webshop.create({
@@ -625,7 +664,7 @@ describe('Structure.CartItem', () => {
     describe('per-item customer', () => {
         function buildWebshop(settings?: Partial<CustomerSettings>) {
             const product = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 enableCustomer: true,
                 customerSettings: settings ? CustomerSettings.create(settings) : null,
             });
@@ -748,7 +787,7 @@ describe('Structure.CartItem', () => {
         });
 
         it('clears the customer when the product does not collect one', () => {
-            const product = Product.create({ name: 'Ticket' });
+            const product = Product.create({ name: TranslatedString.create('Ticket') });
             const webshop = Webshop.create({ products: [product] });
             const item = buildCartItem(
                 product,
@@ -791,7 +830,7 @@ describe('Structure.CartItem', () => {
     describe('product snapshot with allowMultiple null', () => {
         function createItem(orderMode: WebshopOrderMode) {
             const product = Product.create({
-                name: 'Ticket',
+                name: TranslatedString.create('Ticket'),
                 allowMultiple: null,
                 prices: [ProductPrice.create({ price: 5_0000 })],
             });
@@ -825,9 +864,9 @@ describe('Structure.CartItem', () => {
             expect(product.allowMultiple).toBeNull();
 
             // The dashboard updates its webshop in place (deepSet), keeping the product instances
-            product.name = 'Nieuwe naam';
+            product.name = TranslatedString.create('Nieuwe naam');
             item.refresh(webshop);
-            expect(item.product.name).toBe('Nieuwe naam');
+            expect(item.product.name.toString()).toBe('Nieuwe naam');
             expect(item.product.allowMultiple).toBe(false);
         });
     });

@@ -1371,7 +1371,7 @@ test.describe('Payment accounts', () => {
                             })]])],
                         ]),
                     }));
-            await openWebshopPaymentMethods(page, webshop.meta.name);
+            await openWebshopPaymentMethods(page, webshop.meta.name.toString());
 
             const links = isFullAdmin ? 1 : 0;
             await expect(page.getByText('Breng je gegevens bij Stripe in orde')).toBeVisible();
@@ -1394,7 +1394,7 @@ test.describe('Payment accounts', () => {
     test('An account that is added from the payment methods of a webshop can be used without reloading', async ({ page }) => {
         const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
         await login(page, Permissions.create({ level: PermissionLevel.Full }));
-        await openWebshopPaymentMethods(page, webshop.meta.name);
+        await openWebshopPaymentMethods(page, webshop.meta.name.toString());
 
         const activate = page.locator('label').filter({ has: page.getByRole('heading', { name: 'Bancontact', exact: true }) }).getByRole('button', { name: 'Activeren' });
         await activate.click();
@@ -1411,7 +1411,7 @@ test.describe('Payment accounts', () => {
         }
         const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
         await login(page, Permissions.create({ level: PermissionLevel.Full }));
-        await openWebshopPaymentMethods(page, webshop.meta.name);
+        await openWebshopPaymentMethods(page, webshop.meta.name.toString());
 
         const dropdown = page.getByRole('button', { name: /^Betaalaccount: / });
         await expect(dropdown).not.toHaveText('Geen');
@@ -1436,7 +1436,7 @@ test.describe('Payment accounts', () => {
         await webshop.save();
         await page.route('**/stripe/accounts', route => route.fulfill({ status: 500, body: '' }));
         await login(page, Permissions.create({ level: PermissionLevel.Full }));
-        await openWebshopPaymentMethods(page, webshop.meta.name);
+        await openWebshopPaymentMethods(page, webshop.meta.name.toString());
 
         await page.locator('label').filter({ has: page.getByRole('heading', { name: 'Betalingen ter plaatse' }) }).locator('.checkbox').click();
         await page.getByRole('button', { name: 'Opslaan' }).click();

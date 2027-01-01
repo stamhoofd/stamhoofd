@@ -14,6 +14,7 @@ import {
     ProductPrice,
     ProductType,
     TransferSettings,
+    TranslatedString,
     WebshopMetaData,
     WebshopPrivateMetaData,
     WebshopTicketType,
@@ -49,7 +50,7 @@ describe('PlaceOrderEndpoint performance', () => {
 
         // Limited stock, so the orders update it in the shared queue of the webshop
         ticket = ProductStruct.create({
-            name: 'Ticket',
+            name: TranslatedString.create('Ticket'),
             type: ProductType.Ticket,
             stock: 1000,
             prices: [ProductPrice.create({ price: 15_0000 })],

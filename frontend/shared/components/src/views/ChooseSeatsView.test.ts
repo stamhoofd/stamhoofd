@@ -1,5 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
-import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductsSelector, ProductType, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, SeatMarkings, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
+import { AdministrationFeeSettings, CartItem, CartReservedSeat, Checkout, Discount, PaymentConfiguration, Product, ProductDiscount, ProductDiscountSettings, ProductPrice, ProductSelector, ProductType, ProductsSelector, SeatMarkings, SeatingMasterplan, SeatingMasterplanElement, SeatingMasterplanElementType, SeatingMasterplanLabelVisibility, SeatingMasterplanZone, SeatingPlan, SeatingPlanCategory, SeatingPlanRow, SeatingPlanSeat, SeatingPlanSection, TranslatedString, UitpasEventResponse, UitpasNumberAndPrice, Webshop, WebshopMetaData, WebshopOrderMode } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -19,12 +19,12 @@ const section = SeatingPlanSection.create({
         ],
     })],
 });
-const standard = SeatingPlanCategory.create({ id: 'standard', name: 'Standaard' });
-const comfort = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00 });
-const crew = SeatingPlanCategory.create({ id: 'crew', name: 'Medewerkers', price: 1_00_00, adminOnly: true });
-const uitpasBasePrice = ProductPrice.create({ name: 'Basistarief', price: 20_00_00 });
-const uitpasPrice = ProductPrice.create({ name: 'Kansentarief', price: 4_00_00, uitpasBaseProductPriceId: uitpasBasePrice.id, uitpasReducesExtraCosts: true });
-const unused = SeatingPlanCategory.create({ id: 'unused', name: 'Balkon', price: 3_00_00 });
+const standard = SeatingPlanCategory.create({ id: 'standard', name: TranslatedString.create('Standaard') });
+const comfort = SeatingPlanCategory.create({ id: 'comfort', name: TranslatedString.create('Comfort'), price: 8_00_00 });
+const crew = SeatingPlanCategory.create({ id: 'crew', name: TranslatedString.create('Medewerkers'), price: 1_00_00, adminOnly: true });
+const uitpasBasePrice = ProductPrice.create({ name: TranslatedString.create('Basistarief'), price: 20_00_00 });
+const uitpasPrice = ProductPrice.create({ name: TranslatedString.create('Kansentarief'), price: 4_00_00, uitpasBaseProductPriceId: uitpasBasePrice.id, uitpasReducesExtraCosts: true });
+const unused = SeatingPlanCategory.create({ id: 'unused', name: TranslatedString.create('Balkon'), price: 3_00_00 });
 
 function seat(label: string) {
     return CartReservedSeat.create({ section: section.id, row: 'A', seat: label });
@@ -42,7 +42,7 @@ function renderView({ seats = [], admin = false, price = ProductPrice.create({ p
     uitpasRequest?: () => Promise<{ data: { prices: number[] } }>;
 } = {}) {
     const seatingPlan = SeatingPlan.create({ sections: [section], categories, ...plan });
-    const product = Product.create({ name: 'Zaterdag', type: ProductType.Ticket, prices: uitpasRequest ? [uitpasBasePrice, price] : [price], seatingPlanId: seatingPlan.id, uitpasEvent: uitpasRequest ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Zaterdag' }) : null });
+    const product = Product.create({ name: TranslatedString.create('Zaterdag'), type: ProductType.Ticket, prices: uitpasRequest ? [uitpasBasePrice, price] : [price], seatingPlanId: seatingPlan.id, uitpasEvent: uitpasRequest ? UitpasEventResponse.create({ url: 'https://example.com/event', name: 'Zaterdag' }) : null });
     const defaultDiscounts = discount
         ? [Discount.create({
                 productDiscounts: [ProductDiscountSettings.create({
@@ -180,7 +180,7 @@ test('nothing is saved when the request for the social tariff is aborted', async
 });
 
 test('the plan and the legend use the chosen color, with a readable number on a selected seat', () => {
-    const chosen = SeatingPlanCategory.create({ id: 'comfort', name: 'Comfort', price: 8_00_00, color: '#FFE600' });
+    const chosen = SeatingPlanCategory.create({ id: 'comfort', name: TranslatedString.create('Comfort'), price: 8_00_00, color: '#FFE600' });
     const { container } = renderView({ seats: [seat('1'), seat('2')], categories: [standard, chosen] });
 
     const dots = container.querySelectorAll<HTMLElement>('[data-testid="seat-category-legend"] .color');
@@ -195,7 +195,7 @@ test('the plan and the legend use the chosen color, with a readable number on a 
 function createMasterplan() {
     return SeatingMasterplan.create({
         zones: [SeatingMasterplanZone.create({ sectionId: section.id, width: 150, height: 60 })],
-        elements: [SeatingMasterplanElement.create({ y: -120, width: 150, height: 40, label: 'Podium', landmark: true })],
+        elements: [SeatingMasterplanElement.create({ y: -120, width: 150, height: 40, label: TranslatedString.create('Podium'), landmark: true })],
     });
 }
 
@@ -218,10 +218,10 @@ test.each([
     ['has a lot of space between its seats', { width: 30 * 30, height: 6 * 40, seatGap: 60 }],
 ])('the seats are large enough to choose after a click on a zone that %s', async (_, size) => {
     const large = SeatingPlanSection.create({
-        name: 'Parterre',
+        name: TranslatedString.create('Parterre'),
         rows: Array.from({ length: 6 }, (_, row) => SeatingPlanRow.create({ label: String(row + 1), seats: Array.from({ length: 30 }, (_, i) => SeatingPlanSeat.create({ label: String(i + 1), category: 'standard' })) })),
     });
-    const balcony = SeatingPlanSection.create({ ...section, id: 'balcony', name: 'Balkon' });
+    const balcony = SeatingPlanSection.create({ ...section, id: 'balcony', name: TranslatedString.create('Balkon') });
     const masterplan = SeatingMasterplan.create({ zones: [SeatingMasterplanZone.create({ sectionId: large.id, ...size }), SeatingMasterplanZone.create({ sectionId: balcony.id, y: -200, width: 90, height: 30 })] });
     const { cartItem, container } = renderView({ plan: { sections: [large, balcony], masterplan } });
     const canvas = container.querySelector('canvas')!;
@@ -241,7 +241,7 @@ test('a text for after zooming in is not in the overview, even when that already
         opacities.set(text, this.globalAlpha);
     });
     const masterplan = createMasterplan();
-    masterplan.elements.push(SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Text, label: 'Garderobe', y: -70, width: 60, height: 14, fixed: true, labelVisibility: SeatingMasterplanLabelVisibility.ZoomedIn }));
+    masterplan.elements.push(SeatingMasterplanElement.create({ type: SeatingMasterplanElementType.Text, label: TranslatedString.create('Garderobe'), y: -70, width: 60, height: 14, fixed: true, labelVisibility: SeatingMasterplanLabelVisibility.ZoomedIn }));
     const { container } = renderView({ plan: { masterplan } });
     await expect.poll(() => opacities.get('1')).toBe(1);
     expect(opacities.get('Garderobe')).toBe(0);
@@ -363,7 +363,7 @@ test('someone who chooses an accessible seat confirms it once for each kind, and
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
     const chooseAll = async (masterplan: SeatingMasterplan | null) => {
         confirm.mockClear();
-        const { container, cartItem } = renderView({ plan: { sections: [accessible], masterplan, wheelchairPolicy: 'With one companion' } });
+        const { container, cartItem } = renderView({ plan: { sections: [accessible], masterplan, wheelchairPolicy: TranslatedString.create('With one companion') } });
         (container.querySelector('[data-testid="seat-list-button"]') as HTMLButtonElement | null)?.click();
         await vi.waitFor(() => expect(container.querySelectorAll('[data-testid="seat-button"]').length).toBe(3));
         for (const [index, button] of [...container.querySelectorAll<HTMLElement>('[data-testid="seat-button"]')].entries()) {

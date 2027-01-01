@@ -1,17 +1,16 @@
 <template>
     <div class="product-location-input">
-        <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%T2`)">
-            <input v-model="name" class="input" :placeholder="$t(`%U5`)">
-        </STInputBox>
+        <TInput v-model="name" error-fields="name" :error-box="errors.errorBox" :title="$t(`%T2`)" :placeholder="$t(`%U5`)" />
         <AddressInput v-model="address" :validator="validator" :required="false" :title="$t(`%U6`)" />
     </div>
 </template>
 
 <script lang="ts" setup>
+import { TranslatedString } from '@stamhoofd/structures';
+import TInput from '@stamhoofd/components/inputs/TInput.vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
-import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useValidation } from '@stamhoofd/components/errors/useValidation.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
@@ -29,8 +28,8 @@ const model = defineModel<ProductLocation | null>({ default: null });
 useValidation(errors.validator, () => isValid());
 
 const name = computed({
-    get: () => model.value?.name ?? '',
-    set: (name: string) => {
+    get: () => model.value?.name ?? TranslatedString.create(),
+    set: (name: TranslatedString) => {
         if (model.value) {
             model.value = model.value.patch({ name });
         }
@@ -48,7 +47,7 @@ const address = computed({
 
 async function isValid(): Promise<boolean> {
     await Promise.resolve();
-    if (name.value.length < 2) {
+    if (!name.value.hasMinimumLength(2)) {
         errors.errorBox = new ErrorBox(new SimpleError({
             code: 'invalid_field',
             field: 'name',

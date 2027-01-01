@@ -115,7 +115,7 @@ test.describe('Webshop statistics offline', () => {
             await dashboard.openTab(DashboardTab.Webshops);
 
             await page.getByTestId('webshop-menu-item')
-                .filter({ hasText: webshop.meta.name })
+                .filter({ hasText: webshop.meta.name.toString() })
                 .click();
 
             await page.getByTestId('open-statistics-button').click();

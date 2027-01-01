@@ -44,6 +44,7 @@ import { Discount } from './Discount.js';
 import { TransferSettings } from './TransferSettings.js';
 import { WebshopField } from './WebshopField.js';
 import { Multilingual } from './Multilingual.js';
+import { TranslatedString } from '../TranslatedString.js';
 
 export enum WebshopLayout {
     Default = 'Default',
@@ -263,10 +264,12 @@ export abstract class CheckoutMethod extends AutoEncoder {
     abstract type: CheckoutMethodType;
 
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
-    description = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    description = TranslatedString.create();
 
     @field({ decoder: WebshopTimeSlots })
     timeSlots: WebshopTimeSlots = WebshopTimeSlots.create({});
@@ -575,10 +578,12 @@ export class WebshopCrowdfunding extends AutoEncoder {
 
 export class WebshopMetaData extends AutoEncoder {
     @field({ decoder: StringDecoder })
-    name = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    name = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
-    title = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    title = TranslatedString.create();
 
     @field({ decoder: StringDecoder })
     @field({
@@ -866,7 +871,8 @@ export class WebshopMetaData extends AutoEncoder {
      * Empty = the default title, which depends on what the webshop sells (e.g. 'Tickets').
      */
     @field({ decoder: StringDecoder, version: 425 })
-    orderTitle = '';
+    @field(TranslatedString.field({ ...NextVersion }))
+    orderTitle = TranslatedString.create();
 
     @field({ decoder: new EnumDecoder(DarkMode), version: 182 })
     darkMode = DarkMode.Off;

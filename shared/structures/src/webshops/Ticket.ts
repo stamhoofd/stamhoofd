@@ -111,7 +111,7 @@ export class TicketPublic extends Ticket {
         if (!this.isSingle) {
             return $t('%2K');
         }
-        return this.items[0].product.name;
+        return this.items[0].product.name.toString();
     }
 
     getChangedSeatString(webshop: Webshop | WebshopPreview, isCustomer: boolean) {
@@ -190,7 +190,7 @@ export class TicketPublic extends Ticket {
 
         const item = this.items[0];
         const nameField = item.fieldAnswers.findIndex((a) =>
-            a.field.name.toLowerCase().includes('naam'),
+            a.field.name.values.some((name) => name.toLowerCase().includes('naam')),
         );
         if (nameField !== -1) {
             return item.fieldAnswers[nameField].answer;
@@ -205,7 +205,10 @@ export class TicketPublic extends Ticket {
     static sort(a: TicketPublic, b: TicketPublic) {
         return Sorter.stack(
             Sorter.byNumberValue(a.items.length, b.items.length),
-            Sorter.byStringValue(a.items[0]?.product?.name ?? '', b.items[0]?.product?.name ?? ''),
+            Sorter.byStringValue(
+                a.items[0]?.product?.name.toString() ?? '',
+                b.items[0]?.product?.name.toString() ?? '',
+            ),
             Sorter.byStringValue(a.items[0]?.id ?? '', b.items[0]?.id ?? ''), // group same options and items
             -1 * Sorter.byNumberValue(a.index, b.index),
         );

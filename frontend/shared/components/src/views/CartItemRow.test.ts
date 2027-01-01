@@ -45,7 +45,7 @@ test('lists the answers of a participant in the order of the questions', async (
     const swimming = RecordSettings.create({ name: TranslatedString.create('Zwemniveau'), type: RecordType.ChooseOne, choices: [choice] });
     const allergies = RecordSettings.create({ name: TranslatedString.create('Allergieën'), type: RecordType.Textarea, required: false });
     const product = Product.create({
-        name: 'Sportkamp',
+        name: TranslatedString.create('Sportkamp'),
         enableCustomer: true,
         customerSettings: CustomerSettings.create({ recordCategory: RecordCategory.create({ name: TranslatedString.create('Extra vragen'), records: [swimming, allergies] }) }),
     });
@@ -70,25 +70,25 @@ test('lists the answers of a participant in the order of the questions', async (
 });
 
 test('hides the price of an item in a webshop where everything is free', () => {
-    const screen = renderFirstItem([Product.create({ name: 'Inschrijving', prices: [ProductPrice.create({ price: 0 })] })]);
+    const screen = renderFirstItem([Product.create({ name: TranslatedString.create('Inschrijving'), prices: [ProductPrice.create({ price: 0 })] })]);
     expect(screen.container.querySelector('.price')).toBeNull();
 });
 
 test('shows the price of a free item when the webshop also sells paid items', () => {
     const screen = renderFirstItem([
-        Product.create({ name: 'Inschrijving', prices: [ProductPrice.create({ price: 0 })] }),
-        Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] }),
+        Product.create({ name: TranslatedString.create('Inschrijving'), prices: [ProductPrice.create({ price: 0 })] }),
+        Product.create({ name: TranslatedString.create('T-shirt'), prices: [ProductPrice.create({ price: 1500 })] }),
     ]);
     expect(screen.container.querySelector('.price')).not.toBeNull();
 });
 
 test('shows the price of a paid item', () => {
-    const screen = renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })]);
+    const screen = renderFirstItem([Product.create({ name: TranslatedString.create('T-shirt'), prices: [ProductPrice.create({ price: 1500 })] })]);
     expect(screen.container.querySelector('.price')?.textContent).toContain('15');
 });
 
 function renderEditableItem() {
-    return renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })], { editable: true });
+    return renderFirstItem([Product.create({ name: TranslatedString.create('T-shirt'), prices: [ProductPrice.create({ price: 1500 })] })], { editable: true });
 }
 
 // $t is only available once the tests run
@@ -136,7 +136,7 @@ test('the stepper of an editable item changes the amount without editing the ite
 });
 
 test('an item that is not editable has no buttons', async () => {
-    const screen = renderFirstItem([Product.create({ name: 'T-shirt', prices: [ProductPrice.create({ price: 1500 })] })]);
+    const screen = renderFirstItem([Product.create({ name: TranslatedString.create('T-shirt'), prices: [ProductPrice.create({ price: 1500 })] })]);
 
     expect(screen.container.querySelector('button')).toBeNull();
     await userEvent.click(screen.container.querySelector('h3')!);

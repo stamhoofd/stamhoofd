@@ -16,7 +16,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, TranslatedString, UserWithMembers, WebshopPreview, WebshopTakeoutMethod } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -552,7 +552,7 @@ test.each([
     const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id });
     order.data.customer.firstName = 'Lotte';
     order.data.customer.lastName = 'Voorbeeld';
-    order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: 'Lokaal De Kring', address: Address.createDefault(Country.Belgium) });
+    order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: TranslatedString.create('Lokaal De Kring'), address: Address.createDefault(Country.Belgium) });
     const dismiss = vi.fn().mockResolvedValue(undefined);
     const view = render(sheet, {
         props: { order, webshopManager: manager },

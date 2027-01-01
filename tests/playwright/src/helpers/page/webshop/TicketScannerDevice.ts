@@ -81,7 +81,7 @@ export class TicketScannerDevice {
         await this.page.goto(dashboard.getOrganizationDashboardUrl(this.organization.uri));
         await dashboard.openTab(DashboardTab.Webshops);
         await this.page.getByTestId('webshop-menu-item')
-            .filter({ hasText: this.webshop.meta.name })
+            .filter({ hasText: this.webshop.meta.name.toString() })
             .click();
         await this.page.getByTestId('scan-tickets-button').click();
     }

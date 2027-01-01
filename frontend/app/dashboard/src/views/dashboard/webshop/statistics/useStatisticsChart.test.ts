@@ -1,4 +1,4 @@
-import { Cart, CartItem, CartItemPrice, OrderData, PrivateOrderWithTickets, Product, ProductPrice, ProductType, TicketPrivate } from '@stamhoofd/structures';
+import { Cart, CartItem, CartItemPrice, OrderData, PrivateOrderWithTickets, Product, ProductPrice, ProductType, TicketPrivate, TranslatedString } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test } from 'vitest';
 import { computed, ref, shallowRef } from 'vue';
@@ -13,7 +13,7 @@ function at(day: number, hour = 12) {
     return Formatter.luxon(new Date(`2027-01-${String(day).padStart(2, '0')}T12:00:00Z`)).set({ hour, minute: 0 }).toJSDate();
 }
 
-const show = Product.create({ name: 'Voorstelling', type: ProductType.Ticket, prices: [ProductPrice.create({ price: 10_0000 })] });
+const show = Product.create({ name: TranslatedString.create('Voorstelling'), type: ProductType.Ticket, prices: [ProductPrice.create({ price: 10_0000 })] });
 
 /** An order of € 10 with one ticket. */
 function createOrder(createdAt: Date, scannedAt: Date | null = null) {

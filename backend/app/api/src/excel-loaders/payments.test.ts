@@ -36,17 +36,17 @@ function createOrderData(
 ) {
     const productPrice = ProductPrice.create({
         id: 'large',
-        name: 'Groot',
+        name: TranslatedString.create('Groot'),
         price: 3500,
     });
     const otherProductPrice = ProductPrice.create({
         id: 'small',
-        name: 'Klein',
+        name: TranslatedString.create('Klein'),
         price: 2500,
     });
     const product = Product.create({
         id: 'coffee',
-        name: 'Koffie',
+        name: TranslatedString.create('Koffie'),
         prices: [productPrice, otherProductPrice],
     });
     const cartItem = CartItem.create({

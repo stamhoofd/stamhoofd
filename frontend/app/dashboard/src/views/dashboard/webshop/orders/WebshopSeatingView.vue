@@ -267,7 +267,7 @@ function chooseProduct(event: MouseEvent) {
     const contextMenu = new ContextMenu([
         availableProducts.value.map((product) => {
             return new ContextMenuItem({
-                name: product.name,
+                name: product.name.toString(),
                 action: () => {
                     selectedProductId.value = product.id;
                     return true;

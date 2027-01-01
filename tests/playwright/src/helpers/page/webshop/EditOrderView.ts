@@ -52,7 +52,7 @@ export class EditOrderView {
     async addProduct({ product, amount }: { product: Product; amount: number }) {
         await this.page.getByTestId('add-product-button').click();
 
-        await this.page.getByTestId('product-box').filter({ hasText: product.name }).click();
+        await this.page.getByTestId('product-box').filter({ hasText: product.name.toString() }).click();
 
         const amountInput = this.page.getByTestId('amount-number-input').locator('input');
         await amountInput.fill(amount.toString());

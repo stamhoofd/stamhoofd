@@ -84,9 +84,9 @@ function duplicate() {
     // while name is in use
     // Remove and get number at end of duplicated product, default to 1
     let counter = 0;
-    while (props.webshop.products.find(p => p.name === duplicatedProduct.name) && counter < 100) {
+    while (props.webshop.products.find(p => p.name.toString() === duplicatedProduct.name.toString()) && counter < 100) {
         const endNumber = parseInt(duplicatedProduct.name.match(/\d+$/)?.[0] ?? '1');
-        duplicatedProduct.name = duplicatedProduct.name.replace(/\d+$/, '') + (endNumber + 1);
+        duplicatedProduct.name = duplicatedProduct.name.withoutEmptyLanguages().map(name => name.replace(/\d+$/, '') + (endNumber + 1));
         counter++;
     }
 
@@ -107,7 +107,7 @@ function duplicate() {
 
 async function doDelete() {
     if (!(await CenteredMessage.confirm({
-        title: props.product.name ? $t('%Zn2', { name: props.product.name }) : $t('Dit artikel verwijderen?'),
+        title: props.product.name.length ? $t('%Zn2', { name: props.product.name }) : $t('Dit artikel verwijderen?'),
         confirmText: $t('%CJ'),
         description: $t('%Zm6'),
         availabilityDelay: 2_000,
@@ -178,7 +178,7 @@ function showContextMenuAt(position: { clickEvent?: TouchEvent | MouseEvent; but
                                         return [];
                                     }
                                     return [new ContextMenuItem({
-                                        name: c.name,
+                                        name: c.name.toString(),
                                         action: () => {
                                             const categoryPatch = Category.patch({
                                                 id: c.id,

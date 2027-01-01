@@ -455,7 +455,7 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
                     if (!item) {
                         return '';
                     }
-                    return item.product.name;
+                    return item.product.name.toString();
                 },
                 format: (stat) => {
                     if (!stat) {

@@ -58,7 +58,7 @@ export const OrderLogger = new ModelLogger(Order, {
                 'w',
                 AuditLogReplacement.create({
                     id: options.data.webshop.id,
-                    value: options.data.webshop.meta.name,
+                    value: options.data.webshop.meta.name.toString(),
                     type: AuditLogReplacementType.Webshop,
                 }),
             ],

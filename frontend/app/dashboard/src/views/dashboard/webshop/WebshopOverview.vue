@@ -584,7 +584,7 @@ defineRoute({
         description: $t('%a2H'),
         resource: {
             id: props.preview.id,
-            name: props.preview.meta.name,
+            name: props.preview.meta.name.toString(),
             type: PermissionsResourceType.Webshops,
         },
         configurableAccessRights: props.preview.hasTickets ? [AccessRight.WebshopScanTickets] : [],
@@ -699,7 +699,7 @@ function reload() {
 const auth = useAuth();
 const isOpen = computed(() => !webshopManager.value.preview.isClosed());
 const isArchive = computed(() => webshopManager.value.preview.meta.status === WebshopStatus.Archived);
-const title = computed(() => props.preview.meta.name);
+const title = computed(() => props.preview.meta.name.toString());
 const webshopUrl = computed(() => props.preview.getUrl(organization.value!));
 const webshopQrCodeUrl = computed(() => {
     const link = `https://${webshopUrl.value}`;
@@ -953,7 +953,7 @@ const todoList = computed(() => {
             done: webshopManager.value.preview.meta.description.text.length > 0
                 || !!webshopManager.value.preview.meta.useLogo
                 || !!webshopManager.value.preview.meta.color
-                || !!webshopManager.value.preview.meta.title,
+                || webshopManager.value.preview.meta.title.length > 0,
         });
     }
 

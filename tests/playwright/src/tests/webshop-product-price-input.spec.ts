@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Permissions, Product, ProductPrice, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Permissions, Product, ProductPrice, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
@@ -23,7 +23,7 @@ async function createWebshop(page: Page, prices: { name: string; price: ProductP
     const { webshop } = await TestWebshops.create({
         organization,
         name: `Prices ${key}`,
-        buildProducts: () => prices.map(({ name, price }) => Product.create({ name, prices: [price] })),
+        buildProducts: () => prices.map(({ name, price }) => Product.create({ name: TranslatedString.create(name), prices: [price] })),
     });
     webshop.meta.defaultDiscounts = discounts;
     await webshop.save();
@@ -40,7 +40,7 @@ async function openSettings(page: Page, { organization, webshop }: { organizatio
     const dashboard = new DashboardPage(page);
     await dashboard.openOrganizationDashboard({ organizationUri: organization.uri });
     await dashboard.openTab(DashboardTab.Webshops);
-    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
+    await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name.toString() }).click();
     await page.getByRole('heading', { name, exact: true }).click();
 }
 

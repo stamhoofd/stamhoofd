@@ -18,7 +18,7 @@
                 <STDefinitionListItem v-if="order.data.customer.gender !== Gender.Other" :label="$t('%Zd4')" :value="getGenderName(order.data.customer.gender)" />
                 <STDefinitionListItem v-if="!order.data.address" :label="$t('%Cn')" :value="order.data.customer.address?.toString()" copyable />
                 <STDefinitionListItem v-if="webshop && order.consumerLanguage !== webshop.meta.getFixedLanguage(organization?.language ?? null)" :label="$t('%14T')" :value="LanguageHelper.getName(order.consumerLanguage)" />
-                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name" :value="a.answer" :placeholder="$t('%1CJ')" />
+                <STDefinitionListItem v-for="a in order.data.fieldAnswers" :key="a.field.id" layout="stacked" :label="a.field.name.toString()" :value="a.answer" :placeholder="$t('%1CJ')" />
             </STDefinitionList>
 
             <!-- Questions about the customer belong to the customer details: no separate title -->

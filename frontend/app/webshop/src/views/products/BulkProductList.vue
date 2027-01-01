@@ -33,14 +33,14 @@
                                         <Radio :model-value="getSelectedPriceId(product)" :value="price.id" :name="product.id + '-price'" :disabled="!canOrderProduct(product)" @update:model-value="selectPrice(product, price)" />
                                     </template>
                                     <h4 class="style-title-list">
-                                        {{ price.name || $t('%CL') }}
+                                        {{ price.name.fallback($t('%CL')) }}
                                     </h4>
                                     <p class="style-description-small">
                                         {{ formatPriceName(price) }}
                                     </p>
                                     <PriceInputBox v-if="price.allowCustomPrice && getAmount(product, price) > 0" :model-value="getCustomPrice(product, price)" class="max custom-price-box" :min="ProductPrice.customPriceMinimum" :max="ProductPrice.customPriceMaximum" :validator="null" data-testid="custom-price-input" @update:model-value="setCustomPrice(product, price, $event)" />
                                     <template v-if="webshop.allowsMultiple(product)" #right>
-                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, price) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name + ' ' + (price.name || $t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="focusedAmountKey = null" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
+                                        <input class="amount-input" type="text" inputmode="numeric" :value="getAmount(product, price) || ''" placeholder="0" :aria-label="$t('%aMv', { product: product.name + ' ' + price.name.fallback($t('%CL')) })" data-testid="bulk-amount" @focus="focusedAmountKey = amountKey(product, price)" @blur="focusedAmountKey = null" @change="onAmountInput(product, price, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
                                         <StepperInput :model-value="getAmount(product, price)" :min="0" :max="getMaximum(product, price)" data-testid="bulk-stepper" @update:model-value="setAmount(product, price, $event)" />
                                     </template>
                                 </STListItem>

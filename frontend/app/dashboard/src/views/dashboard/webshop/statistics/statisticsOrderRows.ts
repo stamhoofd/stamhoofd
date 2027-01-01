@@ -62,7 +62,7 @@ export function getCheckoutMoments(orders: PrivateOrderWithTickets[], scope: Ite
         if (timeSlot) {
             slots.set(id, timeSlot);
         }
-        const name = checkoutMethod.type === CheckoutMethodType.Delivery || !checkoutMethod.name ? checkoutMethod.typeName : checkoutMethod.name;
+        const name = checkoutMethod.type === CheckoutMethodType.Delivery ? checkoutMethod.typeName : checkoutMethod.name.fallback(checkoutMethod.typeName);
         return {
             id,
             name: timeSlot ? [...(days.length > 1 ? [Formatter.capitalizeFirstLetter(Formatter.dateWithDay(timeSlot.date, false))] : []), timeSlot.timeRangeString()].join(', ') : name,

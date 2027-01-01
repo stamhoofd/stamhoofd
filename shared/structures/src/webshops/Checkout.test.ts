@@ -225,7 +225,7 @@ describe('Checkout customer questions', () => {
 describe('Checkout contact person from a cart item', () => {
     function createParticipantItem(customer: Customer, settings: Partial<CustomerSettings> = {}) {
         const product = Product.create({
-            name: 'Deelname',
+            name: TranslatedString.create('Deelname'),
             enableCustomer: true,
             customerSettings: CustomerSettings.create(settings),
         });
@@ -620,7 +620,7 @@ describe('Checkout.withGroupedItems', () => {
 
     it('combines the units of a product, keeping their seats and UiTPAS numbers in order', () => {
         const product = Product.create({
-            name: 'Voorstelling',
+            name: TranslatedString.create('Voorstelling'),
             prices: [ProductPrice.create({ price: 10_0000 })],
         });
         const webshop = Webshop.create({ products: [product] });
@@ -649,7 +649,7 @@ describe('Checkout.withGroupedItems', () => {
 
     it('keeps the same total price, also with a discount for buying several', () => {
         const product = Product.create({
-            name: 'Spaghetti',
+            name: TranslatedString.create('Spaghetti'),
             prices: [
                 ProductPrice.create({ price: 10_0000, discountPrice: 8_0000, discountAmount: 2 }),
             ],
@@ -667,7 +667,7 @@ describe('Checkout.withGroupedItems', () => {
 
     it('keeps units with a different chosen price apart', () => {
         const price = ProductPrice.create({ price: 10_0000, allowCustomPrice: true });
-        const product = Product.create({ name: 'Steun', prices: [price] });
+        const product = Product.create({ name: TranslatedString.create('Steun'), prices: [price] });
         const webshop = Webshop.create({ products: [product] });
         const checkout = Checkout.create({
             cart: Cart.create({

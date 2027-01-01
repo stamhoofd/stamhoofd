@@ -76,7 +76,7 @@ function integerStyle() {
 }
 
 function cartItemGroupingString(item: CartItem) {
-    let name = item.product.name;
+    let name = item.product.name.toString();
 
     if (item.product.prices.length > 1) {
         name += ' - ' + item.productPrice.name;
@@ -151,7 +151,7 @@ function getCheckoutTypeString(order: PrivateOrder): string {
 
 function getCheckoutAddressString(order: PrivateOrder): string {
     if (order.data.checkoutMethod?.type === CheckoutMethodType.Takeout || order.data.checkoutMethod?.type === CheckoutMethodType.OnSite) {
-        return order.data.checkoutMethod.name;
+        return order.data.checkoutMethod.name.toString();
     }
     if (order.data.checkoutMethod?.type === CheckoutMethodType.Delivery) {
         return order.data.address?.toString() ?? '??';
@@ -289,7 +289,7 @@ function getAnswerGroups<R>(webshop: Webshop, orders: PrivateOrder[], getOrder: 
 
             groups.push(singleColumnGroup<R>({
                 id: `fieldAnswers.${fieldId}`,
-                name: answer.field.name,
+                name: answer.field.name.toString(),
                 category: columnCategories.questions,
                 getValue: row => ({
                     value: getOrder(row).data.fieldAnswers.find(a => a.field.id === fieldId)?.answer ?? '',
@@ -350,11 +350,11 @@ function getCartItemOptionGroups(webshop: Webshop, orders: PrivateOrder[]): Sele
         }
 
         for (const menu of product.optionMenus) {
-            addName(menu.name);
+            addName(menu.name.toString());
         }
 
         for (const field of product.customFields) {
-            addName(field.name);
+            addName(field.name.toString());
         }
     };
 
@@ -382,7 +382,7 @@ function getCartItemOptionValue(item: CartItem, slug: string): string {
 
     // Product price choice
     if (item.product.prices.length > 1 && Formatter.slug($t('%x8')) === slug) {
-        value = item.productPrice.name;
+        value = item.productPrice.name.toString();
     }
 
     // Ticket date/time
@@ -393,7 +393,7 @@ function getCartItemOptionValue(item: CartItem, slug: string): string {
     // Option menu's
     for (const option of item.options) {
         if (Formatter.slug(option.optionMenu.name) === slug) {
-            value = value ? (value + ', ' + option.option.name) : option.option.name;
+            value = value ? (value + ', ' + option.option.name) : option.option.name.toString();
         }
     }
 
@@ -568,7 +568,7 @@ function getOrderLinesSheet(webshop: Webshop, orders: PrivateOrder[]): Selectabl
                 id: 'product',
                 name: $t('%Sc'),
                 category: columnCategories.item,
-                getValue: row => ({ value: row.item.product.name }),
+                getValue: row => ({ value: row.item.product.name.toString() }),
             }),
             singleColumnGroup<OrderLineRow>({
                 id: 'amount',
@@ -949,7 +949,7 @@ function getProductTotalRows(orders: PrivateOrder[]): ProductTotalRow[] {
             const code = item.codeWithoutFields;
             let existing = counter.get(code);
             if (!existing) {
-                existing = { amount: 0, name: item.product.name, variant: item.descriptionWithoutFields, grouping: cartItemGroupingString(item) };
+                existing = { amount: 0, name: item.product.name.toString(), variant: item.descriptionWithoutFields, grouping: cartItemGroupingString(item) };
                 counter.set(code, existing);
             }
             existing.amount += item.amount;
@@ -1017,7 +1017,7 @@ function getOptionTotalRows(webshop: Webshop, orders: PrivateOrder[]): OptionTot
         const date = getProductDateString(product);
         const code = Formatter.slug(product.name + date);
         if (!counter.has(code)) {
-            counter.set(code, { amount: 0, name: product.name, date, optionCounts: new Map(), productPriceCounts: new Map() });
+            counter.set(code, { amount: 0, name: product.name.toString(), date, optionCounts: new Map(), productPriceCounts: new Map() });
         }
     }
 
@@ -1028,13 +1028,13 @@ function getOptionTotalRows(webshop: Webshop, orders: PrivateOrder[]): OptionTot
 
             let productData = counter.get(code);
             if (!productData) {
-                productData = { amount: 0, name: item.product.name, date, optionCounts: new Map(), productPriceCounts: new Map() };
+                productData = { amount: 0, name: item.product.name.toString(), date, optionCounts: new Map(), productPriceCounts: new Map() };
                 counter.set(code, productData);
             }
 
             productData.amount += item.amount;
 
-            if (item.productPrice.name) {
+            if (item.productPrice.name.length > 0) {
                 const name = Formatter.slug(item.productPrice.name);
                 productData.productPriceCounts.set(name, (productData.productPriceCounts.get(name) ?? 0) + item.amount);
             }
@@ -1058,7 +1058,7 @@ function getOptionsSheet(webshop: Webshop, orders: PrivateOrder[]): SelectableXl
 
     for (const product of webshop.productsInOrder) {
         for (const price of product.prices) {
-            const name = price.name || $t('%132');
+            const name = price.name.fallback($t('%132'));
             const slug = Formatter.slug(name);
             if (!productPriceNames.has(slug)) {
                 productPriceNames.set(slug, name);
@@ -1069,7 +1069,7 @@ function getOptionsSheet(webshop: Webshop, orders: PrivateOrder[]): SelectableXl
             for (const option of optionMenu.options) {
                 const slug = Formatter.slug(option.name);
                 if (!optionNames.has(slug)) {
-                    optionNames.set(slug, option.name);
+                    optionNames.set(slug, option.name.toString());
                 }
             }
         }
@@ -1078,8 +1078,8 @@ function getOptionsSheet(webshop: Webshop, orders: PrivateOrder[]): SelectableXl
     // Add missing price choices and options of deleted products
     for (const order of orders) {
         for (const item of order.data.cart.items) {
-            if (item.productPrice.name) {
-                const name = item.productPrice.name;
+            if (item.productPrice.name.length > 0) {
+                const name = item.productPrice.name.toString();
                 const slug = Formatter.slug(name);
                 if (!productPriceNames.has(slug)) {
                     productPriceNames.set(slug, name);
@@ -1089,7 +1089,7 @@ function getOptionsSheet(webshop: Webshop, orders: PrivateOrder[]): SelectableXl
             for (const option of item.options) {
                 const slug = Formatter.slug(option.option.name);
                 if (!optionNames.has(slug)) {
-                    optionNames.set(slug, option.option.name);
+                    optionNames.set(slug, option.option.name.toString());
                 }
             }
         }

@@ -31,7 +31,6 @@ import {
     PaymentProvider,
     PaymentStatus,
     Payment as PaymentStruct,
-    TranslatedString,
     Version,
     Webshop as WebshopStruct,
     WebshopTicketType,
@@ -339,7 +338,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                 balanceItem.type = BalanceItemType.Order;
                 balanceItem.orderId = order.id;
                 balanceItem.unitPrice = totalPrice;
-                balanceItem.name = webshop.meta.name;
+                balanceItem.name = webshop.meta.name.toString();
                 balanceItem.pricePaid = 0;
                 balanceItem.organizationId = organization.id;
                 balanceItem.status = BalanceItemStatus.Hidden;
@@ -348,7 +347,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                         BalanceItemRelationType.Webshop,
                         BalanceItemRelation.create({
                             id: webshop.id,
-                            name: new TranslatedString(webshop.meta.name),
+                            name: webshop.meta.name,
                         }),
                     ],
                 ]);
@@ -413,7 +412,7 @@ export class PlaceOrderEndpoint extends Endpoint<Params, Query, Body, ResponseBo
                             stripeAccount,
                             redirectUrl,
                             cancelUrl,
-                            statementDescriptor: webshop.meta.name,
+                            statementDescriptor: webshop.meta.name.toString(),
                             metadata: {
                                 order: order.id,
                                 organization: organization.id,

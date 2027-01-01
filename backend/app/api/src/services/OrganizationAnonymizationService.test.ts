@@ -90,7 +90,7 @@ describe('OrganizationAnonymizationService', () => {
                 cart: Cart.create({
                     items: [
                         CartItem.create({
-                            product: Product.create({ name: 'Ticket' }),
+                            product: Product.create({ name: TranslatedString.create('Ticket') }),
                             productPrice: ProductPrice.create({}),
                             uitpasNumbers: [
                                 UitpasNumberAndPrice.create({

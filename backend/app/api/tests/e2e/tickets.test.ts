@@ -23,6 +23,7 @@ import {
     SeatingPlanSeat,
     SeatingPlanSection,
     TransferSettings,
+    TranslatedString,
     WebshopMetaData,
     WebshopPrivateMetaData,
     WebshopTicketType,
@@ -103,12 +104,12 @@ describe('E2E.Tickets', () => {
         let meta = WebshopMetaData.patch({});
 
         ticket1 = Product.create({
-            name: 'ticket1',
+            name: TranslatedString.create('ticket1'),
             type: ProductType.Ticket,
         });
 
         ticket2 = Product.create({
-            name: 'ticket2',
+            name: TranslatedString.create('ticket2'),
             type: ProductType.Ticket,
         });
 
@@ -158,13 +159,13 @@ describe('E2E.Tickets', () => {
         meta.seatingPlans.addPut(seatingPlan);
 
         seatProduct = Product.create({
-            name: 'seatProduct',
+            name: TranslatedString.create('seatProduct'),
             type: ProductType.Ticket,
             seatingPlanId: seatingPlan.id,
         });
 
         seatProduct2 = Product.create({
-            name: 'seatProduct2',
+            name: TranslatedString.create('seatProduct2'),
             type: ProductType.Ticket,
             seatingPlanId: seatingPlan.id,
         });

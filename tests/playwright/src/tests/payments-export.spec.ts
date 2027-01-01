@@ -341,7 +341,7 @@ test.describe('Payments Excel export @payments-export', () => {
         const adminContext = await browser.newContext();
         const adminPage = await adminContext.newPage();
         await loginAs({ page: adminPage, user: admin });
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
+        await openWebshopOrders(adminPage, organization, webshop.meta.name.toString());
 
         // Bob paid at the desk, so his order is paid right away. The admin marks Jane's transfer as received.
         const ordersView = new WebshopOrdersView(adminPage);
@@ -414,7 +414,7 @@ test.describe('Payments Excel export @payments-export', () => {
         for (const row of janeLines) {
             expect(getCell(lines.headers, row, 'Bestelnummer')).toBe(janeOrder.number);
             expect(getCell(lines.headers, row, 'Type')).toBe('Webshopbestelling');
-            expect(getCell(lines.headers, row, 'Categorie')).toBe(webshop.meta.name);
+            expect(getCell(lines.headers, row, 'Categorie')).toBe(webshop.meta.name.toString());
         }
         const productOne = janeLines.find(row => getCell(lines.headers, row, 'Titel') === 'Product 1')!;
         expect(getCell(lines.headers, productOne, 'Aantal')).toBe(2);

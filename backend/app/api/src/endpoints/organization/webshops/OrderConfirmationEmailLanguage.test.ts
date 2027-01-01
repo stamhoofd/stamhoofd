@@ -11,6 +11,7 @@ import {
     PaymentMethod,
     Product,
     ProductPrice,
+    TranslatedString,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
@@ -29,8 +30,16 @@ describe('Order confirmation email language', () => {
         });
 
         const organization = await new OrganizationFactory({}).create();
-        const freeProductPrice = ProductPrice.create({ name: 'Free', price: 0, stock: 100 });
-        const product = Product.create({ name: 'Product', stock: 100, prices: [freeProductPrice] });
+        const freeProductPrice = ProductPrice.create({
+            name: TranslatedString.create('Free'),
+            price: 0,
+            stock: 100,
+        });
+        const product = Product.create({
+            name: TranslatedString.create('Product'),
+            stock: 100,
+            prices: [freeProductPrice],
+        });
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
             products: [product],
@@ -98,8 +107,16 @@ describe('Order confirmation email language', () => {
         });
 
         const organization = await new OrganizationFactory({}).create();
-        const freeProductPrice = ProductPrice.create({ name: 'Free', price: 0, stock: 100 });
-        const product = Product.create({ name: 'Product', stock: 100, prices: [freeProductPrice] });
+        const freeProductPrice = ProductPrice.create({
+            name: TranslatedString.create('Free'),
+            price: 0,
+            stock: 100,
+        });
+        const product = Product.create({
+            name: TranslatedString.create('Product'),
+            stock: 100,
+            prices: [freeProductPrice],
+        });
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
             products: [product],

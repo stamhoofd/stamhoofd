@@ -13,6 +13,7 @@ import {
 } from '@stamhoofd/node-sql';
 import { OrderStatus, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
+import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import { organizationFilterCompilers } from './organizations.js';
 
 export const organizationJoin = SQL.join('organizations').where(
@@ -106,9 +107,9 @@ export const webshopFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'name',
         createColumnFilter({
-            expression: SQL.jsonExtract(SQL.column('webshops', 'meta'), '$.value.name'),
-            type: SQLValueType.JSONString,
-            nullable: false,
+            expression: new SQLTranslatedString(webshopMeta, '$.value.name'),
+            type: SQLValueType.String,
+            nullable: true,
         }),
     ],
     [

@@ -313,7 +313,7 @@ const allPaymentProviders = computed(() => {
 const enableWebshopModule = computed(() => organization.value.meta.packages.useWebshops);
 const enableMemberModule = computed(() => organization.value.meta.packages.useMembers);
 
-const allWebshops = computed(() => organization.value.webshops.slice().sort((a, b) => Sorter.stack(Sorter.byBooleanValue(a.meta.status !== WebshopStatus.Archived, b.meta.status !== WebshopStatus.Archived), Sorter.byStringValue(a.meta.name, b.meta.name))));
+const allWebshops = computed(() => organization.value.webshops.slice().sort((a, b) => Sorter.stack(Sorter.byBooleanValue(a.meta.status !== WebshopStatus.Archived, b.meta.status !== WebshopStatus.Archived), Sorter.byStringValue(a.meta.name.toString(), b.meta.name.toString()))));
 const allGroups = computed(() => organization.value.adminAvailableGroups);
 
 const showWebshopsFilter = computed(() => enableWebshopModule.value && allWebshops.value.length > 0);

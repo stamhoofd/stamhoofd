@@ -186,12 +186,14 @@ describe('Endpoint.GetBalanceItemBreakdownEndpoint', () => {
         const user = await createFinanceUser(organization);
 
         const product = Product.create({
-            name: 'T-shirt',
-            prices: [ProductPrice.create({ name: 'Standaard', price: 15_00 })],
+            name: TranslatedString.create('T-shirt'),
+            prices: [
+                ProductPrice.create({ name: TranslatedString.create('Standaard'), price: 15_00 }),
+            ],
         });
         const optionMenu = OptionMenu.create({
-            name: 'Maat',
-            options: [Option.create({ name: 'XL', price: 2_00 })],
+            name: TranslatedString.create('Maat'),
+            options: [Option.create({ name: TranslatedString.create('XL'), price: 2_00 })],
         });
         product.optionMenus.push(optionMenu);
 
@@ -239,7 +241,7 @@ describe('Endpoint.GetBalanceItemBreakdownEndpoint', () => {
                     BalanceItemRelationType.Webshop,
                     BalanceItemRelation.create({
                         id: webshop.id,
-                        name: new TranslatedString(webshop.meta.name),
+                        name: webshop.meta.name,
                     }),
                 ],
             ]),

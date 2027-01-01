@@ -14,6 +14,7 @@ import {
     SeatMarkings,
     SeatType,
 } from './SeatingPlan.js';
+import { TranslatedString } from './TranslatedString.js';
 import { Version } from './Version.js';
 import { Product } from './webshops/Product.js';
 import { Webshop } from './webshops/Webshop.js';
@@ -447,7 +448,7 @@ describe('SeatingPlan', () => {
 
     test('A seat without a row is named after its zone and number', () => {
         const sections = ['Tafel 1', 'Tafel 2'].map((name) =>
-            SeatingPlanSection.create({ id: name, name }),
+            SeatingPlanSection.create({ id: name, name: TranslatedString.create(name) }),
         );
         const seatingPlan = SeatingPlan.create({ sections });
         const product = Product.create({ seatingPlanId: seatingPlan.id });

@@ -2,7 +2,7 @@
     <STErrorsInput :error-fields="'optionMenus.' + optionMenu.id" :error-box="errorBox" class="container">
         <hr>
         <h2>
-            {{ optionMenu.name || $t('%1Fq') }}
+            {{ optionMenu.name.fallback($t('%1Fq')) }}
         </h2>
 
         <STList>
@@ -13,7 +13,7 @@
                 </template>
 
                 <h4 class="style-title-list">
-                    {{ option.name || $t('%CL') }}
+                    {{ option.name.fallback($t('%CL')) }}
                 </h4>
 
                 <p v-if="getOptionStockText(option)" class="style-description-small">
