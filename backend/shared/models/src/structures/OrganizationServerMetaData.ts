@@ -80,6 +80,13 @@ export class OrganizationServerMetaData extends AutoEncoder {
     @field({ decoder: StringDecoder, optional: true })
     publicDKIMKey?: string;
 
+    /**
+     * The mail domain staff gave this organization the DKIM key of another organization for. The key is not valid for other
+     * domains, because it can also be in the DNS records of other domains of that organization.
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    sharedDKIMKeyDomain: string | null = null;
+
     @field({ decoder: StringDecoder, optional: true, version: 24 })
     usedRegisterCode?: string;
 

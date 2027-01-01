@@ -3,6 +3,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { reportException, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import type { Organization } from '@stamhoofd/models';
 import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
 import { DNSRecord, DNSRecordType, OrganizationDomains } from '@stamhoofd/structures';
 import NodeRSA from 'node-rsa';
@@ -47,6 +48,13 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             throw Context.auth.error();
         }
 
+        if (request.body.shareMailDomain) {
+            if (!Context.auth.canShareMailDomains()) {
+                throw Context.auth.error();
+            }
+            Context.assertNotImpersonating();
+        }
+
         const errors = new SimpleErrors();
 
         let registerDomain = request.body.registerDomain?.toLowerCase() ?? null;
@@ -63,7 +71,8 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             (organization.privateMeta.pendingRegisterDomain ?? organization.registerDomain) !==
                 registerDomain || // changed register domain
             (organization.privateMeta.pendingMailDomain ?? organization.privateMeta.mailDomain) !==
-                request.body.mailDomain // changed pending domain
+                request.body.mailDomain || // changed pending domain
+            request.body.shareMailDomain
         ) {
             logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Domains changed' });
 
@@ -91,6 +100,25 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
                     human: $t('%Ed'),
                     field: 'mailDomain',
                 });
+            }
+
+            let mailDomainOwner: Organization | null = null;
+            if (request.body.shareMailDomain && request.body.mailDomain !== null) {
+                mailDomainOwner = await OrganizationDNSService.getMailDomainOwner(
+                    organization,
+                    request.body.mailDomain.toLowerCase(),
+                );
+
+                if (!mailDomainOwner) {
+                    throw new SimpleError({
+                        code: 'mail_domain_not_used',
+                        message: 'No other organization uses this mail domain',
+                        human: $t(
+                            'Er is geen andere vereniging die al e-mails verstuurt vanaf deze domeinnaam',
+                        ),
+                        field: 'mailDomain',
+                    });
+                }
             }
 
             const oldMailDomain = organization.privateMeta.mailDomain;
@@ -126,7 +154,20 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             // Generate new DNS-records
             organization.privateMeta.dnsRecords = [];
 
-            if (organization.privateMeta.pendingMailDomain !== null) {
+            if (
+                organization.serverMeta.sharedDKIMKeyDomain !== null &&
+                organization.serverMeta.sharedDKIMKeyDomain !==
+                    organization.privateMeta.pendingMailDomain
+            ) {
+                // The DKIM record has to prove that this organization controls the domain, and a shared key can't do that
+                organization.serverMeta.privateDKIMKey = undefined;
+                organization.serverMeta.publicDKIMKey = undefined;
+                organization.serverMeta.sharedDKIMKeyDomain = null;
+            }
+
+            if (mailDomainOwner) {
+                OrganizationDNSService.copyMailDomainSettings(mailDomainOwner, organization);
+            } else if (organization.privateMeta.pendingMailDomain !== null) {
                 const defaultFromDomain =
                     Formatter.slug(STAMHOOFD.platformName) +
                     '.' +
@@ -169,28 +210,18 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
                         organization.privateMeta.pendingRegisterDomain
                     ) {
                         organization.privateMeta.dnsRecords.push(
-                            DNSRecord.create({
-                                type: DNSRecordType.CNAME,
-                                name: organization.privateMeta.pendingRegisterDomain + '.',
-                                // Use registration domain
-                                value:
-                                    (STAMHOOFD.domains.registrationCname[
-                                        organization.address.country
-                                    ] ?? STAMHOOFD.domains.registrationCname['']) + '.',
-                            }),
+                            OrganizationDNSService.createRegistrationRecord(
+                                organization,
+                                organization.privateMeta.pendingRegisterDomain,
+                            ),
                         );
                     }
                 } else {
                     organization.privateMeta.dnsRecords.push(
-                        DNSRecord.create({
-                            type: DNSRecordType.CNAME,
-                            name: organization.privateMeta.mailFromDomain + '.',
-                            // Use registration domain
-                            value:
-                                (STAMHOOFD.domains.registrationCname[
-                                    organization.address.country
-                                ] ?? STAMHOOFD.domains.registrationCname['']) + '.',
-                        }),
+                        OrganizationDNSService.createRegistrationRecord(
+                            organization,
+                            organization.privateMeta.mailFromDomain,
+                        ),
                     );
                 }
 

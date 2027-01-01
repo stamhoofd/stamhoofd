@@ -12,7 +12,13 @@ import {
 import { reportException } from '@stamhoofd/common-errors';
 import { Organization } from '@stamhoofd/models';
 import { validateDNSRecords } from '@stamhoofd/models/helpers/DNSValidator.js';
-import { DNSRecordStatus, EmailTemplateType } from '@stamhoofd/structures';
+import {
+    DNSRecord,
+    DNSRecordStatus,
+    DNSRecordType,
+    EmailTemplateType,
+} from '@stamhoofd/structures';
+import { SQL } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { OrganizationEmailService } from './OrganizationEmailService.js';
 
@@ -25,6 +31,80 @@ export class OrganizationDNSService {
     static async isRegisterDomainUsedByOther(organization: Organization, registerDomain: string) {
         const existing = await Organization.getByRegisterDomain(registerDomain);
         return existing !== undefined && existing.id !== organization.id;
+    }
+
+    /**
+     * The other organization that sends emails from this domain. Its last DNS check was valid, so the DNS records of the
+     * domain contain its DKIM key.
+     */
+    static async getMailDomainOwner(
+        organization: Organization,
+        mailDomain: string,
+    ): Promise<Organization | null> {
+        const organizations = await Organization.select()
+            .where(SQL.jsonValue(SQL.column('privateMeta'), '$.value.mailDomain'), mailDomain)
+            .where('id', '!=', organization.id)
+            .orderBy('createdAt', 'ASC')
+            .fetch();
+
+        const withKey = organizations.filter(
+            (o) => o.serverMeta.privateDKIMKey && o.serverMeta.publicDKIMKey,
+        );
+        return withKey.find((o) => o.privateMeta.mailDomainActive) ?? withKey[0] ?? null;
+    }
+
+    static createRegistrationRecord(organization: Organization, domain: string): DNSRecord {
+        return DNSRecord.create({
+            type: DNSRecordType.CNAME,
+            name: domain + '.',
+            value:
+                (STAMHOOFD.domains.registrationCname[organization.address.country] ??
+                    STAMHOOFD.domains.registrationCname['']) + '.',
+        });
+    }
+
+    /**
+     * A domain has one DKIM record and one identity in AWS, so organizations that share it need the same key, MAIL FROM
+     * domain and DNS records.
+     */
+    static copyMailDomainSettings(owner: Organization, organization: Organization) {
+        organization.serverMeta.privateDKIMKey = owner.serverMeta.privateDKIMKey;
+        organization.serverMeta.publicDKIMKey = owner.serverMeta.publicDKIMKey;
+        organization.serverMeta.sharedDKIMKeyDomain = organization.privateMeta.pendingMailDomain;
+
+        const { mailFromDomain, dnsRecords } = owner.privateMeta;
+        organization.privateMeta.mailFromDomain = mailFromDomain;
+
+        // The registration portal of the owner can have its own record, which is not needed for emails
+        const ownerRegisterDomain = owner.privateMeta.pendingRegisterDomain ?? owner.registerDomain;
+        organization.privateMeta.dnsRecords = dnsRecords
+            .filter((r) => r.name !== ownerRegisterDomain + '.' || r.name === mailFromDomain + '.')
+            .map((r) =>
+                DNSRecord.create({
+                    type: r.type,
+                    name: r.name,
+                    value: r.value,
+                    description: r.description,
+                    optional: r.optional,
+                }),
+            );
+
+        const { pendingRegisterDomain } = organization.privateMeta;
+        if (
+            STAMHOOFD.domains.registration &&
+            pendingRegisterDomain !== null &&
+            pendingRegisterDomain !== mailFromDomain
+        ) {
+            organization.privateMeta.dnsRecords.push(
+                this.createRegistrationRecord(organization, pendingRegisterDomain),
+            );
+        }
+
+        logger.emit({
+            severityNumber: SeverityNumber.INFO,
+            body: 'Shared the mail domain of another organization',
+            attributes: { mailDomainOwnerId: owner.id },
+        });
     }
 
     private static async clearUsedPendingRegisterDomain(organization: Organization) {
@@ -203,7 +283,7 @@ export class OrganizationDNSService {
         ];
     }
 
-    static async deleteAWSMailIdenitity(_organization: Organization, mailDomain: string) {
+    static async deleteAWSMailIdenitity(organization: Organization, mailDomain: string) {
         // Protect specific domain names
         if (this.forbiddenEmailDomains.includes(mailDomain.toLowerCase())) {
             return;
@@ -211,6 +291,14 @@ export class OrganizationDNSService {
 
         if (STAMHOOFD.environment !== 'production') {
             // Temporary ignore this
+            return;
+        }
+
+        if (await this.getMailDomainOwner(organization, mailDomain)) {
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Skipping deletion of an AWS mail identity that another organization uses',
+            });
             return;
         }
 
@@ -404,8 +492,13 @@ export class OrganizationDNSService {
             (!exists ||
                 (existing &&
                     (!existing.MailFromAttributes ||
-                        existing.MailFromAttributes.MailFromDomain !==
-                            organization.privateMeta.mailFromDomain)))
+                        (existing.MailFromAttributes.MailFromDomain !==
+                            organization.privateMeta.mailFromDomain &&
+                            // Organizations that share a domain would keep replacing the MAIL FROM domain of each other
+                            !(await this.getMailDomainOwner(
+                                organization,
+                                organization.privateMeta.mailDomain,
+                            ))))))
         ) {
             // Also set a from domain, to fix SPF
             logger.emit({

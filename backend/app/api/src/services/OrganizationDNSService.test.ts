@@ -1,3 +1,4 @@
+import { SESv2Client } from '@aws-sdk/client-sesv2';
 import { EmailMocker } from '@stamhoofd/email';
 import {
     EmailTemplateFactory,
@@ -8,6 +9,7 @@ import {
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { DNSRecord, DNSRecordType, EmailTemplateType, Permissions } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Formatter } from '@stamhoofd/utility';
 import { OrganizationDNSService } from './OrganizationDNSService.js';
 
 const validateDNSRecordsMock = vi.hoisted(() => vi.fn());
@@ -261,5 +263,70 @@ describe('OrganizationDNSService.updateDNSRecords register domain', () => {
         ]);
         expect(saved?.privateMeta.mailDomain).toBe('used-valid.be');
         expect(saved?.privateMeta.mailDomainActive).toBe(true);
+    });
+});
+
+describe('OrganizationDNSService with a shared mail domain', () => {
+    async function createOrganizations(mailDomain: string) {
+        const owner = await new OrganizationFactory({}).create();
+        const organization = await new OrganizationFactory({}).create();
+        for (const o of [owner, organization]) {
+            o.serverMeta.privateDKIMKey = 'private';
+            o.serverMeta.publicDKIMKey = 'public';
+            o.privateMeta.mailDomain = mailDomain;
+            o.privateMeta.mailFromDomain = o === owner ? 'a.' + mailDomain : 'b.' + mailDomain;
+            await o.save();
+        }
+        return { owner, organization };
+    }
+
+    function mockSES(mailDomain: string) {
+        const commands: string[] = [];
+        vi.spyOn(SESv2Client.prototype, 'send').mockImplementation(((command: object) => {
+            commands.push(command.constructor.name);
+            return Promise.resolve({
+                ConfigurationSetName: Formatter.slug(STAMHOOFD.platformName + '-domains'),
+                VerifiedForSendingStatus: false,
+                MailFromAttributes: { MailFromDomain: 'a.' + mailDomain },
+            });
+        }) as never);
+        return commands;
+    }
+
+    beforeEach(() => {
+        setupEnvironment();
+        TestUtils.setEnvironment('environment', 'production');
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    test('Does not delete the AWS identity while another organization uses it', async () => {
+        const mailDomain = 'shared-delete.be';
+        const { owner, organization } = await createOrganizations(mailDomain);
+        const commands = mockSES(mailDomain);
+
+        await OrganizationDNSService.deleteAWSMailIdenitity(organization, mailDomain);
+        expect(commands).toEqual([]);
+
+        owner.privateMeta.mailDomain = null;
+        await owner.save();
+        await OrganizationDNSService.deleteAWSMailIdenitity(organization, mailDomain);
+        expect(commands).toEqual(['GetEmailIdentityCommand', 'DeleteEmailIdentityCommand']);
+    });
+
+    test('Does not replace the MAIL FROM domain while another organization uses the identity', async () => {
+        const mailDomain = 'shared-mail-from.be';
+        const { owner, organization } = await createOrganizations(mailDomain);
+        const commands = mockSES(mailDomain);
+
+        await OrganizationDNSService.updateAWSMailIdenitity(organization);
+        expect(commands).toEqual(['GetEmailIdentityCommand']);
+
+        owner.privateMeta.mailDomain = null;
+        await owner.save();
+        await OrganizationDNSService.updateAWSMailIdenitity(organization);
+        expect(commands).toContain('PutEmailIdentityMailFromAttributesCommand');
     });
 });

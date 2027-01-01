@@ -2097,6 +2097,14 @@ export class AdminPermissionChecker {
         return this.hasFullAccess(organizationId);
     }
 
+    /**
+     * Whether the user can let an organization send emails from the mail domain of another one, without DNS records that
+     * prove it controls the domain.
+     */
+    canShareMailDomains() {
+        return this.isStamhoofdStaff() && this.hasPlatformFullAccess();
+    }
+
     canManageSSOSettings(organizationId: string | null) {
         if (!organizationId) {
             return this.hasPlatformFullAccess();
