@@ -1,7 +1,7 @@
 import type { CellValue, XlsxWriterAdapter } from '@stamhoofd/excel-writer/core';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import XLSX from 'xlsx';
-import { ExcelHelper } from './ExcelHelper';
+import { ExcelHelper } from './ExcelHelper.ts';
 
 type SheetState = {
     name: string;
@@ -22,13 +22,15 @@ export class SheetJsWriterAdapter implements XlsxWriterAdapter {
      * Number of header rows per sheet name (1, or 2 if the sheet has a category row).
      */
     private readonly headerRows: Map<string, number>;
+    private readonly keepEmptyColumns: boolean;
 
     private readonly sheets: Map<symbol, SheetState> = new Map();
 
-    constructor(options: { fileName: string; headerRows?: Map<string, number>; defaultColumnWidth?: number }) {
+    constructor(options: { fileName: string; headerRows?: Map<string, number>; defaultColumnWidth?: number; keepEmptyColumns?: boolean }) {
         this.fileName = options.fileName;
         this.headerRows = options.headerRows ?? new Map();
         this.defaultColumnWidth = options.defaultColumnWidth ?? 13;
+        this.keepEmptyColumns = options.keepEmptyColumns ?? false;
     }
 
     addSheet(name: string): symbol {
@@ -69,8 +71,9 @@ export class SheetJsWriterAdapter implements XlsxWriterAdapter {
         const headerRowCount = this.headerRows.get(state.name) ?? 1;
         const rows = state.rows;
 
-        // Remove columns without any data
-        this.deleteEmptyColumns(rows, headerRowCount);
+        if (!this.keepEmptyColumns) {
+            this.deleteEmptyColumns(rows, headerRowCount);
+        }
 
         const worksheet = XLSX.utils.aoa_to_sheet(rows.map(row => row.map(cell => cell.value)), { cellStyles: true, cellDates: true });
 

@@ -25,7 +25,11 @@ import {
     Webshop,
 } from '@stamhoofd/models';
 import type { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import type { Company, ResourcePermissions } from '@stamhoofd/structures';
+import type {
+    Company,
+    Platform as PlatformStruct,
+    ResourcePermissions,
+} from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     BuckarooSettings,
@@ -51,6 +55,8 @@ import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
 import { sanitizeTranslatedRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../../helpers/TagHelper.js';
+import { validateAttendanceDaysBefore } from '../../../../helpers/validateAttendanceDaysBefore.js';
+import { validateIcons } from '../../../../helpers/validateIcons.js';
 import { WebshopMetaGuard } from '../../../../helpers/WebshopMetaGuard.js';
 import { ViesService } from '@stamhoofd/vies';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
@@ -416,8 +422,25 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 }
 
                 const savedPackages = organization.meta.packages;
+                const savedTypeNames = new Map(
+                    organization.meta.eventTypes.map((t) => [t.id, t.name]),
+                );
                 organization.meta.patchOrPut(request.body.meta);
                 organization.meta.packages = savedPackages;
+
+                const { eventTypes, platformEventTypes } = request.body.meta;
+                // Not for other changes: the platform can have added a type with the same name since
+                if (
+                    [eventTypes, platformEventTypes].some((types) =>
+                        isPatchableArray(types) ? types.changes.length > 0 : !!types,
+                    )
+                ) {
+                    this.validateEventTypes(
+                        organization,
+                        await Platform.getSharedStruct(),
+                        savedTypeNames,
+                    );
+                }
 
                 // check payconiq + mollie
                 if (request.body.meta.registrationPaymentConfiguration) {
@@ -1021,6 +1044,71 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
                 human: $t('%Zcg'),
                 field: 'customPeppolEndpointId',
             });
+        }
+    }
+
+    /**
+     * The rules of the platform only apply to its own types. An own type with the same name would avoid those rules.
+     *
+     * @param savedNames of the types before the change, by id: those don't have to be unique (anymore)
+     */
+    private validateEventTypes(
+        organization: Organization,
+        platform: PlatformStruct,
+        savedNames: Map<string, string>,
+    ) {
+        const { eventTypes, platformEventTypes } = organization.meta;
+        // A name without letters of our alphabet has no slug
+        const getKey = (name: string) => Formatter.slug(name) || name.trim().toLowerCase();
+        const platformNames =
+            STAMHOOFD.userMode === 'platform'
+                ? platform.config.eventTypes.map((t) => getKey(t.name))
+                : [];
+
+        for (const type of eventTypes) {
+            type.name = type.name.trim();
+            if (type.name.length === 0 || type.name.length > 100) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: 'name',
+                    message: 'Invalid name for event type',
+                    human: type.name
+                        ? $t('Deze naam is te lang')
+                        : $t('Vul een naam in voor dit type'),
+                    statusCode: 400,
+                });
+            }
+            const names = [
+                ...platformNames,
+                ...eventTypes.filter((t) => t !== type).map((t) => getKey(t.name)),
+            ];
+            if (type.name !== savedNames.get(type.id) && names.includes(getKey(type.name))) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    field: 'name',
+                    message: 'Duplicate name for event type',
+                    human: $t('Er bestaat al een type met deze naam. Kies een andere naam.'),
+                    statusCode: 400,
+                });
+            }
+        }
+
+        if (STAMHOOFD.userMode === 'organization' && eventTypes.length === 0) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'eventTypes',
+                message: 'At least one event type is required',
+                human: $t('Je hebt minstens één type nodig'),
+                statusCode: 400,
+            });
+        }
+
+        validateIcons([...eventTypes, ...platformEventTypes]);
+        for (const { defaults } of [...eventTypes, ...platformEventTypes]) {
+            validateAttendanceDaysBefore(
+                defaults.attendanceDaysBefore,
+                'defaults.attendanceDaysBefore',
+            );
         }
     }
 

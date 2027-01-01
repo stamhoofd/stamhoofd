@@ -12,6 +12,7 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import {
+    BooleanStatus,
     File,
     Image as ImageStruct,
     MemberDetails,
@@ -31,6 +32,7 @@ import {
     getProfilePictureResolutions,
     profilePictureFeatureFlag,
 } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { FileStorageMocker } from '../../tests/helpers/FileStorageMocker.js';
 import { testServer } from '../../tests/helpers/TestServer.js';
@@ -38,6 +40,8 @@ import { CreateAdminEndpoint } from '../endpoints/auth/CreateAdminEndpoint.js';
 import { GetUserEndpoint as GetOtherUserEndpoint } from '../endpoints/auth/GetOtherUserEndpoint.js';
 import { GetUserEndpoint } from '../endpoints/auth/GetUserEndpoint.js';
 import { PatchUserEndpoint } from '../endpoints/auth/PatchUserEndpoint.js';
+import { RedeemImpersonationEndpoint } from '../endpoints/auth/RedeemImpersonationEndpoint.js';
+import { StartImpersonationEndpoint } from '../endpoints/auth/StartImpersonationEndpoint.js';
 import { GetUserMembersEndpoint } from '../endpoints/global/registration/GetUserMembersEndpoint.js';
 import { PatchUserMembersEndpoint } from '../endpoints/global/registration/PatchUserMembersEndpoint.js';
 import { PatchOrganizationMembersEndpoint } from '../endpoints/global/members/PatchOrganizationMembersEndpoint.js';
@@ -364,6 +368,224 @@ describe('ProfilePictureService', () => {
             await pic(member),
             (await Member.getByID(sibling.id))!.details.profilePicture,
         ]).toEqual([image.id, null]);
+    });
+
+    describe('Other members see a picture', () => {
+        const agree = (picture: ImageStruct, value = true) =>
+            ProfilePictureConsent.create({ pictureId: picture.id, value });
+
+        async function impersonate(organization: Organization, admin: User, user: User) {
+            const { body } = await call(
+                new StartImpersonationEndpoint(),
+                'POST',
+                '/impersonation',
+                organization,
+                admin,
+                { userId: user.id },
+            );
+            const response = await call(
+                new RedeemImpersonationEndpoint(),
+                'POST',
+                '/impersonation/token',
+                organization,
+                admin,
+                { ticket: body.ticket },
+            );
+            return response.body as { accessToken: string };
+        }
+
+        async function initFamily() {
+            const { organization, admin } = await org();
+            const { user, member } = await linked(organization);
+            const patch = async (
+                token: string,
+                endpoint: PatchUserMembersEndpoint | PatchOrganizationMembersEndpoint,
+                path: string,
+                details: AutoEncoderPatchType<MemberDetails>,
+            ) => {
+                const r = Request.buildJson(
+                    'PATCH',
+                    `/v${Version}${path}`,
+                    organization.getApiHost(),
+                    patchMember(member.id, details),
+                );
+                r.headers.authorization = 'Bearer ' + token;
+                await testServer.test(endpoint as any, r);
+                const saved = (await Member.getByID(member.id))!.details;
+                return [saved.showInAttendances?.value ?? null, saved.pictureConsent];
+            };
+            const tokens = {
+                family: await SessionService.createSession(user),
+                admin: await SessionService.createSession(admin),
+                impersonator: await impersonate(organization, admin, user),
+            };
+            const familyEndpoint = new PatchUserMembersEndpoint();
+            return {
+                organization,
+                admin,
+                user,
+                asFamily: async (details: AutoEncoderPatchType<MemberDetails>) =>
+                    await patch(tokens.family.accessToken, familyEndpoint, '/members', details),
+                asImpersonator: async (details: AutoEncoderPatchType<MemberDetails>) =>
+                    await patch(
+                        tokens.impersonator.accessToken,
+                        familyEndpoint,
+                        '/members',
+                        details,
+                    ),
+                asAdmin: async (details: AutoEncoderPatchType<MemberDetails>) =>
+                    await patch(
+                        tokens.admin.accessToken,
+                        new PatchOrganizationMembersEndpoint(),
+                        '/organization/members',
+                        details,
+                    ),
+            };
+        }
+        const show = (value: boolean) => ({ showInAttendances: BooleanStatus.create({ value }) });
+
+        test('only after the family agreed to that picture', async () => {
+            const { admin, user, asFamily, asAdmin } = await initFamily();
+            const own = await upload(user);
+            // Choosing a picture says nothing about who can see it
+            expect(await asFamily(MemberDetails.patch({ profilePicture: own }))).toEqual([
+                null,
+                null,
+            ]);
+            expect(await asFamily(MemberDetails.patch(show(true)))).toEqual([true, null]);
+            expect(
+                await asFamily(MemberDetails.patch({ profilePictureConsent: agree(own) })),
+            ).toEqual([true, true]);
+            // From then on it does
+            const next = await upload(user);
+            expect(await asFamily(MemberDetails.patch({ profilePicture: next }))).toEqual([
+                true,
+                true,
+            ]);
+
+            const replaced = await upload(admin);
+            expect(
+                await asAdmin(
+                    MemberDetails.patch({
+                        profilePicture: replaced,
+                        profilePictureConsent: agree(replaced),
+                    }),
+                ),
+            ).toEqual([true, null]);
+            // Another change does not count as an agreement
+            expect(await asFamily(MemberDetails.patch({ nickname: 'Otter' }))).toEqual([
+                true,
+                null,
+            ]);
+            // Neither does an answer about the previous picture
+            expect(
+                await asFamily(MemberDetails.patch({ profilePictureConsent: agree(own) })),
+            ).toEqual([true, null]);
+            expect(
+                await asFamily(MemberDetails.patch({ profilePictureConsent: agree(replaced) })),
+            ).toEqual([true, true]);
+            expect(await asAdmin(MemberDetails.patch({ nickname: 'Bever' }))).toEqual([true, true]);
+        });
+
+        test('not when the family turns it off and replaces the picture together', async () => {
+            const { user, asFamily } = await initFamily();
+            const first = await upload(user);
+            await asFamily(MemberDetails.patch({ ...show(true), profilePicture: first }));
+            expect(
+                await asFamily(
+                    MemberDetails.patch({
+                        profilePicture: await upload(user),
+                        profilePictureConsent: agree(first, false),
+                    }),
+                ),
+            ).toEqual([true, false]);
+        });
+
+        test('creating a member never contains a choice, also not for the existing member it is merged into', async () => {
+            const { organization, admin } = await org();
+            const birthDay = new Date(2010, 0, 1);
+            const existing = await new MemberFactory({
+                organization,
+                details: MemberDetails.create({
+                    firstName: 'Lotte',
+                    lastName: 'Peeters',
+                    birthDay,
+                }),
+                generateData: false,
+            } as any).create();
+            existing.details.showInAttendances = BooleanStatus.create({
+                value: false,
+                date: new Date(2020, 0, 1),
+            });
+            await existing.save();
+            const put = async (endpoint: any, path: string, firstName: string) => {
+                const picture = await upload(admin);
+                const members: PatchableArrayAutoEncoder<MemberWithRegistrationsBlob> =
+                    new PatchableArray();
+                const details = MemberDetails.create({
+                    firstName,
+                    lastName: 'Peeters',
+                    birthDay,
+                    profilePicture: picture,
+                    profilePictureConsent: agree(picture),
+                    ...show(true),
+                });
+                members.addPut(MemberWithRegistrationsBlob.create({ details }));
+                await call(endpoint, 'PATCH', path, organization, admin, members);
+                const saved = (
+                    await Member.select().where('organizationId', organization.id).fetch()
+                ).filter((m) => m.details.firstName === firstName);
+                return saved.map(({ id, details }) => [
+                    id === existing.id,
+                    details.profilePicture?.id === picture.id,
+                    details.showInAttendances?.value ?? null,
+                    details.pictureConsent,
+                ]);
+            };
+
+            const portal = new PatchUserMembersEndpoint();
+            expect(await put(portal, '/members', 'Lotte')).toEqual([[true, true, false, null]]);
+            expect(await put(portal, '/members', 'Mats')).toEqual([[false, true, null, null]]);
+            const dashboard = new PatchOrganizationMembersEndpoint();
+            expect(await put(dashboard, '/organization/members', 'Wout')).toEqual([
+                [false, true, null, null],
+            ]);
+        });
+
+        test('not when the family chose to only show the name, also for their next picture', async () => {
+            const { admin, user, organization, asFamily, asAdmin } = await initFamily();
+            const picture = await upload(admin);
+            await asAdmin(MemberDetails.patch({ profilePicture: picture }));
+            expect(
+                await asFamily(
+                    MemberDetails.patch({
+                        ...show(true),
+                        profilePictureConsent: agree(picture, false),
+                    }),
+                ),
+            ).toEqual([true, false]);
+            expect(
+                await asFamily(MemberDetails.patch({ profilePicture: await upload(user) })),
+            ).toEqual([true, false]);
+
+            await userPatch(organization, user, user, await upload(user));
+            expect(await asFamily(MemberDetails.patch({}))).toEqual([true, false]);
+        });
+
+        test('an administrator can only make a member anonymous, also while impersonating', async () => {
+            const { admin, asFamily, asAdmin, asImpersonator } = await initFamily();
+            const picture = await upload(admin);
+            const everything = () =>
+                MemberDetails.patch({ ...show(true), profilePictureConsent: agree(picture) });
+            await asAdmin(MemberDetails.patch({ profilePicture: picture }));
+
+            expect(await asAdmin(everything())).toEqual([null, null]);
+            expect(await asImpersonator(everything())).toEqual([null, null]);
+            expect(await asFamily(everything())).toEqual([true, true]);
+            expect(await asAdmin(MemberDetails.patch(show(false)))).toEqual([false, true]);
+            expect(await asAdmin(everything())).toEqual([false, true]);
+            expect(await asImpersonator(everything())).toEqual([false, true]);
+        });
     });
 
     test('a removed picture does not come back', async () => {

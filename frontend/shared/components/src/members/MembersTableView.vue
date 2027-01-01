@@ -367,6 +367,7 @@ async function createActions(): Promise<void> {
         }),
         ...await actionBuilder.getActions({
             selectedOrganizationRegistrationPeriod: organizationRegistrationPeriod.value,
+            includeAttendance: true,
             includeMove: true,
             includeEdit: !excludeEdit,
             includeOnlyIfRelevantForWaitingList: true,

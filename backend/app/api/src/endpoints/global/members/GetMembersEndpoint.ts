@@ -21,6 +21,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { DataValidator } from '@stamhoofd/utility';
 import parsePhoneNumber from 'libphonenumber-js/max';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { Context } from '../../../helpers/Context.js';
 import { getJudicialRecordMinimumAges } from '../../../helpers/judicialRecordStatus.js';
 import { memberFilterCompilers } from '../../../sql-filters/members.js';
@@ -231,9 +232,15 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             } as any as StamhoofdFilter;
         } else {
             searchFilter = {
-                name: {
-                    $contains: search,
-                },
+                $or: [
+                    { name: { $contains: search } },
+                    ...(hasAttendanceFeature({
+                        platform: Context.auth.platform,
+                        organization: Context.organization,
+                    })
+                        ? [{ nickname: { $contains: search } }]
+                        : []),
+                ],
             };
         }
 

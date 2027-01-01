@@ -553,3 +553,21 @@ test('rejects invalid and duplicate keys from old collapsed preferences', async 
     view.setGrouping({ column: status, direction: SortItemDirection.ASC });
     expect(view.collapsedKeys.value).toEqual([1]);
 });
+
+test('a table that always has the list can start grouped, without the feature flag', async () => {
+    const app = createApp({});
+    app.provide('$context', { platform: { config: { featureFlags: [] } }, organization: null });
+    app.provide('stamhoofd_app', 'dashboard');
+    const view = scope.run(() => app.runWithContext(() => useTableViewPreferences('test-a', [status, hidden], ref(false), true, undefined, undefined, undefined, { defaultGroupColumn: status, isListAlwaysAvailable: true })))!;
+    await flushPromises();
+
+    expect(view.mode.value).toBe('list');
+    expect(view.grouping.value).toEqual({ column: status, direction: SortItemDirection.ASC });
+    expect(view.isDefaultGrouping.value).toBe(true);
+    view.setGrouping(null);
+    expect(view.grouping.value).toBeNull();
+    expect(view.isDefaultGrouping.value).toBe(false);
+    // The columns are never grouped
+    view.setMode('columns');
+    expect(view.isDefaultGrouping.value).toBe(true);
+});

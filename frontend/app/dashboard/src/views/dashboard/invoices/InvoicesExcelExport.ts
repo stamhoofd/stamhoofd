@@ -2,8 +2,8 @@ import type { InvoiceStruct, PaymentGeneral } from '@stamhoofd/structures';
 import { InvoiceTypeHelper, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import XLSX from 'xlsx';
-import type { RowValue } from '../../../classes/ExcelHelper';
-import { ExcelHelper } from '../../../classes/ExcelHelper';
+import type { RowValue } from '@stamhoofd/frontend-excel-export/ExcelHelper';
+import { ExcelHelper } from '@stamhoofd/frontend-excel-export/ExcelHelper';
 
 /**
  * How long after a payment we still expect its payout to arrive: an incomplete payout younger than

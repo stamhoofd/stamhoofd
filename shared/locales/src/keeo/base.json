@@ -32,6 +32,9 @@
     "werkjaar": "scoutsjaar",
     "werkjaren": "scoutsjaren",
     "Voorbeeldleeftijdsgroep": "Welpen",
+    "(?<=[bB]ijnaam) of initialen": ", totem of initialen",
+    "Bijnaam(?!, totem)": "Bijnaam of totem",
+    "bijnaam(?!, totem)": "bijnaam of totem",
     "#groepseigenfuncties": "eenheidseigenfuncties",
     "#Groepseigenfuncties": "Eenheidseigenfuncties"
   },

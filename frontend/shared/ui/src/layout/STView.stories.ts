@@ -94,3 +94,25 @@ export const WithSearchAndNavigationButtons: Story = {
             </STView>`,
     }),
 };
+
+/** The content gets the rest of the height and scrolls itself, such as an STStatusGrid. */
+export const Fill: Story = {
+    args: {
+        title: 'Leden',
+        fill: true,
+    },
+    render: args => ({
+        components: { STView, STList, STListItem },
+        setup: () => ({ args, groups }),
+        template: `
+            <STView v-bind="args" style="height: 400px">
+                <div style="flex: 1; min-height: 0; overflow: auto">
+                    <STList>
+                        <STListItem v-for="index of 40" :key="index">
+                            <h3 class="style-title-list">{{ groups[index % groups.length] }}</h3>
+                        </STListItem>
+                    </STList>
+                </div>
+            </STView>`,
+    }),
+};

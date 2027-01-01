@@ -12,10 +12,12 @@ import { Colors } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Address } from './addresses/Address.js';
+import { EventTypeDefaults, PlatformEventTypeSettings } from './attendance/EventTypeSettings.js';
 import { STPackageStatus, STPackageType } from './billing/STPackage.js';
 import { Company } from './Company.js';
 import { Replacement } from './endpoints/EmailRequest.js';
 import { File } from './files/File.js';
+import { CustomIcon } from './files/CustomIcon.js';
 import { Image } from './files/Image.js';
 import { GroupCategory } from './GroupCategory.js';
 import { LoginMethod, LoginMethodConfig } from './LoginMethod.js';
@@ -226,6 +228,16 @@ export class OrganizationEventType extends AutoEncoder {
 
     @field({ decoder: StringDecoder })
     description = '';
+
+    @field({ decoder: CustomIcon, nullable: true, ...NextVersion })
+    icon: CustomIcon | null = null;
+
+    /** Hex color of the icon */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    color: string | null = null;
+
+    @field({ decoder: EventTypeDefaults, ...NextVersion })
+    defaults = EventTypeDefaults.create({});
 
     /**
      * Temporary default id for every organization default event type. The event types should later be replaced by types that are created by the organization.
@@ -591,6 +603,24 @@ export class OrganizationMetaData extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(OrganizationEventType), version: 399 })
     eventTypes: OrganizationEventType[] =
         STAMHOOFD.userMode === 'organization' ? [OrganizationEventType.createDefault()] : [];
+
+    /**
+     * What this organization changed for the event types of the platform
+     */
+    @field({ decoder: new ArrayDecoder(PlatformEventTypeSettings), ...NextVersion })
+    platformEventTypes: PlatformEventTypeSettings[] = [];
+
+    /**
+     * Default for new events: members see which other members are coming
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    showAttendances = true;
+
+    /**
+     * Members can answer 'maybe' for an event
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    attendanceMaybe = true;
 
     /**
      * @deprecated

@@ -1,7 +1,7 @@
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Group, GroupCategory, GroupCategorySettings, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, OrganizationTag, PermissionRoleDetailed, PermissionsResourceKey, Permissions, Platform, PlatformFamily, PlatformMember, PlatformPrivateConfig, Registration, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Event, Group, GroupCategory, GroupCategorySettings, GroupPrice, GroupSettings, GroupType, MemberDetails, MemberWithRegistrationsBlob, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, OrganizationTag, PermissionRoleDetailed, PermissionsResourceKey, Permissions, Platform, PlatformFamily, PlatformMember, PlatformPrivateConfig, Registration, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { ContextPermissions } from './ContextPermissions.ts';
 
@@ -223,6 +223,68 @@ describe('ContextPermissions.canAccessSomeMembershipGroup', () => {
     });
 });
 
+describe('ContextPermissions of the type of an event', () => {
+    const typeId = 'rehearsal';
+
+    function setup(grant: ResourcePermissions, { eventOrganizationId, periodId }: { eventOrganizationId?: null; periodId?: string } = {}) {
+        const organization = Organization.create({ name: 'Demokoor' });
+        const event = Event.create({
+            organizationId: eventOrganizationId === undefined ? organization.id : eventOrganizationId,
+            typeId,
+            startDate: new Date(),
+            endDate: new Date(),
+        });
+        const group = Group.create({ organizationId: organization.id, periodId: periodId ?? organization.period.period.id, type: GroupType.EventRegistration });
+        group.event = event;
+        const user = UserWithMembers.create({
+            email: 'dirigent@example.com',
+            permissions: UserPermissions.create({
+                organizationPermissions: new Map([[organization.id, Permissions.create({
+                    resources: new Map([[PermissionsResourceType.EventTypes, new Map([[typeId, grant]])]]),
+                })]]),
+            }),
+        });
+        return { auth: new ContextPermissions(user, organization, Platform.create({})), organization, event, group };
+    }
+
+    test.each([
+        [PermissionLevel.Read, { read: true, write: false }],
+        [PermissionLevel.Write, { read: true, write: true }],
+    ])('%s access to the type gives the same access to the registrations of its events', (level, expected) => {
+        const { auth, group, event, organization } = setup(ResourcePermissions.create({ level }));
+
+        expect(auth.canAccessGroup(group, PermissionLevel.Read)).toBe(expected.read);
+        expect(auth.canAccessGroup(group, PermissionLevel.Write)).toBe(expected.write);
+        expect(auth.canWriteEventForOrganization(event, organization)).toBe(expected.write);
+    });
+
+    test('also for the waiting list, but not in another period', () => {
+        const { auth, group, organization } = setup(ResourcePermissions.create({ level: PermissionLevel.Read }));
+        const waitingList = Group.create({ organizationId: organization.id, periodId: group.periodId, type: GroupType.WaitingList });
+        waitingList.parentGroup = group;
+
+        expect(auth.canAccessGroup(group)).toBe(true);
+        expect(auth.canAccessGroup(waitingList)).toBe(true);
+
+        const other = setup(ResourcePermissions.create({ level: PermissionLevel.Full }), { periodId: 'other' });
+        expect(other.auth.canAccessGroup(other.group)).toBe(false);
+        expect(other.auth.canWriteEventForOrganization(other.event, other.organization)).toBe(true);
+    });
+
+    test('the right to create events gives no access to the events of others', () => {
+        const { auth, group, event, organization } = setup(ResourcePermissions.create({ level: PermissionLevel.None, accessRights: [AccessRight.EventWrite] }));
+
+        expect(auth.canAccessGroup(group)).toBe(false);
+        expect(auth.canWriteEventForOrganization(event, organization)).toBe(false);
+    });
+
+    test('does not count for national events', () => {
+        const { auth, group } = setup(ResourcePermissions.create({ level: PermissionLevel.Full }), { eventOrganizationId: null });
+
+        expect(auth.canAccessGroup(group)).toBe(false);
+    });
+});
+
 describe('ContextPermissions.hasMemberAccessRight', () => {
     function setup({ tagGrantsRight }: { tagGrantsRight: boolean }) {
         const platform = Platform.create({});
@@ -379,5 +441,50 @@ describe('ContextPermissions.canReviewJudicialRecords', () => {
 
         setUserMode('organization');
         expect(setup(organizationRole).inOrganization.canReviewJudicialRecords()).toBe(true);
+    });
+});
+
+describe('ContextPermissions.canAccessMemberOfOrganization', () => {
+    const { Read, Write, Full } = PermissionLevel;
+
+    function setup(level: PermissionLevel, { type = GroupType.Membership, registeredElsewhere = false, isAdminApp = false } = {}) {
+        const period = RegistrationPeriod.create({ startDate: new Date(2025, 8, 1), endDate: new Date(2026, 7, 31) });
+        const createOrganization = () => {
+            const id = crypto.randomUUID();
+            const group = Group.create({ organizationId: id, periodId: period.id, type });
+            return { group, organization: Organization.create({ id, name: 'Test', uri: id, period: OrganizationRegistrationPeriod.create({ period, groups: [group] }) }) };
+        };
+        const own = createOrganization();
+        const other = createOrganization();
+        const { group, organization } = registeredElsewhere ? other : own;
+        const platform = Platform.create({});
+        const member = new PlatformMember({
+            member: MemberWithRegistrationsBlob.create({
+                details: MemberDetails.create({ firstName: 'Amira' }),
+                users: [],
+                registrations: [Registration.create({ group, groupPrice: GroupPrice.create({}), organizationId: organization.id, registeredAt: new Date(), memberId: '' })],
+            }),
+            family: new PlatformFamily({ platform }),
+        });
+        member.family.insertOrganization(own.organization);
+        member.family.insertOrganization(other.organization);
+        // Access to both organizations, so only where the member is registered makes the difference
+        const permissions = (id: string) => Permissions.create({ resources: new Map([[PermissionsResourceType.Groups, new Map([[id, ResourcePermissions.create({ level })]])]]) });
+        const user = UserWithMembers.create({
+            email: 'test@example.com',
+            permissions: UserPermissions.create({ organizationPermissions: new Map([own, other].map(o => [o.organization.id, permissions(o.group.id)])) }),
+        });
+        return { auth: new ContextPermissions(user, isAdminApp ? null : own.organization, platform), member };
+    }
+
+    test.each([
+        ['a group with read access', setup(Read), Read, true],
+        ['a group with read access, to change something', setup(Read), Write, false],
+        ['a group with full access, to change something', setup(Full), Write, true],
+        ['only an event', setup(Full, { type: GroupType.EventRegistration }), Read, false],
+        ['only another organization', setup(Full, { registeredElsewhere: true }), Read, false],
+        ['a group, in the admin app', setup(Full, { isAdminApp: true }), Read, false],
+    ])('registered for %s', (_, { auth, member }, level, expected) => {
+        expect(auth.canAccessMemberOfOrganization(member, level)).toBe(expected);
     });
 });

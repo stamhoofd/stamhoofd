@@ -93,6 +93,8 @@ function headingClass() {
 }
 
 .title-suffix {
+    /* A suffix of several words moves to the next line as a whole */
+    display: inline-block;
     margin-inline-start: 5px;
 }
 

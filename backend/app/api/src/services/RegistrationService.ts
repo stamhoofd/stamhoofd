@@ -32,6 +32,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 import { AuditLogService } from './AuditLogService.js';
 import { GroupService } from './GroupService.js';
+import { MemberTrustService } from './MemberTrustService.js';
 import { PlatformMembershipService } from './PlatformMembershipService.js';
 import { RegistrationNotificationService } from './RegistrationNotificationService.js';
 
@@ -77,6 +78,7 @@ export const RegistrationService = {
         if (options?.paid && registration.trialUntil && registration.trialUntil > new Date()) {
             registration.trialUntil = new Date();
         }
+        await MemberTrustService.onRegisterAgain(registration);
         registration.reservedUntil = null;
         registration.registeredAt = registration.registeredAt ?? new Date();
         registration.deactivatedAt = null;

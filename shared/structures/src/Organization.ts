@@ -152,6 +152,12 @@ export class Organization extends BaseOrganization implements ObjectWithRecords 
     hasFutureEvents = true;
 
     /**
+     * Readonly. Whether the feature flag for attendance is on for this organization. Members can't read the feature flags.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    hasAttendance = false;
+
+    /**
      * @deprecated
      * Please use period instead now
      */

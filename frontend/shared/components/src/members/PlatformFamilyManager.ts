@@ -91,7 +91,8 @@ export class PlatformFamilyManager {
         }
     }
 
-    async save(members: PlatformMember[], shouldRetry: boolean = false) {
+    /** @param timeout in milliseconds, for a small change that someone waits for */
+    async save(members: PlatformMember[], shouldRetry: boolean = false, timeout?: number) {
         // Load all members that have patches
         const patches: PatchableArrayAutoEncoder<MemberWithRegistrationsBlob> = new PatchableArray();
 
@@ -116,10 +117,10 @@ export class PlatformFamilyManager {
             }
         }
 
-        await this.savePatches(members, patches, clearAfter, shouldRetry);
+        await this.savePatches(members, patches, clearAfter, shouldRetry, timeout);
     }
 
-    private async savePatches(members: PlatformMember[], patches: PatchableArrayAutoEncoder<MemberWithRegistrationsBlob>, clearAfter: Set<PlatformMember>, shouldRetry: boolean) {
+    private async savePatches(members: PlatformMember[], patches: PatchableArrayAutoEncoder<MemberWithRegistrationsBlob>, clearAfter: Set<PlatformMember>, shouldRetry: boolean, timeout?: number) {
         if (patches.changes.length) {
             for (const c of clearAfter.values()) {
                 c.prepareSave();
@@ -136,6 +137,7 @@ export class PlatformFamilyManager {
                     body: patches,
                     shouldRetry,
                     owner: this,
+                    timeout,
                 });
 
                 // Make sure we use local time, so this is never stale

@@ -9,7 +9,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
-import { Address } from './addresses/Address.js';
+import { EventLocation } from './EventLocation.js';
 import { Image } from './files/Image.js';
 import { Group } from './Group.js';
 import type { Platform } from './Platform.js';
@@ -17,13 +17,7 @@ import { RichText } from './RichText.js';
 import { TranslatedRichText } from './TranslatedRichText.js';
 import { TranslatedString } from './TranslatedString.js';
 
-export class EventLocation extends AutoEncoder {
-    @field({ decoder: StringDecoder })
-    name = '';
-
-    @field({ decoder: Address, nullable: true })
-    address: Address | null = null;
-}
+export { EventLocation };
 
 /**
  * In case we need to cache the name, to properly display information without having to fetch loads of data
@@ -92,6 +86,30 @@ export class EventMeta extends AutoEncoder {
 
     @field({ decoder: BooleanDecoder, version: 404 })
     allowNonMembers = false;
+
+    /**
+     * Administrators record who was present
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    attendanceEnabled = false;
+
+    /**
+     * Members can answer beforehand whether they are coming. Only used when attendance is enabled.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    attendanceByMembers = true;
+
+    /**
+     * How many days before the start members have to answer at the latest. 0 is until the start, null until the end.
+     */
+    @field({ decoder: IntegerDecoder, nullable: true, ...NextVersion })
+    attendanceDaysBefore: number | null = 0;
+
+    /**
+     * Members see which other members are coming. Only used when members can answer.
+     */
+    @field({ decoder: BooleanDecoder, ...NextVersion })
+    showAttendances = true;
 }
 
 export class Event extends AutoEncoder {

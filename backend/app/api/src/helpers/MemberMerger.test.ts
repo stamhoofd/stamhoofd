@@ -1,3 +1,4 @@
+import { ProfilePictureConsent } from '@stamhoofd/structures/members/ProfilePictureConsent.js';
 import {
     Address,
     BalanceItemRelation,
@@ -1200,15 +1201,57 @@ describe('mergeTwoMembers profile picture', () => {
         const organization = await new OrganizationFactory({}).create();
         const base = await new MemberFactory({ organization }).create();
         const other = await new MemberFactory({ organization }).create();
-        base.details.profilePicture = basePath ? createImage(basePath) : null;
-        await base.save();
-        other.details.profilePicture = otherPath ? createImage(otherPath) : null;
-        await other.save();
+        for (const [member, path, value] of [
+            [base, basePath, false],
+            [other, otherPath, true],
+        ] as const) {
+            member.details.profilePicture = path ? createImage(path) : null;
+            member.details.profilePictureConsent = path
+                ? ProfilePictureConsent.create({
+                      pictureId: member.details.profilePicture!.id,
+                      value,
+                  })
+                : null;
+            await member.save();
+        }
 
         await mergeTwoMembers(base, other);
 
-        expect((await Member.getByID(base.id))!.details.profilePicture?.source.path).toBe(path);
+        const { details } = (await Member.getByID(base.id))!;
+        expect(details.profilePicture?.source.path).toBe(path);
+        // Belongs to the picture that is kept
+        expect(details.pictureConsent).toBe(path === 'other.png');
         const archived = await MergedMember.select().where('mergedToId', base.id).first(true);
         expect(archived.details.profilePicture).toBeNull();
     });
+
+    test.each([['other.png'], [null]])(
+        'a member that only shows the name keeps that choice with %s',
+        async (path) => {
+            const organization = await new OrganizationFactory({}).create();
+            const base = await new MemberFactory({ organization }).create();
+            const other = await new MemberFactory({ organization }).create();
+            base.details.profilePictureConsent = ProfilePictureConsent.create({
+                pictureId: 'removed',
+                value: false,
+            });
+            await base.save();
+            if (path) {
+                const picture = createImage(path);
+                other.details.profilePicture = picture;
+                other.details.profilePictureConsent = ProfilePictureConsent.create({
+                    pictureId: picture.id,
+                    value: true,
+                });
+                await other.save();
+            }
+
+            await mergeTwoMembers(base, other);
+
+            const { details } = (await Member.getByID(base.id))!;
+            expect(details.profilePicture?.source.path ?? null).toBe(path);
+            expect(details.pictureConsent).toBeNull();
+            expect(details.profilePictureConsent?.value).toBe(false);
+        },
+    );
 });

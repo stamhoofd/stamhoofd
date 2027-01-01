@@ -19,7 +19,13 @@
                     {{ $t('%XD') }}
                 </p>
 
-                <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus" />
+                <EventInfoTable :event="event" :family="memberManager.family" :hide-group-status="hideGroupStatus">
+                    <WhoIsComingItem v-if="attendance.data" :attendance="attendance.data" :event="event" />
+                    <!-- The longest label: without it, all the values move when it is loaded -->
+                    <STDefinitionListItem v-else-if="attendance.isLoading" icon="check-list-filled" :label="$t('Aanwezigheden')" :placeholder="$t('Laden...')" />
+                </EventInfoTable>
+
+                <AttendanceAnswerBox :attendance="attendance" :event="event" :family="memberManager.family" :can-register="canRegister" />
 
                 <template v-if="!$isMobile && canRegister">
                     <hr>
@@ -72,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
@@ -82,6 +89,9 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseFamilyMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
 import ImageComponent from '#views/ImageComponent.vue';
+import AttendanceAnswerBox from '../attendance/AttendanceAnswerBox.vue';
+import { useMemberEventAttendance } from '../attendance/useMemberEventAttendance.ts';
+import WhoIsComingItem from '../attendance/WhoIsComingItem.vue';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -98,6 +108,7 @@ const props = defineProps<{
 const platform = usePlatform();
 const title = computed(() => props.event.name.toString());
 const memberManager = useMemberManager();
+const attendance = useMemberEventAttendance(props.event);
 const groupOrganization = ref<Organization | null>(null) as Ref<Organization | null>;
 const differentOrganization = computed(() => props.event.group && !memberManager.family.checkout.cart.isEmpty && memberManager.family.checkout.singleOrganization?.id !== props.event.group.organizationId);
 const loadedWebshop = ref<Webshop | WebshopPreview | null>(null);

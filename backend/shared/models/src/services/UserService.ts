@@ -79,6 +79,10 @@ export class UserService {
             'UPDATE event_notifications SET createdBy = ? WHERE createdBy = ?',
             'UPDATE event_notifications SET submittedBy = ? WHERE submittedBy = ?',
             'UPDATE audit_logs SET userId = ? WHERE userId = ?',
+            'UPDATE attendances SET answeredBy = ? WHERE answeredBy = ?',
+            'UPDATE attendances SET reasonBy = ? WHERE reasonBy = ?',
+            'UPDATE attendances SET resultBy = ? WHERE resultBy = ?',
+            'UPDATE member_trusts SET changedBy = ? WHERE changedBy = ?',
         ];
         for (const q of queries) {
             await Database.update(q, [user.id, other.id]);

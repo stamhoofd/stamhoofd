@@ -1,7 +1,7 @@
 import { XlsxColumnFilterer, XlsxTransformer } from '@stamhoofd/excel-writer/core';
 import type { ExcelWorkbookFilter, Organization, PrivateOrderWithTickets, Webshop } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { SheetJsWriterAdapter } from '../../../../../classes/SheetJsWriterAdapter';
+import { SheetJsWriterAdapter } from '@stamhoofd/frontend-excel-export/SheetJsWriterAdapter';
 import { getOrdersXlsxTransformerSheets } from './getOrdersXlsxTransformerSheets';
 
 /**

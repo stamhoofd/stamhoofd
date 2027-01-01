@@ -20,6 +20,7 @@ import {
     Recipient,
     TransferSettings,
 } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import type { PaymentMandate } from '@stamhoofd/structures/PaymentMandate.js';
 import { Language } from '@stamhoofd/types/Language';
 import { Formatter, Sorter } from '@stamhoofd/utility';
@@ -399,6 +400,7 @@ export class Organization extends QueryableModel {
             language: this.language,
             createdAt: this.createdAt,
             hasFutureEvents: this.hasFutureEvents,
+            hasAttendance: this.privateMeta.featureFlags.includes(attendanceFeatureFlag),
         });
     }
 
@@ -416,6 +418,7 @@ export class Organization extends QueryableModel {
             language: this.language,
             createdAt: this.createdAt,
             hasFutureEvents: this.hasFutureEvents,
+            hasAttendance: this.privateMeta.featureFlags.includes(attendanceFeatureFlag),
         });
     }
 

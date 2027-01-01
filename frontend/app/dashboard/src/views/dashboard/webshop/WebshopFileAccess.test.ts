@@ -2,7 +2,7 @@ import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { CartItem, Organization, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, TicketPrivate } from '@stamhoofd/structures';
 import { TicketBuilder } from '@stamhoofd/ticket-builder';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { SheetJsWriterAdapter } from '../../../classes/SheetJsWriterAdapter';
+import { SheetJsWriterAdapter } from '@stamhoofd/frontend-excel-export/SheetJsWriterAdapter';
 import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
 import { getSelectableWorkbook } from './orders/excel/getSelectableWorkbook';
 import { useTicketOrders } from './webshopOrderTestHelpers';

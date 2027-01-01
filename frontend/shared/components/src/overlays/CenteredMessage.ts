@@ -11,6 +11,8 @@ type CenteredMessageInput = {
     /** Accessible name of the text field. */
     label: string;
     placeholder?: string;
+    /** A field with several lines, where Enter starts a new line. */
+    multiline?: boolean;
     value: string;
 };
 
@@ -85,6 +87,9 @@ export class CenteredMessage {
     diff?: CenteredMessageDiff;
 
     doHide: (() => void) | null = null;
+
+    /** Called once the message is gone, for example to show the next one. */
+    onClosed: (() => void) | null = null;
 
     constructor(title: string, description = '', type = 'none') {
         this.title = title;

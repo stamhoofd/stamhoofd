@@ -91,6 +91,40 @@ $color-discount: #ff4747;
         padding: 0;
     }
 
+    .info-table {
+        margin: 14px 0;
+        padding: 4px 16px;
+        border: 1px solid $color-border;
+        border-radius: 9px;
+        border-collapse: separate;
+        line-height: 1.4;
+
+        td {
+            padding: 11px 0;
+            vertical-align: top;
+        }
+
+        tr:not(:last-child) td {
+            border-bottom: 1px solid $color-border;
+        }
+
+        td.info-label {
+            width: 76px;
+            padding-right: 14px;
+            color: $color-gray-text;
+            font-size: 14px;
+        }
+
+        .info-value {
+            white-space: pre-line;
+        }
+
+        .info-description {
+            color: $color-gray-text;
+            font-size: 14px;
+        }
+    }
+
     ol,
     ul {
         list-style-position: outside;

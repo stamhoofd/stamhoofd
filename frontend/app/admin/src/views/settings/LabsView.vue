@@ -114,6 +114,14 @@
             {{ $t('%aQr') }}
         </STCheckbox>
 
+        <STCheckbox v-if="isStamhoofd" :model-value="getFeatureFlag(attendanceFeatureFlag)" data-testid="attendance" @update:model-value="setFeatureFlag(attendanceFeatureFlag, $event)">
+            {{ $t('Aanwezigheden') }}
+        </STCheckbox>
+
+        <STCheckbox v-if="isStamhoofd" :model-value="getFeatureFlag(eventTypesFeatureFlag)" data-testid="event-types" @update:model-value="setFeatureFlag(eventTypesFeatureFlag, $event)">
+            {{ $t('Types van activiteiten') }}
+        </STCheckbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>
@@ -140,6 +148,8 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useIsStamhoofd } from '@stamhoofd/components/hooks/useIsStamhoofd.ts';
 import { judicialRecordFeatureFlag, LoginMethod, LoginMethodConfig, LoginProviderType, PlatformConfig, PlatformPrivateConfig, responsibilityPermissionsStepFeatureFlag } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { computed, ref } from 'vue';

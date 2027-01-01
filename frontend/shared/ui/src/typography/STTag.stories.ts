@@ -10,7 +10,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Voegt het icoon iets toe aan de tekst, geef dat dan een naam met `iconLabel`. Gebruik `progress` in plaats van een icoon voor een status die nog bezig is, zoals “Bezig met verzenden”. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
+                    'Gebruik STTag voor korte, alleen-lezen metadata zoals “Ter plaatse” of een status zoals “Voltooid”. Laat variant weg voor neutrale gegevens. Benoem de status altijd in tekst, ook als het icoon kleur krijgt. Voegt het icoon iets toe aan de tekst, geef dat dan een naam met `iconLabel`. Gebruik `progress` in plaats van een icoon voor een status die nog bezig is, zoals “Bezig met verzenden”. Gebruik voor een actie zoals “Annuleren” een knop en voor een selecteerbaar filter een filterknop. Met `filled` krijgt de tag een achtergrond in de kleur van de status, voor een status waar mensen naar zoeken. Zet lange toelichtingen in gewone tekst, want een tag kapt ze af.',
                     '',
                     '### Migratie van `style-tag`',
                     '',
@@ -51,6 +51,23 @@ export const IconWithMeaning: Story = {
 
 export const Status: Story = {
     args: { icon: 'success', variant: 'success', label: 'Voltooid' },
+};
+
+/** A background instead of a border, for a status people look for in a list. */
+export const Filled: Story = {
+    render: () => ({
+        components: { STTag },
+        template: `
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                <STTag filled icon="success" variant="success" label="Je komt" />
+                <STTag filled icon="help" variant="warning" label="Je komt misschien" />
+                <STTag filled icon="canceled" variant="error" label="Je komt niet" />
+                <STTag filled icon="help" variant="primary" label="Kom je?" />
+                <STTag filled icon="clock" variant="secondary" label="In behandeling" />
+                <STTag filled icon="box" variant="tertiary" label="Af te halen" />
+                <STTag filled icon="declined" label="Verontschuldigd" />
+            </div>`,
+    }),
 };
 
 export const Progress: Story = {

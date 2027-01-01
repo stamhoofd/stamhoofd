@@ -37,6 +37,7 @@ import {
     BalanceItemRelationType,
     BalanceItemStatus,
     BalanceItemType,
+    GroupType,
     IDRegisterCheckout,
     Payment as PaymentStruct,
     PlatformFamily,
@@ -47,6 +48,7 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
+import { MemberTrustService } from '../../../services/MemberTrustService.js';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { recordRegistrationCheckout } from '../../../helpers/CheckoutMetrics.js';
 import { Context } from '../../../helpers/Context.js';
@@ -1454,7 +1456,9 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
         {
             checkout,
             members,
+            groups,
             payRegistrations,
+            deactivatedRegistrations,
             balanceItemsModels,
             payingOrganization,
         }: ReservedCheckout,
@@ -1838,9 +1842,43 @@ export class RegisterMembersEndpoint extends Endpoint<Params, Query, Body, Respo
                 await BalanceItemService.updatePaidAndPending(createdBalanceItems);
             }
         } else {
+            if (checkout.isAdminFromSameOrganization) {
+                await MemberTrustService.onRegisteredByAdmin(
+                    payRegistrations
+                        .filter(
+                            ({ item }) =>
+                                item.group.type === GroupType.Membership &&
+                                // Moving or editing in the same period says nothing about knowing the member
+                                !item.replaceRegistrations.some(
+                                    (r) =>
+                                        r.group.type === GroupType.Membership &&
+                                        r.group.periodId === item.group.periodId,
+                                ),
+                        )
+                        .map(({ registration }) => registration.memberId),
+                    organization.id,
+                    user.id,
+                );
+            }
+
             // Mark as paid/valid without creating a payment
             for (const balanceItem of markValidList) {
                 await BalanceItemService.markPaid(balanceItem, null, organization);
+            }
+
+            if (checkout.isAdminFromSameOrganization) {
+                await MemberTrustService.onUnsubscribedByAdmin(
+                    deactivatedRegistrations
+                        .filter(
+                            (r) =>
+                                // Not who doesn't come to an event after all
+                                groups.find((g) => g.id === r.groupId)?.type ===
+                                GroupType.Membership,
+                        )
+                        .map((r) => r.memberId),
+                    organization.id,
+                    user.id,
+                );
             }
         }
 

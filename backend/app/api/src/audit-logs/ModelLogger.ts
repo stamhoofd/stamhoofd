@@ -268,11 +268,6 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
                             return true;
                         });
                     }
-
-                    if (log.patchList.length === 0 && !log.description) {
-                        // No changes or all skipped
-                        return false;
-                    }
                 } else {
                     return false;
                 }
@@ -280,6 +275,16 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
 
             if (this.postProcess) {
                 await this.postProcess(event, options, log);
+            }
+
+            if (
+                options.generatePatchList &&
+                event.type === 'updated' &&
+                log.patchList.length === 0 &&
+                !log.description
+            ) {
+                // No changes or all skipped
+                return false;
             }
 
             if (options.mergeInto) {

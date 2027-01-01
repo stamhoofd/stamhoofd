@@ -6,7 +6,8 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <div class="split-inputs">
+        <IconNameInput v-if="hasIcons" v-model:name="name" v-model:icon="icon" v-model:color="color" :default-look="defaultEventTypeLook" :placeholder="$t('%1Os')" :error-box="errors.errorBox" :validator="errors.validator" />
+        <div v-else class="split-inputs">
             <STInputBox :title="$t('%1Os') " error-fields="name" :error-box="errors.errorBox">
                 <input
                     v-model="name"
@@ -55,15 +56,20 @@ import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePop } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import { defaultEventTypeLook } from '@stamhoofd/components/events/types/eventTypeLook.ts';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
+import IconNameInput from '@stamhoofd/components/inputs/IconNameInput.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { PlatformEventType } from '@stamhoofd/structures';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { computed, ref } from 'vue';
 
 const errors = useErrors();
+const hasIcons = useFeatureFlag()(eventTypesFeatureFlag);
 const saving = ref(false);
 const deleting = ref(false);
 
@@ -133,6 +139,16 @@ const name = computed({
 const description = computed({
     get: () => patched.value.description,
     set: description => addPatch({ description }),
+});
+
+const icon = computed({
+    get: () => patched.value.icon,
+    set: icon => addPatch({ icon }),
+});
+
+const color = computed({
+    get: () => patched.value.color,
+    set: color => addPatch({ color }),
 });
 
 const maximum = computed({

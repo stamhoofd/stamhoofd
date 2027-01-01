@@ -123,7 +123,7 @@ test.each([
         const header = page.getByRole('heading').element();
         const skeleton = header.querySelector('[aria-busy]')!;
         const backgrounds = new Set<string>();
-        for (const variant of [undefined, 'primary', 'secondary', 'tertiary', 'success', 'error'] as const) {
+        for (const variant of [undefined, 'primary', 'secondary', 'tertiary', 'success', 'warning', 'error'] as const) {
             await screen.rerender({ ...props, variant });
             const background = getComputedStyle(header).backgroundColor;
             expect(background).not.toBe('rgba(0, 0, 0, 0)');

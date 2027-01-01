@@ -192,6 +192,24 @@
                     @update:model-value="setFeatureFlag(seatingMasterplanFeatureFlag, $event)"
                 />
 
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes(attendanceFeatureFlag)"
+                    data-testid="attendance-checkbox"
+                    :title="$t('Aanwezigheden')"
+                    :description="$t('Leden laten weten of ze komen, beheerders nemen op wie er was.')"
+                    :model-value="getFeatureFlag(attendanceFeatureFlag)"
+                    @update:model-value="setFeatureFlag(attendanceFeatureFlag, $event)"
+                />
+
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes(eventTypesFeatureFlag)"
+                    data-testid="event-types-checkbox"
+                    :title="$t('Types van activiteiten')"
+                    :description="$t('Voeg eigen types toe, en kies per type het icoon, wat we al invullen en welke beheerders ermee kunnen werken.')"
+                    :model-value="getFeatureFlag(eventTypesFeatureFlag)"
+                    @update:model-value="setFeatureFlag(eventTypesFeatureFlag, $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />
@@ -324,6 +342,8 @@ import { isSimpleError, SimpleError, SimpleErrors } from '@stamhoofd/common-erro
 import { Request } from '@stamhoofd/common-networking';
 import { useDismiss, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';

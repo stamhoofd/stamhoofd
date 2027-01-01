@@ -212,6 +212,83 @@ describe('Endpoint.GetEventsEndpoint', () => {
         });
     });
 
+    describe('Member portal filter', () => {
+        test.each(['of the platform', 'of the organization'])(
+            'Returns running events only while members can still answer, with the feature %s',
+            async (feature) => {
+                const organization = await new OrganizationFactory({}).create();
+                const other = await new OrganizationFactory({}).create();
+                const day = 24 * 60 * 60 * 1000;
+                const ids: string[] = [];
+                const createEvent = async (
+                    startsIn: number,
+                    meta: Partial<EventMeta> = {},
+                    eventOrganization: Organization | undefined = organization,
+                ) => {
+                    const event = await new EventFactory({
+                        organization: eventOrganization,
+                        startDate: new Date(Date.now() + startsIn * day),
+                        endDate: new Date(Date.now() + (startsIn + 2) * day),
+                        meta: EventMeta.create({ visible: true, ...meta }),
+                    }).create();
+                    ids.push(event.id);
+                    return event;
+                };
+                const upcoming = await createEvent(1);
+                const untilEnd = { attendanceEnabled: true, attendanceDaysBefore: null };
+                const running = await createEvent(-1, untilEnd);
+                await createEvent(-1);
+                await createEvent(-1, { attendanceEnabled: true });
+                await createEvent(-1, { ...untilEnd, attendanceEnabled: false });
+                await createEvent(-1, { ...untilEnd, attendanceByMembers: false });
+                await createEvent(-3, untilEnd);
+                const ofOther = await createEvent(-1, untilEnd, other);
+                const national = await createEvent(-1, untilEnd);
+                national.organizationId = null;
+                await national.save();
+
+                const token = await SessionService.createSession(
+                    await new UserFactory({}).create(),
+                );
+                // The filter that the events in the member portal build
+                const request = Request.get({
+                    path: baseUrl,
+                    // In a platform, members see the events of all organizations
+                    host: '',
+                    query: new LimitedFilteredRequest({
+                        filter: {
+                            id: { $in: ids },
+                            'meta.visible': true,
+                            $or: [
+                                { startDate: { $gt: new Date() } },
+                                {
+                                    organizationId:
+                                        feature === 'of the platform'
+                                            ? { $neq: null }
+                                            : { $in: [organization.id] },
+                                    endDate: { $gt: new Date() },
+                                    'meta.attendanceEnabled': true,
+                                    'meta.attendanceByMembers': true,
+                                    'meta.attendanceDaysBefore': null,
+                                },
+                            ],
+                        },
+                        limit: 10,
+                    }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                });
+                const response = await testServer.test(endpoint, request);
+                expect(response.body.results.map((e) => e.id).sort()).toEqual(
+                    [
+                        upcoming.id,
+                        running.id,
+                        ...(feature === 'of the platform' ? [ofOther.id] : []),
+                    ].sort(),
+                );
+            },
+        );
+    });
+
     describe('Age filter', () => {
         test('Returns the events that are open for the age, including events without a minimum or maximum age', async () => {
             const organization = await new OrganizationFactory({}).create();

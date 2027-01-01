@@ -18,6 +18,8 @@ export interface ListRowPill {
     iconLabel?: string;
     /** Omit for neutral information. */
     variant?: IconVariant;
+    /** A background in the color of the variant, for a status people look for. */
+    filled?: boolean;
 }
 
 /** Props of a large STThumbnail. */

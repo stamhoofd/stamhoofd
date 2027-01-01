@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { App } from 'vue';
 import { h } from 'vue';
+import { ContextMenu } from '#overlays/ContextMenu.ts';
 import type { SecondaryViewAction } from './viewActions.ts';
 import ViewActionsToolbar from './ViewActionsToolbar.vue';
 import ViewNavigationBar from './ViewNavigationBar.vue';
@@ -45,6 +46,23 @@ test.each([{ phone: false }, { phone: true }])('only the main button is at the b
 test.each([{ phone: false }, { phone: true }])('there is no toolbar without a main button (phone: $phone)', ({ phone }) => {
     const { container } = renderActions([edit, remove], { phone });
     expect(container.querySelector('#bottom')!.childElementCount).toBe(0);
+});
+
+test('an action can open a submenu', async () => {
+    const show = vi.spyOn(ContextMenu.prototype, 'show').mockImplementation(async function (this: ContextMenu) {
+        return this;
+    });
+    const childMenu = new ContextMenu([]);
+    const { container } = renderActions([{ name: 'Profielfoto', icon: 'camera', childMenu }, remove], { phone: true });
+
+    container.querySelector<HTMLElement>('[data-testid="view-actions-more"]')!.click();
+
+    await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+    expect((show.mock.contexts[0] as ContextMenu).items.map(group => group.map(item => [item.name, item.childMenu]))).toEqual([
+        [['Profielfoto', childMenu]],
+        [['Verwijderen', null]],
+    ]);
+    show.mockRestore();
 });
 
 test('an action that is not enabled is not shown', () => {

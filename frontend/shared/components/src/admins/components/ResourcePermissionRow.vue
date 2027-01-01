@@ -44,8 +44,8 @@ import { PatchMap } from '@stamhoofd/common-encoding';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
-import type { AccessRight } from '@stamhoofd/types/AccessRight';
-import type { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { AccessRightHelper, PermissionRoleDetailed, Permissions, PermissionsResourceKey, ResourcePermissions, getConfigurableAccessRightsForResourceType, getConfigurablePermissionLevelsForResourceType, getDefaultAccessRightsForResourceType, getDefaultPermissionLevelForResourceType, getPermissionLevelName, getPermissionLevelNumber, getPermissionResourceTypeName, getWildcardResourceKeys, maximumPermissionlevel } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -117,7 +117,11 @@ const lockedMinimumLevel = computed(() => {
 });
 
 const lockedAccessRights = computed(() => {
-    return [...new Set(getWildcardPermissions(role.value).flatMap(p => p.accessRights))];
+    const inherited = props.inheritedRoles.flatMap(role => [
+        ...getWildcardPermissions(role),
+        role.resources.get(props.resource.type)?.get(props.resource.id),
+    ]);
+    return [...new Set([...getWildcardPermissions(role.value), ...inherited].flatMap(p => p?.accessRights ?? []))];
 });
 
 const permissionLevel = computed({
@@ -254,13 +258,22 @@ const allAccessRights = computed(() => {
     return [...new Set([...specificAccessRights, ...inheritedAccessRights])];
 });
 
+/** For a type of events, the level already tells who can view and edit the events. The right only adds creating them. */
+function grantsCreatingEvents(right: AccessRight) {
+    return props.resource.type === PermissionsResourceType.EventTypes && right === AccessRight.EventWrite;
+}
+
+function getAccessRightShortName(right: AccessRight) {
+    return grantsCreatingEvents(right) ? $t('aanmaken') : AccessRightHelper.getNameShort(right);
+}
+
 const levelText = computed(() => {
     switch (permissionLevel.value) {
         case PermissionLevel.None: {
             // Loop over all access rights
             const accessRights = allAccessRights.value;
             if (accessRights.length) {
-                return accessRights.map(r => AccessRightHelper.getNameShort(r)).join(' + ');
+                return accessRights.map(r => getAccessRightShortName(r)).join(' + ');
             }
             return $t('%GV'); // Special translation
         }
@@ -272,7 +285,7 @@ const levelText = computed(() => {
                 const base = AccessRightHelper.autoGrantRightForLevel(right);
                 if (!base || getPermissionLevelNumber(base) > getPermissionLevelNumber(PermissionLevel.Read)) {
                     // This is not automatically granted for read permissions
-                    rights.push(AccessRightHelper.getNameShort(right));
+                    rights.push(getAccessRightShortName(right));
                 }
             }
 
@@ -286,7 +299,7 @@ const levelText = computed(() => {
                 const base = AccessRightHelper.autoGrantRightForLevel(right);
                 if (!base || getPermissionLevelNumber(base) > getPermissionLevelNumber(PermissionLevel.Write)) {
                     // This is not automatically granted for read permissions
-                    rights.push(AccessRightHelper.getNameShort(right));
+                    rights.push(getAccessRightShortName(right));
                 }
             }
 
@@ -300,7 +313,7 @@ const levelText = computed(() => {
                 const base = AccessRightHelper.autoGrantRightForLevel(right);
                 if (!base || getPermissionLevelNumber(base) > getPermissionLevelNumber(PermissionLevel.Full)) {
                     // This is not automatically granted for read permissions
-                    rights.push(AccessRightHelper.getNameShort(right));
+                    rights.push(getAccessRightShortName(right));
                 }
             }
 
@@ -350,13 +363,13 @@ const choosePermissions = async (event: MouseEvent) => {
                             if (included) {
                                 description = ($t('%uR') + ' ' + getPermissionLevelName(baseLevel, props.resource.type));
                             } else {
-                                description = AccessRightHelper.getDescription(accessRight) || ($t('%uS') + ' ' + getPermissionLevelName(permissionLevel.value, props.resource.type));
+                                description = (grantsCreatingEvents(accessRight) ? $t('Nieuwe activiteiten van dit type toevoegen') : AccessRightHelper.getDescription(accessRight)) || ($t('%uS') + ' ' + getPermissionLevelName(permissionLevel.value, props.resource.type));
                             }
                         }
 
                         return new ContextMenuItem({
                             selected: isLocked || included || accessRightsMap.get(accessRight)!.value,
-                            name: AccessRightHelper.getName(accessRight),
+                            name: grantsCreatingEvents(accessRight) ? $t('Activiteiten aanmaken') : AccessRightHelper.getName(accessRight),
                             disabled: isLocked || included,
                             description,
                             action: () => {

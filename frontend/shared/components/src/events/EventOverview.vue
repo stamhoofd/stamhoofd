@@ -81,6 +81,8 @@
                             </STList>
                         </div>
 
+                        <AttendanceOverviewBox v-if="hasAttendance" :attendances="attendances" :can-invite="canInvite" :can-take="canWriteEvent" @invite="invite($event.currentTarget as HTMLElement)" @take="takeAttendance" @open="$navigate(Routes.Attendances)" />
+
                         <div v-if="canWriteEvent" class="container">
                             <hr>
                             <h2>
@@ -237,16 +239,17 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ExternalOrganizationContainer from '../containers/ExternalOrganizationContainer.vue';
+import { useLoadOrganization } from '#groups/hooks/useExternalOrganization.ts';
 import LoadingViewTransition from '../containers/LoadingViewTransition.vue';
 
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useRegistrationInvitationsObjectFetcher } from '../fetchers/useRegistrationInvitationsObjectFetcher';
 
+import { useEventPermissions } from '#events/composables/useEventPermissions.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import ViewNavigationBar from '#navigation/ViewNavigationBar.vue';
 import type { SecondaryViewAction } from '#navigation/viewActions.ts';
 import { useContext } from '#hooks/useContext.ts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
@@ -269,6 +272,12 @@ import type { EventPeriodProblem } from './composables/useEventPeriodProblem';
 import { useGetEventPeriodProblem } from './composables/useEventPeriodProblem';
 import { buildTranslatedUrl } from '#containers/TranslatedUrl.ts';
 import { useEventWebshopViewLoaders } from './eventWebshopViewLoaders.ts';
+import { hasAttendanceAnswers, isAttendanceAnswerOpen } from '@stamhoofd/structures/attendance/attendanceAnswerPeriod.js';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import AttendanceOverviewBox from '../attendance/AttendanceOverviewBox.vue';
+import { confirmTakeAttendance } from '../attendance/confirmTakeAttendance.ts';
+import { useAttendanceEmails } from '../attendance/useAttendanceEmails.ts';
+import { useEventAttendances } from '../attendance/useEventAttendances.ts';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 
@@ -290,7 +299,6 @@ const createEventGroup = useCreateEventGroup();
 const eventOrganization: Ref<Organization | null> = ref(null);
 const getEventPeriodProblem = useGetEventPeriodProblem(eventOrganization);
 const owner = useRequestOwner();
-const featureFlag = useFeatureFlag();
 const invitationsCount = ref<number | null>(props.event.group ? null : 0);
 
 // @ts-ignore Something wrong with Vue converting structures to refs, causes too large types and causes a ts error "Type instantiation is excessively deep and possibly infinite."
@@ -372,6 +380,7 @@ function setGroupOrganization(o: Organization) {
     groupOrganization.value = o;
 }
 
+const eventPermissions = useEventPermissions();
 const canWriteEvent = computed(() => auth.canWriteEventForOrganization(props.event, eventOrganization.value));
 
 // Roles are edited in the scope the event belongs to: organization roles for an organization event, platform roles for a national event.
@@ -446,7 +455,76 @@ enum Routes {
     EditPermissions = 'toegangsbeheer',
     Webshop = 'webshop',
     Invitations = 'Invitations',
+    Attendances = 'aanwezigheden',
+    TakeAttendance = 'aanwezigheden-opnemen',
 }
+
+const attendances = useEventAttendances(props.event);
+const { invite: inviteForAttendance, email: emailAttendances } = useAttendanceEmails();
+// National events don't have attendance: a member would see thousands of strangers
+const hasAttendance = computed(() => props.event.organizationId !== null && props.event.meta.attendanceEnabled && hasAttendanceFeature({
+    platform: platform.value,
+    organization: eventOrganization.value ?? (props.event.organizationId === organization.value?.id ? organization.value : null),
+}));
+async function takeAttendance() {
+    if (await confirmTakeAttendance(attendances)) {
+        await $navigate(Routes.TakeAttendance);
+    }
+}
+
+const canInvite = computed(() => hasAttendance.value
+    && hasAttendanceAnswers(props.event)
+    && props.event.startDate > new Date()
+    && isAttendanceAnswerOpen(props.event)
+    && !attendances.isTaken
+    && !attendances.isForbidden
+    && canEmailMembers.value);
+// In another organization than the one of the event, there are no senders for these members
+const canEmailMembers = computed(() => auth.canSendEmails() && props.event.organizationId === organization.value?.id);
+
+async function invite(button: HTMLElement) {
+    try {
+        const list = await attendances.load();
+        await inviteForAttendance(button, {
+            event: props.event,
+            link: link.value,
+            senderName: eventOrganization.value?.name ?? '',
+            attendances: list.attendances,
+        });
+    } catch (e) {
+        Toast.fromError(e).show();
+    }
+}
+
+const loadOrganization = useLoadOrganization();
+
+/** After opening the url of the attendance, the organization can still be loading. */
+async function getEventOrganization(): Promise<Organization> {
+    eventOrganization.value ??= props.event.organizationId === organization.value?.id
+        ? organization.value!
+        : await loadOrganization(props.event.organizationId!);
+    return eventOrganization.value;
+}
+
+defineRoute({
+    url: Routes.Attendances,
+    component: async () => (await import('../attendance/AttendancesView.vue')).default,
+    defaultProperties: async () => {
+        const [{ meta }] = await Promise.all([getEventOrganization(), attendances.load({ maxAge: 10_000 })]);
+        return {
+            attendances,
+            allowMaybe: meta.attendanceMaybe,
+            canWrite: canWriteEvent.value,
+            onEmail: canEmailMembers.value ? emailAttendances : undefined,
+        };
+    },
+});
+
+defineRoute({
+    url: Routes.TakeAttendance,
+    component: async () => (await import('../attendance/TakeAttendanceView.vue')).default,
+    defaultProperties: async () => ({ attendances, allowMaybe: (await getEventOrganization()).meta.attendanceMaybe }),
+});
 
 const { getRequiredRegistrationsFilter } = useRequiredRegistrationsFilter();
 
@@ -828,9 +906,11 @@ async function createGroup() {
 }
 
 const eventActions = computed<SecondaryViewAction[]>(() => [
+    { name: $t('Aanwezigheden opnemen'), icon: 'check-list-filled', enabled: hasAttendance.value && canWriteEvent.value && !attendances.isForbidden, action: takeAttendance },
+    { name: $t('Uitnodigen via e-mail'), icon: 'email', enabled: canInvite.value, action: invite },
     { name: $t('%b0'), icon: 'add', enabled: !!props.event.group && auth.canRegisterMembersInGroup(props.event.group, groupOrganization.value), action: addMembers },
     { name: $t('%az'), icon: 'link', enabled: props.event.meta.visible, action: copyLink },
-    { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate, action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },
+    { name: $t('%1Ka'), icon: 'copy', enabled: canWriteEvent.value && !!props.onSaveDuplicate && eventPermissions.canUseType(props.event, props.event.typeId), action: () => duplicateEvent().catch(reportCaughtException('browser.events.duplicate')) },
 ]);
 
 async function copyLink() {

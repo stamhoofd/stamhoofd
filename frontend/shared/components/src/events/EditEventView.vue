@@ -13,7 +13,8 @@
             <TInput v-model="name" :title="$t('%1Os')" :placeholder="$t('%1Os')" error-fields="name" :error-box="errors.errorBox" :autofocus="isNew" enterkeyhint="next" />
 
             <STInputBox v-if="eventTypes.length > 1" error-fields="type" :error-box="errors.errorBox" :title="$t(`%1B`)">
-                <Dropdown v-model="typeId">
+                <STDropdown v-if="hasEventTypes" v-model="typeId" width="full" :options="typeOptions" :label="$t(`%1B`)" data-testid="event-type" />
+                <Dropdown v-else v-model="typeId">
                     <option v-for="t of eventTypes" :key="t.id" :value="t.id">
                         {{ t.name }}
                     </option>
@@ -93,6 +94,20 @@
             </STListItem>
         </STList>
 
+        <!-- The default of the organization decides who sees who is coming -->
+        <template v-if="hasAttendance && !isNationalActivity && !isLoadingOrganization">
+            <STSeparator />
+            <STTitle :level="2">
+                {{ $t('Aanwezigheden') }}
+            </STTitle>
+            <STList>
+                <STCheckboxListItem v-model="attendanceEnabled" :title="$t('Aanwezigheden bijhouden')" data-testid="attendance-enabled" />
+                <AttendanceByMembersListItem v-if="attendanceEnabled && patched.meta.visible" v-model="attendanceByMembers" v-model:days-before="attendanceDaysBefore" :description="$t('Zet dit uit als je enkel wil opnemen wie er echt was.')" />
+                <STCheckboxListItem v-else-if="attendanceEnabled" :model-value="false" disabled :title="$t('Leden kunnen vooraf laten weten of ze komen')" :description="$t('Kan enkel als de activiteit zichtbaar is in de kalender.')" />
+                <STCheckboxListItem v-if="attendanceEnabled && patched.meta.visible && attendanceByMembers" v-model="showAttendances" :title="$t('Leden zien van elkaar wie er komt')" :description="$t('Tot het einde van de activiteit. Wie daar niet mee instemt, is anoniem.')" data-testid="show-attendances" />
+            </STList>
+        </template>
+
         <template v-if="canSetNationalActivity && externalOrganization">
             <hr>
             <h2>{{ $t('%16T') }}</h2>
@@ -159,7 +174,8 @@
             <GroupsInput v-else v-model="groups" :date="startDate" :is-group-enabled-operator="isGroupEnabledOperator" />
         </JumpToContainer>
 
-        <JumpToContainer :visible="!!location">
+        <!-- A new key renders the location again, so the view doesn't jump to a location we filled in -->
+        <JumpToContainer :key="locationFillCount" :visible="!!location">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%8a') }}</div>
@@ -286,8 +302,8 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
-import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';
-import { useEventTypes } from '#hooks/useEventTypes.ts';
+import { useExternalOrganization, useLoadOrganization } from '#groups/hooks/useExternalOrganization.ts';
+import AttendanceByMembersListItem from '#attendance/AttendanceByMembersListItem.vue';
 import AddressInput from '#inputs/AddressInput.vue';
 import AgeInput from '#inputs/AgeInput.vue';
 import DateSelection from '#inputs/DateSelection.vue';
@@ -308,32 +324,46 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { Organization } from '@stamhoofd/structures';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Event, EventLocation, EventMeta, ResolutionRequest } from '@stamhoofd/structures';
+import { Event, EventLocation, EventMeta, getEventTypes, PlatformEventType, ResolutionRequest } from '@stamhoofd/structures';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Country } from '@stamhoofd/types/Country';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
+import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Formatter } from '@stamhoofd/utility';
+import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
 import JumpToContainer from '../containers/JumpToContainer.vue';
 import { useErrors } from '../errors/useErrors';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import DefaultAgeGroupIdsInput from '../inputs/DefaultAgeGroupIdsInput.vue';
 import GroupsInput from '../inputs/GroupsInput.vue';
 
 import { useEventPermissions } from './composables/useEventPermissions';
 import { useEventPeriodProblem } from './composables/useEventPeriodProblem';
+import { getEventTypeLook } from './types/eventTypeLook';
+import { useFillEventTypeDefaults } from './types/useFillEventTypeDefaults';
 
 const props = withDefaults(
     defineProps<{
         isNew: boolean;
         event: Event;
+        /** Fills in the defaults of the type. Not for a duplicate, which keeps the values of the original. */
+        fillTypeDefaults?: boolean;
         callback?: (() => void) | null;
     }>(),
     {
+        fillTypeDefaults: false,
         callback: null,
     },
 );
@@ -351,8 +381,13 @@ const context = useContext();
 const pop = usePop();
 const organization = useOrganization();
 const present = usePresent();
+const platform = usePlatform();
 const eventPermissions = useEventPermissions();
-const eventTypes = useEventTypes();
+const getFeatureFlag = useFeatureFlag();
+
+/** With the private settings, such as the feature flags. The admin app chooses an organization without them. */
+const fullOrganization = ref(null) as Ref<Organization | null>;
+const loadOrganization = useLoadOrganization();
 
 const { externalOrganization, choose: chooseOrganizer } = useExternalOrganization(
     computed({
@@ -361,7 +396,23 @@ const { externalOrganization, choose: chooseOrganizer } = useExternalOrganizatio
             organizationId,
         }),
     }),
+    fullOrganization,
 );
+
+watch(externalOrganization, async (chosen) => {
+    if (!chosen || organization.value || chosen.privateMeta || fullOrganization.value?.id === chosen.id) {
+        return;
+    }
+    try {
+        fullOrganization.value = await loadOrganization(chosen.id);
+    } catch (e) {
+        reportCaughtException('browser.components.edit_event_view')(e);
+    }
+}, { immediate: true });
+
+// In the admin app, the organization of the event is not the one of the context
+const hasAttendance = computed(() => hasAttendanceFeature({ platform: platform.value, organization: externalOrganization.value }));
+const hasEventTypes = computed(() => getFeatureFlag(eventTypesFeatureFlag) || !!externalOrganization.value?.privateMeta?.featureFlags.includes(eventTypesFeatureFlag));
 
 async function viewAudit() {
     await present({
@@ -373,6 +424,30 @@ async function viewAudit() {
         modalDisplayStyle: 'popup',
     });
 }
+
+const isLoadingOrganization = computed(() => patched.value.organizationId !== null && !externalOrganization.value);
+
+/** The types the user can choose. National activities only have the types of the platform. */
+const eventTypes = computed(() => {
+    if (isLoadingOrganization.value) {
+        return [];
+    }
+
+    // An existing activity keeps its type, also when it was deleted or when the user can't add activities of that type
+    const currentTypeId = !props.isNew && patched.value.organizationId === props.event.organizationId ? props.event.typeId : '';
+    const allTypes = getEventTypes({ platform: platform.value, organization: externalOrganization.value });
+    const types = allTypes.filter(t => t.id === currentTypeId || eventPermissions.canUseType(patched.value, t.id));
+
+    if (currentTypeId && !allTypes.some(t => t.id === currentTypeId)) {
+        types.push(PlatformEventType.create({ id: currentTypeId, name: $t('Verwijderd type') }));
+    }
+    return types;
+});
+
+const typeOptions = computed(() => eventTypes.value.map((t) => {
+    const { icon, color } = getEventTypeLook(t);
+    return { value: t.id, label: t.name, color, ...('src' in icon ? { image: icon.src } : icon) };
+}));
 
 const type = computed(() => eventTypes.value.find(e => e.id === patched.value.typeId) ?? null);
 
@@ -408,18 +483,34 @@ function getDefaultTypeId() {
     return null;
 }
 
+/** What we replaced below, for when that type is available again: when the activity is no longer national for example. */
+let replaced: { typeId: string; startDate: Date; endDate: Date; correctedEndDate: Date } | null = null;
+
 // Auto correct invalid types
 watchEffect(() => {
+    const previous = replaced;
+    if (previous && eventTypes.value.some(e => e.id === previous.typeId)) {
+        replaced = null;
+        const { startDate, endDate } = patched.value;
+        const hasSameDates = startDate.getTime() === previous.startDate.getTime() && endDate.getTime() === previous.correctedEndDate.getTime();
+        addPatch({ typeId: previous.typeId, ...(hasSameDates ? { endDate: previous.endDate } : {}) });
+    }
+
     const t = type.value;
     if (!t) {
         const defaultTypeId = getDefaultTypeId();
         if (defaultTypeId) {
+            const { typeId, startDate, endDate } = patched.value;
+            if (typeId) {
+                replaced ??= { typeId, startDate, endDate, correctedEndDate: endDate };
+            }
             addPatch({ typeId: defaultTypeId });
         }
 
         return;
     }
 
+    const isCorrected = !!replaced && patched.value.endDate.getTime() === replaced.correctedEndDate.getTime();
     if (t.minimumDays !== null && t.minimumDays > 1 && !multipleDays.value) {
         multipleDays.value = true;
     }
@@ -427,7 +518,14 @@ watchEffect(() => {
     if (t.maximumDays === 1 && multipleDays.value) {
         multipleDays.value = false;
     }
+    if (replaced && isCorrected) {
+        replaced.correctedEndDate = patched.value.endDate;
+    }
 });
+
+const { locationFillCount, isUntouched } = props.fillTypeDefaults
+    ? useFillEventTypeDefaults({ event: patched, organization: externalOrganization, hasAttendance, hasEventTypes, addPatch })
+    : { locationFillCount: 0, isUntouched: () => false };
 
 const name = computed({
     get: () => patched.value.name,
@@ -494,7 +592,10 @@ const maxAge = computed({
 
 const typeId = computed({
     get: () => patched.value.typeId,
-    set: typeId => addPatch({ typeId }),
+    set: (typeId) => {
+        replaced = null;
+        addPatch({ typeId });
+    },
 });
 
 const organizationTagIds = computed({
@@ -627,7 +728,55 @@ const allowNonMembers = computed({
     }),
 });
 
-const hasGroupRestrictions = computed(() => !isNationalActivity.value && organization.value && !eventPermissions.canWriteAllGroupEvents() && !eventPermissions.canWriteEventResource(patched.value));
+/**
+ * An event of before attendance existed shows who is coming, so it still needs the default of the organization. Only the first
+ * time, and never to show it again: that would overwrite the choice of someone.
+ */
+let needsDefaultVisibility = !props.fillTypeDefaults && !props.event.meta.attendanceEnabled;
+
+const attendanceEnabled = computed({
+    get: () => patched.value.meta.attendanceEnabled,
+    set: (attendanceEnabled) => {
+        const patch = EventMeta.patch({ attendanceEnabled });
+        if (attendanceEnabled && needsDefaultVisibility && externalOrganization.value) {
+            needsDefaultVisibility = false;
+            if (!externalOrganization.value.meta.showAttendances) {
+                patch.showAttendances = false;
+            }
+        }
+        addPatch({ meta: patch });
+    },
+});
+
+const attendanceByMembers = computed({
+    get: () => patched.value.meta.attendanceByMembers,
+    set: attendanceByMembers => addPatch({
+        meta: EventMeta.patch({
+            attendanceByMembers,
+        }),
+    }),
+});
+
+const attendanceDaysBefore = computed({
+    get: () => patched.value.meta.attendanceDaysBefore,
+    set: attendanceDaysBefore => addPatch({
+        meta: EventMeta.patch({
+            attendanceDaysBefore,
+        }),
+    }),
+});
+
+const showAttendances = computed({
+    get: () => patched.value.meta.showAttendances,
+    set: showAttendances => addPatch({
+        meta: EventMeta.patch({
+            showAttendances,
+        }),
+    }),
+});
+
+const needsCreateAccess = computed(() => props.isNew || patched.value.typeId !== props.event.typeId || patched.value.organizationId !== props.event.organizationId);
+const hasGroupRestrictions = computed(() => !isNationalActivity.value && organization.value && !eventPermissions.canWriteAllGroupEvents() && !eventPermissions.canWriteEventResource(patched.value, { create: needsCreateAccess.value }));
 const hasTagRestrictions = computed(() => isNationalActivity.value && !eventPermissions.canWriteAllTagEvents() && !eventPermissions.canWriteEventResource(patched.value));
 
 watch(hasGroupRestrictions, (hasGroupRestrictions) => {
@@ -776,6 +925,7 @@ async function save() {
             arr.addPatch(patch.value);
         }
 
+        const usesCreateAccess = needsCreateAccess.value;
         const response = await context.value.authenticatedServer.request({
             method: 'PATCH',
             path: '/events',
@@ -787,6 +937,11 @@ async function save() {
 
         // Make sure original event is patched
         deepSetArray([props.event], response.data);
+
+        if (usesCreateAccess && !isLoadingOrganization.value && !context.value.auth.canWriteEventForOrganization(props.event, externalOrganization.value)) {
+            // The server gave the author access to the event
+            await context.value.fetchUser().catch(reportCaughtException('browser.components.edit_event_view'));
+        }
 
         props.callback?.();
 
@@ -847,7 +1002,7 @@ async function deleteMe() {
 }
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasChanges.value || isUntouched(props.event)) {
         return true;
     }
     return await CenteredMessage.confirm({

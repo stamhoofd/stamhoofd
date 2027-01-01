@@ -1,5 +1,5 @@
 <template>
-    <STFilterPillBar @add="emit('add', $event)" @clear="clear">
+    <STFilterPillBar :clearable="clearable" @add="emit('add', $event)" @clear="clear">
         <UIFilterPill
             v-for="(child, index) in pills"
             :key="child.id"
@@ -22,10 +22,14 @@ import UIFilterPill from './UIFilterPill.vue';
 import { useEditFilterInGroup } from './useEditFilterInGroup';
 import { useRootFilterPills } from './useRootFilterPills';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     /** The root filter of a table. Its filters are combined with “and” and each get a pill. */
     filter: GroupUIFilter;
-}>();
+    /** Shows a button that removes all filters. */
+    clearable?: boolean;
+}>(), {
+    clearable: true,
+});
 
 const emit = defineEmits<{
     /** The add button was clicked: open the filter editor below `event.currentTarget`. */

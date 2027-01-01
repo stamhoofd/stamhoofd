@@ -17,6 +17,7 @@ import {
     PermissionRoleForResponsibility,
     Permissions,
     PlatformConfig,
+    PlatformEventType,
     PlatformPolicy,
     PlatformPrivateConfig,
     Platform as PlatformStruct,
@@ -34,6 +35,7 @@ import { SessionService } from '../../../services/SessionService.js';
 
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
+import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -69,6 +71,49 @@ describe('Endpoint.PatchPlatform', () => {
         request.headers.authorization = 'Bearer ' + token.accessToken;
         return await testServer.test(endpoint, request);
     };
+
+    test('Validates the icon and color of an event type', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+        const before = (await Platform.getForEditing()).config.clone();
+        const add = async (type: PlatformEventType) => {
+            const config = PlatformConfig.patch({});
+            config.eventTypes.addPut(type);
+            return await patchPlatform({
+                patch: PlatformStruct.patch({ config }),
+                organization,
+                token,
+            });
+        };
+
+        try {
+            for (const look of [
+                { icon: CustomIcon.create({ name: 'tent" onclick="alert(1)' }) },
+                { icon: CustomIcon.create({ svg: '<svg>' + ' '.repeat(100_000) + '</svg>' }) },
+                { color: 'red;background:url(x)' },
+            ]) {
+                await expect(
+                    add(PlatformEventType.create({ name: 'Kamp', ...look })),
+                ).rejects.toThrow('Invalid icon or color');
+            }
+
+            const icon = CustomIcon.create({ name: 'tent' });
+            const type = PlatformEventType.create({ name: 'Kamp', icon, color: '#2fa84f' });
+            await add(type);
+            const { eventTypes } = (await Platform.getForEditing()).config;
+            expect(eventTypes.find((t) => t.id === type.id)).toMatchObject({
+                icon: { name: 'tent' },
+                color: '#2fa84f',
+            });
+        } finally {
+            const restore = await Platform.getForEditing();
+            restore.config = before;
+            await restore.save();
+        }
+    });
 
     test('Only Stamhoofd platform admins can change table-list-view platform-wide', async () => {
         const organization = await new OrganizationFactory({}).create();

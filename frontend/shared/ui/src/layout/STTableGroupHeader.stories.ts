@@ -29,7 +29,7 @@ export const LongLabel: Story = {
     globals: { viewport: { value: 'phone', isRotated: false } },
 };
 
-/** The icons and colors of the order statuses. */
+/** The icons and colors of the order statuses, and of an answer that is not certain. */
 export const Variants: Story = {
     render: () => ({
         components: { STTableGroupHeader },
@@ -39,6 +39,7 @@ export const Variants: Story = {
                 <STTableGroupHeader label="Verwerkt" icon="clock" variant="secondary" :count="2" />
                 <STTableGroupHeader label="Ligt klaar" icon="box" variant="tertiary" :count="5" />
                 <STTableGroupHeader label="Voltooid" icon="success" variant="success" :count="178" />
+                <STTableGroupHeader label="Misschien" icon="help" variant="warning" :count="2" />
                 <STTableGroupHeader label="Geannuleerd" icon="canceled" variant="error" :count="4" />
             </div>
         `,

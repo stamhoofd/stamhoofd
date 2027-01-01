@@ -1,6 +1,6 @@
 <template>
-    <STInputBox :title="$t('%aTJ')" :error-box="null">
-        <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="model" :save="save" :validator="validator" menu class="profile-picture-input" data-testid="profile-picture-input">
+    <STInputBox :title="compact ? undefined : $t('%aTJ')" :error-box="null">
+        <ProfilePictureButton v-slot="{ hoverIcon, loading }" :image="model" :save="save" :validator="validator" menu class="profile-picture-input" :class="{ compact }" data-testid="profile-picture-input">
             <STThumbnail
                 :src="model?.getPathForSize(92, 92)"
                 icon="camera"
@@ -27,6 +27,8 @@ import ProfilePictureButton from '../images/ProfilePictureButton.vue';
 import STInputBox from './STInputBox.vue';
 
 defineProps<{
+    /** Without a label, and as high as one input with its label: for a picture before the input of the name */
+    compact?: boolean;
     validator?: Validator | null;
 }>();
 
@@ -45,5 +47,9 @@ function save(image: Image | null) {
 .profile-picture-input {
     // The size of a large STThumbnail: as high as the two inputs for the name beside it
     --block-width: calc(2 * #{$input-height} + 6px);
+
+    &.compact {
+        --block-width: calc(#{$input-height} + 24px);
+    }
 }
 </style>

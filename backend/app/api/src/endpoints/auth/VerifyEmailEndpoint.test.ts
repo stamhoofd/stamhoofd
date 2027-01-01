@@ -3,6 +3,7 @@ import { EmailMocker } from '@stamhoofd/email';
 import {
     AuditLog,
     EmailTemplateFactory,
+    EventFactory,
     Platform,
     EmailVerificationCode,
     Member,
@@ -13,6 +14,8 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import type { Organization } from '@stamhoofd/models';
+import { Attendance } from '@stamhoofd/models/models/Attendance.js';
+import { MemberTrust } from '@stamhoofd/models/models/MemberTrust.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     AuditLogType,
@@ -23,6 +26,10 @@ import {
     Token as TokenStruct,
     UserMeta,
 } from '@stamhoofd/structures';
+import {
+    MemberTrustReason,
+    MemberTrustStatus,
+} from '@stamhoofd/structures/attendance/MemberTrust.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 
 import { testServer } from '../../../tests/helpers/TestServer.js';
@@ -188,6 +195,38 @@ describe('Endpoint.VerifyEmail', () => {
         const refreshedLog = await AuditLog.getByID(auditLog.id);
         expect(refreshedLog).toBeDefined();
         expect(refreshedLog!.userId).toBe(keptUser.id);
+    });
+
+    test('keeps who answered, recorded and confirmed members when merging users', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const keptUser = await createUserWithPermissions(organization, 'kept@example.com');
+        const otherUser = await createPlaceholderUser(organization, 'other@example.com');
+        const member = await new MemberFactory({ organization }).create();
+        const event = await new EventFactory({ organization }).create();
+
+        const attendance = new Attendance();
+        attendance.eventId = event.id;
+        attendance.memberId = member.id;
+        attendance.answeredBy = otherUser.id;
+        attendance.reasonBy = otherUser.id;
+        attendance.resultBy = otherUser.id;
+        await attendance.save();
+        const trust = new MemberTrust();
+        trust.organizationId = organization.id;
+        trust.memberId = member.id;
+        trust.status = MemberTrustStatus.Trusted;
+        trust.reason = MemberTrustReason.Admin;
+        trust.changedBy = otherUser.id;
+        trust.changedAt = new Date();
+        await trust.save();
+
+        await verifyEmail(organization, keptUser, otherUser.email);
+        expect(await Attendance.getByID(attendance.id)).toMatchObject({
+            answeredBy: keptUser.id,
+            reasonBy: keptUser.id,
+            resultBy: keptUser.id,
+        });
+        expect((await MemberTrust.getByID(trust.id))!.changedBy).toBe(keptUser.id);
     });
 
     test('verifies the email and returns a valid token when merging a placeholder user', async () => {

@@ -26,6 +26,7 @@ import { RecordAnswerHelper } from '../../../helpers/RecordAnswerHelper.js';
 import { sanitizeTranslatedRichText } from '../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../helpers/TagHelper.js';
+import { validateIcons } from '../../../helpers/validateIcons.js';
 import { PlatformMembershipService } from '../../../services/PlatformMembershipService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -163,6 +164,8 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                     oldConfig.featureFlags,
                     platform.config.featureFlags,
                 );
+
+                validateIcons(platform.config.eventTypes);
 
                 // Only the rich texts in this request, so other changes do not rewrite stored html.
                 // The policies are one list: a change to one policy sanitizes all of them.

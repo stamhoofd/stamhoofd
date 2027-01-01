@@ -138,6 +138,39 @@ export const eventFilterCompilers: SQLFilterDefinitions = new Map([
         }),
     ],
     [
+        'meta.allowNonMembers',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.allowNonMembers'),
+            type: SQLValueType.JSONBoolean,
+            nullable: true,
+        }),
+    ],
+    [
+        'meta.attendanceEnabled',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceEnabled'),
+            type: SQLValueType.JSONBoolean,
+            // Events of before this setting existed
+            nullable: true,
+        }),
+    ],
+    [
+        'meta.attendanceByMembers',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceByMembers'),
+            type: SQLValueType.JSONBoolean,
+            nullable: true,
+        }),
+    ],
+    [
+        'meta.attendanceDaysBefore',
+        createColumnFilter({
+            expression: SQL.jsonExtract(SQL.column('meta'), '$.value.attendanceDaysBefore'),
+            type: SQLValueType.JSONNumber,
+            nullable: true,
+        }),
+    ],
+    [
         'group',
         createExistsFilter(
             SQL.select()

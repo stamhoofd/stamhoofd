@@ -2,6 +2,7 @@ import type { NavigationMixin } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 
 import GeneralContextMenuView from './GeneralContextMenuView.vue';
+import type { ContextMenuHeader } from './ContextMenuItemView.vue';
 import { ModalStackEventBus } from './ModalStackEventBus';
 import { markRaw } from 'vue';
 import { ContextMenuItem } from './ContextMenuTypes';
@@ -31,9 +32,9 @@ export class ContextMenu implements ContextMenuLike {
     /**
      * Present at an event position or button bounds; defaults to right/bottom placement.
      * Mutates the position options. Resolves with this menu after dispatching presentation,
-     * not after selecting an item or closing it.
+     * not after selecting an item or closing it. The header is the title of the menu, only shown on iOS and Android.
      */
-    async show(position: { component?: typeof NavigationMixin; clickEvent?: TouchEvent | MouseEvent; button?: HTMLElement; x?: number; y?: number; xPlacement?: 'right' | 'left'; yPlacement?: 'bottom' | 'top'; wrapWidth?: number; wrapHeight?: number; yOffset?: number; xOffset?: number }) {
+    async show(position: { component?: typeof NavigationMixin; clickEvent?: TouchEvent | MouseEvent; button?: HTMLElement; x?: number; y?: number; xPlacement?: 'right' | 'left'; yPlacement?: 'bottom' | 'top'; wrapWidth?: number; wrapHeight?: number; yOffset?: number; xOffset?: number; header?: ContextMenuHeader }) {
         if (position.button) {
             const bounds = position.button.getBoundingClientRect();
 

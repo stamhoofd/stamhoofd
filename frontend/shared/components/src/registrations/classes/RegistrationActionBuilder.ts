@@ -1,3 +1,4 @@
+import { createCompareAttendancesAction } from '#attendance/createCompareAttendancesAction.ts';
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import { LoadComponent } from '#containers/AsyncComponent';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
@@ -176,6 +177,7 @@ export class RegistrationActionBuilder {
             this.getEmailAction(),
             this.getSmsAction(),
             this.getExportAction(),
+            ...createCompareAttendancesAction<PlatformRegistration>({ context: this.context, platform: this.platform, present: this.present, getMembers: getUniqueMembersFromRegistrations }),
             ...this.getAuditLogAction(),
             ...this.getMessagesAction(),
             ...this.getInviteMemberForGroupActionsWithGroups(),

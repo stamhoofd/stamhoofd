@@ -10,6 +10,11 @@ export enum PermissionsResourceType {
     Events = 'Events',
 
     /**
+     * All events of an organization with a certain type. Creating events needs the EventWrite access right, or full access.
+     */
+    EventTypes = 'EventTypes',
+
+    /**
      * Sending emails and other communication via a sender and viewing the history of sent messages
      */
     Senders = 'Senders',

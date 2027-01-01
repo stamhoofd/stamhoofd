@@ -8,7 +8,10 @@ import { PatchableArrayDecoder, patchObject, StringDecoder } from '@stamhoofd/co
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Database } from '@stamhoofd/node-database';
+import type { User } from '@stamhoofd/models';
+import { Attendance } from '@stamhoofd/models/models/Attendance.js';
 import { Event, Group, Platform, RegistrationPeriod, Webshop } from '@stamhoofd/models';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     AuditLogSource,
@@ -18,9 +21,11 @@ import {
     NamedObject,
     OrganizationEventType,
     PlatformEventType,
+    ResourcePermissions,
 } from '@stamhoofd/structures';
+import { validateAttendanceDaysBefore } from '../../../helpers/validateAttendanceDaysBefore.js';
 
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import { SQL, SQLWhereSign } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
@@ -241,7 +246,17 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             putGroup.organizationId = event.organizationId;
         }
 
-        if (!(await Context.auth.hasSomeAccessInPeriod(period.id, putGroup.organizationId))) {
+        // Access to the event itself or its type is checked before, but only gives access to registrations in a current period
+        const isOwnEventInUse =
+            event.organizationId !== null &&
+            Context.auth.isPeriodInUse(
+                period.id,
+                await Context.auth.getOrganization(event.organizationId),
+            );
+        if (
+            !isOwnEventInUse &&
+            !(await Context.auth.hasSomeAccessInPeriod(period.id, putGroup.organizationId))
+        ) {
             throw Context.auth.error($t('%1HQ'));
         }
 
@@ -268,7 +283,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOptionalOrganizationScope();
-        await Context.authenticate();
+        const { user } = await Context.authenticate();
 
         if (organization) {
             if (!(await Context.auth.hasSomeAccess(organization.id))) {
@@ -322,12 +337,12 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             // The access check needs the start date to determine the period of the event.
             // The id is set after the check, so a grant for a deleted event with the same id can't match.
             event.startDate = put.startDate;
-            const eventOrganization = await Context.auth.checkEventAccess(event);
+            event.typeId = put.typeId;
+            const eventOrganization = await Context.auth.checkEventAccess(event, { create: true });
             sanitizeTranslatedRichText(event.meta.description);
             event.id = put.id;
             event.name = put.name;
             event.endDate = put.endDate;
-            event.typeId = put.typeId;
 
             event.meta.organizationCache = eventOrganization
                 ? NamedObject.create({ id: eventOrganization.id, name: eventOrganization.name })
@@ -345,6 +360,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             } else {
                 await event.save();
             }
+            await this.grantAccessToAuthor(event, user);
 
             // Creating an event can only add a future event, so it can only flip
             // hasFutureEvents from false to true. Only recompute when it is still false.
@@ -358,9 +374,17 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         }
 
         for (const patch of request.body.getPatches()) {
-            events.push(
-                await Database.instance.beginTransaction(async () => await this.patchEvent(patch)),
+            const event = await Database.instance.beginTransaction(
+                async () => await this.patchEvent(patch),
             );
+            // An event of an earlier period would give access to who registered back then
+            if (
+                (patch.typeId || patch.organizationId) &&
+                (event.startDate > new Date() || (await Context.auth.isEventPeriodInUse(event)))
+            ) {
+                await this.grantAccessToAuthor(event, user);
+            }
+            events.push(event);
         }
 
         for (const id of request.body.getDeletes()) {
@@ -401,13 +425,37 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             sanitizeTranslatedRichText(event.meta.description);
         }
 
+        const changesOrganization =
+            patch.organizationId !== undefined && patch.organizationId !== event.organizationId;
         if (patch.organizationId !== undefined) {
             event.organizationId = patch.organizationId;
+        }
+        if (
+            changesOrganization &&
+            (await Attendance.select().where('eventId', event.id).first(false))
+        ) {
+            // The other organization would see the names, answers and reasons of members it has no access to
+            throw new SimpleError({
+                code: 'has_attendance',
+                message: 'Can not change the organization of an event with attendance',
+                human: $t(
+                    'Je kan de organisator niet meer aanpassen, want er zijn al antwoorden of aanwezigheden van leden bewaard.',
+                ),
+                field: 'organizationId',
+            });
         }
 
         PatchEventsEndpoint.validateOrCorrectEventMeta(event);
 
-        const eventOrganization = await Context.auth.checkEventAccess(event);
+        // The type decides which rules apply, so another type needs the same access as adding an event of that type. The
+        // same for another organization.
+        const changesType = !!patch.typeId && patch.typeId !== event.typeId;
+        if (patch.typeId) {
+            event.typeId = patch.typeId;
+        }
+        const eventOrganization = await Context.auth.checkEventAccess(event, {
+            create: changesType || changesOrganization,
+        });
         if (eventOrganization) {
             event.meta.organizationCache = NamedObject.create({
                 id: eventOrganization.id,
@@ -420,10 +468,6 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         event.name = patchObject(event.name, patch.name);
         event.startDate = patch.startDate ?? event.startDate;
         event.endDate = patch.endDate ?? event.endDate;
-
-        if (patch.typeId) {
-            event.typeId = patch.typeId;
-        }
 
         await PatchEventsEndpoint.checkEventLimits(event);
 
@@ -596,16 +640,55 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 human: $t('%DX'),
             });
         }
+
+        validateAttendanceDaysBefore(event.meta.attendanceDaysBefore, 'meta.attendanceDaysBefore');
     }
 
-    static async getEventType(typeId: string): Promise<OrganizationEventType | PlatformEventType> {
+    /**
+     * The right to create events of a type doesn't include editing them. Without this, the author could not edit the
+     * event they just added, or gave another type.
+     */
+    private async grantAccessToAuthor(event: Event, user: User) {
+        // Signed in as someone else: the user is not who lacks the access
+        if (
+            !event.organizationId ||
+            Context.isImpersonating ||
+            (await Context.auth.canAccessEvent(event))
+        ) {
+            return;
+        }
+        const permissions = user.permissions?.organizationPermissions.get(event.organizationId);
+        if (!permissions) {
+            // Access via the platform
+            return;
+        }
+        const patch = ResourcePermissions.create({
+            resourceName: event.name.toString(),
+            level: PermissionLevel.Full,
+        }).createInsertPatch(PermissionsResourceType.Events, event.id, permissions);
+        user.permissions!.organizationPermissions.set(
+            event.organizationId,
+            permissions.patch(patch),
+        );
+        await user.save();
+    }
+
+    static async getEventType(
+        typeId: string,
+        organizationId: string | null,
+    ): Promise<OrganizationEventType | PlatformEventType> {
         let type: OrganizationEventType | PlatformEventType | undefined = undefined;
 
         if (STAMHOOFD.userMode === 'platform') {
             const platform = await Platform.getSharedStruct();
             type = platform.config.eventTypes.find((t) => t.id === typeId);
-        } else if (typeId === OrganizationEventType.DEFAULT_ID) {
+        } else if (!organizationId && typeId === OrganizationEventType.DEFAULT_ID) {
             type = OrganizationEventType.createDefault();
+        }
+
+        if (!type && organizationId) {
+            const organization = await Context.auth.getOrganization(organizationId);
+            type = organization.meta.eventTypes.find((t) => t.id === typeId);
         }
 
         if (!type) {
@@ -620,7 +703,22 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
     }
 
     static async checkEventLimits(event: Event) {
-        const type = await this.getEventType(event.typeId);
+        const changedFields = event.existsInDatabase
+            ? event.getChangedDatabaseProperties().fields
+            : null;
+        const keepsType =
+            changedFields !== null &&
+            !('typeId' in changedFields) &&
+            !('organizationId' in changedFields);
+        // An event keeps its type when that type is deleted afterwards
+        const type = await this.getEventType(event.typeId, event.organizationId).catch(
+            (error: unknown) => {
+                if (keepsType && isSimpleError(error)) {
+                    return null;
+                }
+                throw error;
+            },
+        );
 
         if (!event.name.hasMinimumLength(2)) {
             throw new SimpleError({

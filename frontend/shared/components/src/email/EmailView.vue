@@ -132,6 +132,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Email, EmailAttachment, EmailPreview, EmailRecipientFilter, EmailStatus, EmailTemplate, Version } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
+import type { JSONContent } from '@tiptap/core';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { Formatter, sleep, throttle } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
@@ -167,6 +168,8 @@ import { useReplacementsForLanguage } from './hooks/useReplacementsForLanguage';
 
 const props = withDefaults(defineProps<{
     defaultSubject?: string;
+    /** Document for the editor of a new email, instead of the default template of its recipients. */
+    defaultContent?: JSONContent | null;
     recipientFilterOptions: (RecipientChooseOneOption | RecipientMultipleChoiceOption)[];
     defaultSenderId?: string | null;
     editEmail?: EmailPreview | null;
@@ -180,6 +183,7 @@ const props = withDefaults(defineProps<{
     defaultLanguage?: Language | null;
 }>(), {
     defaultSubject: '',
+    defaultContent: null,
     defaultSenderId: null,
     editEmail: null,
     supportsTranslations: false,
@@ -566,6 +570,7 @@ async function createEmail() {
                 senderId: (props.defaultSenderId ? senders.value.find(s => s.id === props.defaultSenderId)?.id : null) ?? senders.value.find(s => s.default)?.id ?? (senders.value.length > 0 ? senders.value[0].id : null),
                 status: EmailStatus.Draft,
                 subject: props.defaultSubject,
+                json: props.defaultContent ?? {},
                 language: props.defaultLanguage,
             }),
             decoder: EmailPreview as Decoder<EmailPreview>,
@@ -805,6 +810,10 @@ async function doSend(): Promise<boolean> {
     if (hasMoreSettings.value) {
         // Just save the patch
         try {
+            if (!email.value.html && editor.value && !editor.value.isEmpty) {
+                // Nobody changed the content the email was opened with, so its html and text are not stored yet
+                await contentLanguage.flush();
+            }
             await patchEmail(false);
         } catch (e) {
             errors.errorBox = new ErrorBox(e);

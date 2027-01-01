@@ -1,4 +1,4 @@
-import { Email, EmailPreview, EmailRecipientFilter, EmailStatus, Organization, Platform } from '@stamhoofd/structures';
+import { Email, EmailPreview, EmailRecipientFilter, EmailRecipientSubfilter, EmailStatus, Event as EventStruct, Organization, Platform, TranslatedString } from '@stamhoofd/structures';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -11,6 +11,7 @@ import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
+import { createInvitationContent } from '../attendance/useAttendanceEmails.ts';
 import EmailView from './EmailView.vue';
 
 const EMPTY_DOCUMENT = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -24,8 +25,8 @@ type MockedRequest = { method: string; path: string; body?: AutoEncoderPatchType
 /**
  * Renders the composer with a server that stores one draft: it creates it, returns it and deletes it.
  */
-function renderView({ editEmail = null, json = EMPTY_DOCUMENT, changeOnServer, failDelete = false }: { editEmail?: EmailPreview | null; json?: object; changeOnServer?: (draft: EmailPreview) => void; failDelete?: boolean } = {}) {
-    const draft = EmailPreview.create({ status: EmailStatus.Draft, emailRecipientsCount: 12, json });
+function renderView({ editEmail = null, json = EMPTY_DOCUMENT, subject = '', recipientFilter = EmailRecipientFilter.create({}), changeOnServer, failDelete = false }: { editEmail?: EmailPreview | null; json?: object; subject?: string; recipientFilter?: EmailRecipientFilter; changeOnServer?: (draft: EmailPreview) => void; failDelete?: boolean } = {}) {
+    const draft = EmailPreview.create({ status: EmailStatus.Draft, emailRecipientsCount: 12, json, subject, recipientFilter });
     const request = vi.fn((r: MockedRequest) => {
         const data = draft.clone();
         if (r.method === 'GET') {
@@ -46,6 +47,7 @@ function renderView({ editEmail = null, json = EMPTY_DOCUMENT, changeOnServer, f
             return () => h(EmailView, {
                 ref: view,
                 editEmail,
+                defaultContent: json,
                 recipientFilterOptions: [{
                     type: 'ChooseOne' as const,
                     options: [{ id: 'members', name: 'Alle leden', value: [] }],
@@ -113,11 +115,19 @@ function typeSubject(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input'));
 }
 
+// The editor may not normalize it, because the draft would then look changed
+const createInvitation = () => createInvitationContent(
+    EventStruct.create({ name: TranslatedString.create('Repetitie'), typeId: '', startDate: new Date('2027-01-12T18:30:00Z'), endDate: new Date('2027-01-12T21:00:00Z') }),
+    'https://example.com/activiteit',
+    'Demokoor',
+);
+
 test.each([
-    ['filled from a default template', TEMPLATE_DOCUMENT],
-    ['without a default template', {}],
-])('closing a new message that was never changed deletes its draft (%s)', async (_, json) => {
-    const { view, deleteRequests } = renderView({ json });
+    ['filled from a default template', () => TEMPLATE_DOCUMENT],
+    ['without a default template', () => ({})],
+    ['filled with an invitation for an event', createInvitation],
+])('closing a new message that was never changed deletes its draft (%s)', async (_, createJson) => {
+    const { view, deleteRequests } = renderView({ json: createJson() });
     await subjectInput();
 
     await expect(view.value!.shouldNavigateAway()).resolves.toBe(true);
@@ -208,4 +218,22 @@ test('closing an existing draft that was reopened keeps it', async () => {
     await expect(view.value!.shouldNavigateAway()).resolves.toBe(true);
 
     expect(request).not.toHaveBeenCalled();
+});
+
+test('sending an invitation that nobody changed stores its text, with a link to unsubscribe', async () => {
+    const json = createInvitation();
+    const { request, saveRequests } = renderView({
+        json,
+        subject: 'Kom je?',
+        recipientFilter: EmailRecipientFilter.create({ filters: [EmailRecipientSubfilter.create({})] }),
+    });
+    const input = await subjectInput();
+    expect(request.mock.calls[0][0].body).toMatchObject({ json });
+    input.closest('form')!.requestSubmit();
+    await expect.poll(() => saveRequests().length, { timeout: 5_000 }).toBe(1);
+
+    const { html, text } = saveRequests()[0][0].body!;
+    expect(html).toContain('{{unsubscribeUrl}}');
+    expect(html).toContain('https://example.com/activiteit');
+    expect(text).toContain('Kom je naar deze activiteit?');
 });

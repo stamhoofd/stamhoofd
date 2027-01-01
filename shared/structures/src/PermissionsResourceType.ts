@@ -21,6 +21,7 @@ export function isPeriodScopedResourceType(type: PermissionsResourceType): boole
         case PermissionsResourceType.OrganizationTags:
         case PermissionsResourceType.RecordCategories:
         case PermissionsResourceType.Senders:
+        case PermissionsResourceType.EventTypes:
             return false;
         default: {
             const t: never = type;
@@ -128,6 +129,26 @@ export function downgradeResourceKeys<T>(
     return downgraded;
 }
 
+/**
+ * Clients before event types existed as a resource can't decode that resource type.
+ */
+export function removeEventTypeResources<T>(
+    resources: Map<PermissionsResourceType, T>,
+): Map<PermissionsResourceType, T> {
+    if (!resources.has(PermissionsResourceType.EventTypes)) {
+        return resources;
+    }
+    const downgraded = isPatchMap(resources)
+        ? new PatchMap<PermissionsResourceType, T>()
+        : new Map<PermissionsResourceType, T>();
+    for (const [type, value] of resources) {
+        if (type !== PermissionsResourceType.EventTypes) {
+            downgraded.set(type, value);
+        }
+    }
+    return downgraded;
+}
+
 export function getPermissionResourceTypeName(
     type: PermissionsResourceType,
     plural = true,
@@ -137,6 +158,8 @@ export function getPermissionResourceTypeName(
             return plural ? 'webshops' : 'webshop';
         case PermissionsResourceType.Events:
             return plural ? $t('%Zsr') : $t('%Zt1');
+        case PermissionsResourceType.EventTypes:
+            return plural ? $t('types van activiteiten') : $t('type activiteit');
         case PermissionsResourceType.Groups:
             return plural ? $t('%n1') : $t('%14Z');
         case PermissionsResourceType.GroupCategories:
@@ -156,6 +179,8 @@ export function getConfigurableAccessRightsForResourceType(
     switch (type) {
         case PermissionsResourceType.Senders:
             return [AccessRight.SendMessages];
+        case PermissionsResourceType.EventTypes:
+            return [AccessRight.EventWrite];
     }
 
     return [];

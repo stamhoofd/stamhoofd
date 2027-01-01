@@ -1,6 +1,10 @@
-import { AccessRightHelper, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPackages, PermissionRoleDetailed, Platform, PlatformConfig, STPackageStatus, STPackageType } from '@stamhoofd/structures';
+import { AccessRightHelper, judicialRecordFeatureFlag, Organization, OrganizationEventType, OrganizationMetaData, OrganizationPackages, PermissionRoleDetailed, Platform, PlatformConfig, ResourcePermissions, STPackageStatus, STPackageType } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
@@ -15,9 +19,9 @@ import EditRoleView from './EditRoleView.vue';
  * Without an organization in the context the view edits a role of the platform, as in the admin app; with one it
  * edits a role of that organization.
  */
-function renderView({ organization, role = PermissionRoleDetailed.create({ name: 'Leiding' }), withFeature = true }: { organization: Organization | null; role?: PermissionRoleDetailed; withFeature?: boolean }) {
+function renderView({ organization, role = PermissionRoleDetailed.create({ name: 'Leiding' }), featureFlags = [judicialRecordFeatureFlag] }: { organization: Organization | null; role?: PermissionRoleDetailed; featureFlags?: string[] }) {
     const platform = Platform.create({
-        config: PlatformConfig.create({ featureFlags: withFeature ? [judicialRecordFeatureFlag] : [] }),
+        config: PlatformConfig.create({ featureFlags }),
     });
 
     render(EditRoleView, {
@@ -121,8 +125,24 @@ test.each([
     ['of an organization', createOrganization()],
 ])('a role %s grants nothing about the judicial record without the feature', (_, organization) => {
     TestUtils.setEnvironment('userMode', 'organization');
-    renderView({ organization, withFeature: false });
+    renderView({ organization, featureFlags: [] });
 
     expect(checkboxOf(AccessRight.MemberViewJudicialRecord)).toBeNull();
     expect(checkboxOf(AccessRight.MemberReviewJudicialRecord)).toBeNull();
+});
+
+test.each([
+    { featureFlags: [eventTypesFeatureFlag], expected: ['Kamp', 'Repetitie'] },
+    // Access that was given before can still be taken away
+    { featureFlags: [attendanceFeatureFlag], expected: ['Kamp'] },
+    { featureFlags: [attendanceFeatureFlag], enableCalendar: false, expected: ['Kamp'] },
+])('shows the access to types of events with $featureFlags (calendar: $enableCalendar)', ({ featureFlags, enableCalendar = true, expected }) => {
+    TestUtils.setEnvironment('userMode', 'organization');
+    const [camp, rehearsal] = ['Kamp', 'Repetitie'].map(name => OrganizationEventType.create({ name }));
+    const organization = createOrganization().patch({ meta: OrganizationMetaData.patch({ enableCalendar, eventTypes: [camp, rehearsal] as any }) });
+    const access = new Map([[PermissionsResourceType.EventTypes, new Map([[camp.id, ResourcePermissions.create({ level: PermissionLevel.Write })]])]]);
+    renderView({ organization, featureFlags, role: PermissionRoleDetailed.create({ name: 'Leiding', resources: access }) });
+
+    const names = [...document.querySelectorAll('.st-list-item .style-title-list')].map(title => title.textContent?.trim());
+    expect(names.filter(name => name === 'Kamp' || name === 'Repetitie')).toEqual(expected);
 });

@@ -1,7 +1,7 @@
 <template>
-    <span class="st-tag">
+    <span class="st-tag" :data-filled="filled ? '' : undefined" :data-variant="filled ? variant : undefined">
         <STProgressRing v-if="progress !== undefined" class="tag-progress" :radius="7" :stroke="2" :progress="progress" :loading="progress === 0" />
-        <STIcon v-else-if="icon" class="tag-icon" :name="icon" :variant="variant" :label="iconLabel" />
+        <STIcon v-else-if="icon" class="tag-icon" :name="icon" :variant="filled ? undefined : variant" :label="iconLabel" />
         <span class="text" :title="iconLabel ? undefined : label">{{ label }}</span>
     </span>
 </template>
@@ -22,11 +22,14 @@ defineProps<{
     iconLabel?: string;
     /** Semantic emphasis for a status. Omit for neutral metadata. */
     variant?: IconVariant;
+    /** A background in the color of the variant instead of a border, for a status people look for. */
+    filled?: boolean;
 }>();
 </script>
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
+@use './status-colors.scss' as *;
 
 .st-tag {
     display: inline-flex;
@@ -64,6 +67,22 @@ defineProps<{
 
     > .tag-progress {
         flex: none;
+    }
+
+    &[data-filled] {
+        @include status-field;
+        border-color: transparent;
+        background: var(--status-background);
+        color: var(--status-text);
+        font-weight: $font-weight-semibold;
+
+        &[data-variant] > .tag-icon {
+            color: var(--status-icon);
+        }
+
+        &[data-variant='warning'] > .tag-icon {
+            @include dark-sign;
+        }
     }
 }
 </style>

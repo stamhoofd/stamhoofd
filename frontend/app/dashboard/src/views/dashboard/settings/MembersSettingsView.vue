@@ -137,6 +137,28 @@
                     </template>
                 </STListItem>
 
+                <STListItem v-if="!props.period && hasEventTypes" :selectable="true" class="left-center" data-testid="event-types-button" @click="$navigate(Routes.EventTypes)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/flag.svg">
+                    </template>
+                    <STListItemTitle :title="$t('Types van activiteiten')" />
+                    <STSecondaryText :label="$t('Kies per type wat we al invullen en welke beheerders ermee kunnen werken.')" />
+                    <template #right>
+                        <STListItemArrow />
+                    </template>
+                </STListItem>
+
+                <STListItem v-if="!props.period && hasAttendance" :selectable="true" class="left-center" data-testid="attendance-settings-button" @click="$navigate(Routes.Attendance)">
+                    <template #left>
+                        <img src="@stamhoofd/assets/images/illustrations/list.svg">
+                    </template>
+                    <STListItemTitle :title="$t('Aanwezigheden')" />
+                    <STSecondaryText :label="$t('Bepaal wat leden van elkaar zien en welke antwoorden ze kunnen geven.')" />
+                    <template #right>
+                        <STListItemArrow />
+                    </template>
+                </STListItem>
+
                 <STListItem v-if="!props.period && !isPlatform" :selectable="true" class="left-center" @click="$navigate(Routes.DataPermissions)">
                     <template #left>
                         <img src="@stamhoofd/assets/images/illustrations/agreement.svg">
@@ -209,8 +231,12 @@
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -221,6 +247,8 @@ import { usePatchOrganizationPeriod } from '@stamhoofd/components/hooks/networki
 import { useSGVSync } from '@stamhoofd/sgv-frontend/useSGVSync';
 import type { OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { DataPermissionsSettings, FinancialSupportSettings, getDataPermissionSettingsOrDefault, getFinancialSupportSettingsOrDefault, Organization, OrganizationMetaData } from '@stamhoofd/structures';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { computed, ref } from 'vue';
 import { useEditGroupsView } from './hooks/useEditGroupsView';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
@@ -239,6 +267,8 @@ const Routes = {
     OrganizationRegistrationPeriods: 'werkjaren',
     FinancialSupport: 'financiele-ondersteuning',
     DataPermissions: 'toestemming-gegevensverzameling',
+    EventTypes: 'types-van-activiteiten',
+    Attendance: 'aanwezigheden',
 };
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -248,6 +278,9 @@ const buildEditGroupsView = useEditGroupsView();
 const organization = useRequiredOrganization();
 const patchOrganizationPeriod = usePatchOrganizationPeriod();
 const { sgvSyncOpen, sgvSyncIsEnabled } = useSGVSync();
+const getFeatureFlag = useFeatureFlag();
+const hasAttendance = getFeatureFlag(attendanceFeatureFlag);
+const hasEventTypes = getFeatureFlag(eventTypesFeatureFlag);
 
 const props = withDefaults(
     defineProps<{
@@ -300,6 +333,24 @@ defineRoutes([
         present: 'popup',
         component: async () => (await import('./modules/members/ImportMembersView.vue')).default,
     },
+    ...(hasEventTypes
+        ? [
+                {
+                    url: Routes.EventTypes,
+                    present: 'popup' as const,
+                    component: async () => (await import('@stamhoofd/components/events/types/EventTypesView.vue')).default,
+                },
+            ]
+        : []),
+    ...(hasAttendance
+        ? [
+                {
+                    url: Routes.Attendance,
+                    present: 'popup' as const,
+                    component: async () => (await import('@stamhoofd/components/attendance/AttendanceSettingsView.vue')).default,
+                },
+            ]
+        : []),
     ...(!isPlatform
         ? [
                 {

@@ -10,7 +10,7 @@
             <slot name="navigation-footer" />
         </STNavigationBar>
 
-        <main :class="{ small: width === 'small' }">
+        <main :class="{ small: width === 'small', fill }">
             <slot name="title">
                 <STTitle v-if="title && !hideTitle">
                     {{ title }}
@@ -40,12 +40,15 @@ withDefaults(defineProps<{
     hideTitle?: boolean;
     /** small: a narrow column, e.g. for login forms. full: no centered column, e.g. for tables. */
     width?: 'default' | 'small' | 'full';
+    /** The content fills the view and scrolls by itself, such as an STStatusGrid. The title stays in place. */
+    fill?: boolean;
     disablePop?: boolean;
     disableDismiss?: boolean;
 }>(), {
     title: '',
     hideTitle: false,
     width: 'default',
+    fill: false,
     disablePop: false,
     disableDismiss: false,
 });
@@ -69,3 +72,13 @@ defineSlots<{
     'toolbar-right'?(): any;
 }>();
 </script>
+
+<style scoped lang="scss">
+.st-view > main.fill {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
+    scrollbar-gutter: auto;
+}
+</style>

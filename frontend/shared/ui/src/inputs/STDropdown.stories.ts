@@ -169,6 +169,21 @@ export const WithImages: Story = {
     render: WithOptions.render,
 };
 
+/** Options with a color of their own, such as the types of an activity. Their icon stands on a square in that color. */
+export const WithColors: Story = {
+    args: {
+        modelValue: 'meeting',
+        label: 'Type',
+        width: 'full',
+        options: [
+            { value: 'meeting', label: 'Vergadering', icon: 'group', color: '#0053ff' },
+            { value: 'concert', label: 'Concert', icon: 'ticket', color: '#ff17b2' },
+            { value: 'other', label: 'Andere activiteit', icon: 'calendar', color: '#868686' },
+        ],
+    },
+    render: WithOptions.render,
+};
+
 /** The order of a list: `priority` for descending, `priority-reverse` for ascending. */
 export const WithIcons: Story = {
     args: {

@@ -13,6 +13,7 @@ import {
 
 import { Context } from '../helpers/Context.js';
 import { FileSignService } from './FileSignService.js';
+import { MemberVisibilityService } from './MemberVisibilityService.js';
 
 /**
  * Profile pictures of members and accounts.
@@ -175,10 +176,11 @@ export class ProfilePictureService {
         // Read right before saving: saving an older version would undo changes of other requests
         const member = user.memberId ? await Member.getByID(user.memberId) : undefined;
         if (member && member.details.profilePicture?.id !== next?.id) {
-            const previousOfMember = member.details.profilePicture;
+            const previousDetails = member.details.clone();
             member.details.profilePicture = next;
+            MemberVisibilityService.validateFamilyChange(member.details, previousDetails);
             await member.save();
-            await this.onChangeMember(member, previousOfMember);
+            await this.onChangeMember(member, previousDetails.profilePicture);
         }
 
         if (next?.id !== previous?.id) {
@@ -214,6 +216,7 @@ export class ProfilePictureService {
             return;
         }
 
+        // They chose it for their account: the member portal still asks if other members can see it
         member.details.profilePicture = user.profilePicture;
         await member.save();
     }

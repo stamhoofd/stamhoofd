@@ -70,6 +70,8 @@ import { ReceivableBalanceService } from '../services/ReceivableBalanceService.j
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
 import { RecordAnswerHelper } from './RecordAnswerHelper.js';
 import { CREDITS_FEATURE_FLAG } from '@stamhoofd/structures/billing/CreditBalance.js';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { ProfilePictureService } from '../services/ProfilePictureService.js';
 import { SMSService } from '../services/SMSService.js';
@@ -93,6 +95,7 @@ export class AdminPermissionChecker {
     organizationCache: Map<string, Organization | Promise<Organization | undefined>> = new Map();
     groupsCache: Map<string, Group | null | Promise<Group | null>> = new Map();
     webshopsCache: Map<string, Webshop | null | Promise<Webshop | null>> = new Map();
+    periodsCache: Map<string, Promise<RegistrationPeriod | undefined>> = new Map();
     organizationPeriodsCache: Map<
         string,
         OrganizationRegistrationPeriod | null | Promise<OrganizationRegistrationPeriod | null>
@@ -400,7 +403,12 @@ export class AdminPermissionChecker {
 
         if (organizationId) {
             const organization = await this.getOrganization(organizationId);
-            const period = await RegistrationPeriod.getByID(organization.periodId);
+            // For every event in a list
+            const cached =
+                this.periodsCache.get(organization.periodId) ??
+                RegistrationPeriod.getByID(organization.periodId);
+            this.periodsCache.set(organization.periodId, cached);
+            const period = await cached;
 
             if (period) {
                 periods.push(period.getBaseStructure());
@@ -537,6 +545,18 @@ export class AdminPermissionChecker {
                 return true;
             }
 
+            // A type has events in every period, but this gives access to the members who registered
+            if (
+                isPeriodInUse &&
+                organizationPermissions.hasResourceAccess(
+                    PermissionsResourceType.EventTypes,
+                    event.typeId,
+                    permissionLevel,
+                )
+            ) {
+                return true;
+            }
+
             // Skip canAccessEvent outside the current period: it evaluates $currentPeriod-scoped grants and would not succeed cross-period.
             if (isPeriodInUse && (await this.canAccessEvent(event))) {
                 return true;
@@ -608,11 +628,18 @@ export class AdminPermissionChecker {
     /**
      * Will throw error if not allowed to edit/add/delete this event
      * @param event
+     * @param options.throughType whether access to the type of the event is enough
+     * @param options.create also needs the right to create events when the access comes from the type of the event
      * @returns Organization if event for specific organization, else null
      * @throws error if not allowed to write this event
      */
-    async checkEventAccess(event: Event): Promise<Organization | null> {
+    async checkEventAccess(
+        event: Event,
+        { create = false, throughType = true }: { create?: boolean; throughType?: boolean } = {},
+    ): Promise<Organization | null> {
         return await EventPermissionChecker.checkEventAccessAsync(event, {
+            create,
+            throughType,
             userPermissions: this.user.permissions,
             userEmail: this.user.email,
             platform: this.platform,
@@ -621,9 +648,9 @@ export class AdminPermissionChecker {
         });
     }
 
-    async canAccessEvent(event: Event): Promise<boolean> {
+    async canAccessEvent(event: Event, options: { throughType?: boolean } = {}): Promise<boolean> {
         try {
-            await this.checkEventAccess(event);
+            await this.checkEventAccess(event, options);
             return true;
         } catch (e) {
             if (isSimpleError(e) || isSimpleErrors(e)) {
@@ -650,6 +677,19 @@ export class AdminPermissionChecker {
             return true;
         }
 
+        if (event.organizationId) {
+            const permissions = await this.getOrganizationPermissions(event.organizationId);
+            if (
+                permissions?.hasResourceAccess(
+                    PermissionsResourceType.EventTypes,
+                    event.typeId,
+                    PermissionLevel.Read,
+                )
+            ) {
+                return true;
+            }
+        }
+
         if (event.groupId) {
             const group = await Group.getByID(event.groupId);
 
@@ -659,6 +699,25 @@ export class AdminPermissionChecker {
         }
 
         return false;
+    }
+
+    /** Every member of the organization, in every period */
+    async canAccessAllMembersOfOrganization(organizationId: string): Promise<boolean> {
+        return (
+            this.canAccessAllPlatformMembers(PermissionLevel.Read) ||
+            (await this.hasFullAccess(organizationId))
+        );
+    }
+
+    /**
+     * Who can see the attendance list of an event. The list itself only contains members the user can access.
+     */
+    async canReadEventAttendance(event: Event): Promise<boolean> {
+        return (
+            event.organizationId !== null &&
+            (await this.hasSomeAccess(event.organizationId)) &&
+            (await this.canReadEvent(event))
+        );
     }
 
     /**
@@ -744,6 +803,39 @@ export class AdminPermissionChecker {
             }
         }
 
+        return false;
+    }
+
+    /**
+     * Access to a member as an administrator of the groups of this organization. Unlike canAccessMember, this does not
+     * count access to an event the member registered for, or to another organization of the member.
+     */
+    async canAccessMemberOfOrganization(
+        member: MemberWithUsersAndRegistrations,
+        organizationId: string,
+        permissionLevel: PermissionLevel = PermissionLevel.Read,
+    ) {
+        if (!(await this.hasSomeAccess(organizationId))) {
+            return false;
+        }
+        if (
+            this.canAccessAllPlatformMembers(permissionLevel) ||
+            (await this.hasFullAccess(organizationId))
+        ) {
+            return await this.canAccessMember(member, permissionLevel);
+        }
+        for (const registration of member.registrations) {
+            if (registration.organizationId !== organizationId) {
+                continue;
+            }
+            const group = await this.getGroup(registration.groupId);
+            if (
+                group?.type === GroupType.Membership &&
+                (await this.canAccessRegistration(registration, permissionLevel, false))
+            ) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -918,7 +1010,9 @@ export class AdminPermissionChecker {
         if (!event || event.organizationId !== organizationId) {
             return false;
         }
-        return await this.canAccessEvent(event);
+        // A type has events in every period, but only gives access to who registered in the current one
+        const isPeriodInUse = await this.isEventPeriodInUse(event);
+        return await this.canAccessEvent(event, { throughType: isPeriodInUse });
     }
 
     async canAccessWebshop(
@@ -3335,7 +3429,13 @@ export class AdminPermissionChecker {
     }
 
     checkFeatureFlagChanges(previous: string[], next: string[]) {
-        for (const flag of ['table-list-view', profilePictureFeatureFlag, CREDITS_FEATURE_FLAG]) {
+        for (const flag of [
+            'table-list-view',
+            profilePictureFeatureFlag,
+            CREDITS_FEATURE_FLAG,
+            attendanceFeatureFlag,
+            eventTypesFeatureFlag,
+        ]) {
             if (previous.includes(flag) !== next.includes(flag) && !this.isStamhoofdStaff()) {
                 throw this.error({ message: 'Only Stamhoofd staff can change ' + flag });
             }

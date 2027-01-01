@@ -17,7 +17,7 @@
                 <h2>{{ Formatter.capitalizeFirstLetter(group.title) }}</h2>
 
                 <STList>
-                    <EventRow v-for="event of group.events" :key="event.id" :event="event" @click="$navigate(Routes.Event, {properties: {event}})" />
+                    <EventRow v-for="event of group.events" :key="event.id" :event="event" :attendances="ownAttendances" @click="$navigate(Routes.Event, {properties: {event}})" />
                 </STList>
             </div>
 
@@ -33,6 +33,7 @@ import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import { useAppContext } from '@stamhoofd/components/context/appContext.ts';
+import { useOwnAttendances } from '@stamhoofd/components/attendance/useOwnAttendances.ts';
 import EventRow from '@stamhoofd/components/events/components/EventRow.vue';
 
 import { useEventsObjectFetcher } from '@stamhoofd/components/fetchers/useEventsObjectFetcher.ts';
@@ -49,6 +50,7 @@ import InfiniteObjectFetcherEnd from '@stamhoofd/components/tables/InfiniteObjec
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Event, isEqualFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { hasAttendanceFeature } from '@stamhoofd/structures/helpers/attendanceFeature.js';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, ref, watchEffect } from 'vue';
@@ -60,8 +62,16 @@ const organization = useOrganization();
 const platform = usePlatform();
 const $navigate = useNavigate();
 const memberManager = useMemberManager();
-
 const organizations = computed(() => organization.value ? [organization.value] : (memberManager.family.organizations ?? []));
+/** Filter on the organizations with attendance. National events never have it. Null when there are none. */
+const attendanceOrganizationFilter = computed(() => {
+    if (hasAttendanceFeature({ platform: platform.value })) {
+        return { $neq: null };
+    }
+    const ids = organizations.value.filter(organization => hasAttendanceFeature({ platform: platform.value, organization })).map(o => o.id);
+    return ids.length ? { $in: ids } : null;
+});
+const ownAttendances = useOwnAttendances(computed(() => attendanceOrganizationFilter.value !== null));
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organizations.value, app: useAppContext() });
 
 let recommendedFilter = filterBuilders.value[0].fromFilter(memberManager.family.getRecommendedEventsFilter());
@@ -157,9 +167,11 @@ watchEffect(() => {
 
 function getRequiredFilter(): StamhoofdFilter | null {
     const filter: StamhoofdFilter = {
-        'startDate': {
-            $gt: new Date(),
-        },
+        '$or': [
+            { startDate: { $gt: new Date() } },
+            // Members can still answer
+            ...(attendanceOrganizationFilter.value ? [{ 'organizationId': attendanceOrganizationFilter.value, 'endDate': { $gt: new Date() }, 'meta.attendanceEnabled': true, 'meta.attendanceByMembers': true, 'meta.attendanceDaysBefore': null }] : []),
+        ],
         'meta.visible': true,
     };
 

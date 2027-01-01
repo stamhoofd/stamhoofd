@@ -143,6 +143,11 @@
                 <STList>
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.CurrentPeriod, name: $t('%Zsg'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
                     <ResourcePermissionRow v-if="canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.All)" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: PermissionsResourceKey.All, name: $t('%ZsM'), type: PermissionsResourceType.Events }" type="resource" @patch:role="addPatch" />
+                    <!-- National events are not managed through their type -->
+                    <template v-if="isOrganizationRole">
+                        <ResourcePermissionRow v-for="eventType in eventTypes" :key="eventType.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{id: eventType.id, name: eventType.name, description: $t('Alle activiteiten van dit type'), type: PermissionsResourceType.EventTypes }" type="resource" @patch:role="addPatch" />
+                        <ResourcePermissionRow v-for="resource in getUnlistedResources(PermissionsResourceType.EventTypes, patched, eventTypes)" :key="resource.id" :role="patched" :inherited-roles="inheritedRoles" :resource="{...resource, description: $t('Alle activiteiten van dit type')}" type="resource" :unlisted="true" @patch:role="addPatch" />
+                    </template>
                     <ResourcePermissionRow v-for="resource in eventResources" :key="resource.id" :in-current-period="false" :role="patched" :inherited-roles="inheritedRoles" :resource="resource" type="resource" @patch:role="addPatch" />
                 </STList>
             </CategorizedBox>
@@ -256,6 +261,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useAuth } from '#hooks/useAuth.ts';
+import { useEventTypes } from '#hooks/useEventTypes.ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePatch } from '#hooks/usePatch.ts';
@@ -270,6 +276,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { getGroupTypeName, getPermissionLevelName, getPermissionLevelNumber, getUnlistedResources, GroupType, hasJudicialRecordFeature, maximumPermissionlevel, PermissionRoleForResponsibility, PermissionsResourceKey, ResourcePermissions } from '@stamhoofd/structures';
+import { eventTypesFeatureFlag } from '@stamhoofd/structures/helpers/eventTypesFeature.js';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
@@ -433,6 +440,17 @@ const groupResources = computed(() => grantedResources(PermissionsResourceType.G
 
 const categoryResources = computed(() => grantedResources(PermissionsResourceType.GroupCategories));
 
+const allEventTypes = useEventTypes();
+const eventTypes = computed(() => {
+    if ($feature(eventTypesFeatureFlag)) {
+        return allEventTypes.value;
+    }
+    // Access that was given before keeps working, so it can still be taken away
+    return allEventTypes.value.filter(({ id }) => allRoles.value.some(role => role.resources.get(PermissionsResourceType.EventTypes)?.has(id)));
+});
+
+const hasEventTypeAccess = computed(() => isOrganizationRole.value && allRoles.value.some(role => !!role.resources.get(PermissionsResourceType.EventTypes)?.size));
+
 const eventResources = computed(() => grantedResources(PermissionsResourceType.Events));
 
 const currentPeriodGroupIds = computed(() => new Set(organization.value?.period.groups.map(g => g.id)));
@@ -528,7 +546,7 @@ const showGroupsBox = computed(() => organization.value?.meta?.packages.useMembe
 
 const showCategoriesBox = computed(() => organization.value?.meta?.packages.useMembers || categoryResources.value.length > 0);
 
-const showEventsBox = computed(() => app === 'admin' || !!(organization.value?.meta.packages.useMembers && organization.value.meta.enableCalendar !== false) || eventResources.value.length > 0);
+const showEventsBox = computed(() => app === 'admin' || !!(organization.value?.meta.packages.useMembers && organization.value.meta.enableCalendar !== false) || eventResources.value.length > 0 || hasEventTypeAccess.value);
 
 const canAddEvents = computed(() => canAddAccess(PermissionsResourceType.Events, PermissionsResourceKey.CurrentPeriod));
 

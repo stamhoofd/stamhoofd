@@ -1,6 +1,6 @@
 <template>
     <div class="st-view member-segmented-view">
-        <STNavigationBar :title="member.member.details.name">
+        <STNavigationBar :title="nickname ?? member.member.details.name">
             <template #right>
                 <button v-if="showBackForward" type="button" class="button icon arrow-up" :disabled="!hasPrevious" v-tooltip="$t('%dv')" @click="goBack" />
                 <button v-if="showBackForward" type="button" class="button icon arrow-down" :disabled="!hasNext" v-tooltip="$t('%dw')" @click="goForward" />
@@ -12,12 +12,13 @@
         <main>
             <h1 class="style-navigation-title with-icons">
                 <span v-if="showProfilePictures" class="block-icon">
-                    <MemberProfilePicture :member="member" :editable="hasWrite" />
+                    <MemberProfilePicture ref="picture" :member="member" :editable="hasWrite" />
                 </span>
-                <span class="icon-spacer">{{ member.member.details.firstName }}</span>
-                <span v-if="member.member.details.gender === Gender.Male" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XK') : $t('%XL')" class="icon male blue icon-spacer" />
-                <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
+                <span class="icon-spacer">{{ nickname ?? member.member.details.firstName }}</span>
+                <EditNicknameButton v-if="hasWrite" :member="member" />
             </h1>
+
+            <NewMemberNotice v-if="trust.isUnknown" :member="member" :trust="trust" @unsubscribe="unsubscribe" />
 
             <!-- Every tab gets the member through the attributes of SegmentedView -->
             <SegmentedView :initial-tab="initialTab" :tabs="tabs" v-bind="{ member }" @change="currentItem = $event" />
@@ -35,14 +36,21 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { TableActionSelection } from '#tables/classes/TableAction.ts';
+import { InMemoryTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { Group, PlatformMember, PlatformRegistration } from '@stamhoofd/structures';
+import { useMemberAttendances } from '../attendance/useMemberAttendances.ts';
+import { useMemberTrust } from '../attendance/useMemberTrust.ts';
+import NewMemberNotice from '../attendance/NewMemberNotice.vue';
+import { attendanceFeatureFlag } from '@stamhoofd/structures/helpers/attendanceFeature.js';
+import EditNicknameButton from '#members/components/EditNicknameButton.vue';
 import MemberProfilePicture from '#members/components/MemberProfilePicture.vue';
+import { useMemberNickname } from '#members/hooks/useMemberNickname.ts';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Gender, LimitedFilteredRequest } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { GroupType, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { computed, useTemplateRef } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
 import { useMemberActions } from './classes/MemberActionBuilder';
 import { useEditMember } from './composables/useEditMember';
@@ -83,6 +91,7 @@ const auth = useAuth();
 // Pop: the view is shown from a table on a small window, and presented in a popup otherwise
 const pop = usePop();
 const present = usePresent();
+const showAttendance = useFeatureFlagComputed(attendanceFeatureFlag);
 const showProfilePictures = useFeatureFlagComputed(profilePictureFeatureFlag);
 const editMember = useEditMember();
 const organization = useOrganization();
@@ -125,7 +134,36 @@ const { hasNext, hasPrevious, goBack, goForward, showBackForward } = useBackForw
     return { initialTab: tabIndex.value };
 }));
 
+/** Someone is a member until the period of their group ended, or the organization started a new one: the same as in MemberTrustService. */
+const currentGroups = computed(() => !organization.value
+    ? []
+    : member.value.filterGroups({ types: [GroupType.Membership], organizationId: organization.value.id })
+            .filter(({ periodId, settings: { period } }) => periodId === organization.value!.period.period.id || !period || period.endDate >= new Date()));
+const canTrust = computed(() => showAttendance.value
+    && auth.canAccessMemberOfOrganization(member.value, PermissionLevel.Write)
+    && currentGroups.value.length > 0);
+const trust = useMemberTrust(member, canTrust);
+const attendances = useMemberAttendances();
+const picture = useTemplateRef('picture');
 const buildActions = useMemberActions();
+const { hasNickname, nickname, editText: nicknameText, edit: editNickname } = useMemberNickname(() => member.value);
+
+function getBuilder(groups = member.value.filterGroups({ currentPeriod: true, includePending: false })) {
+    return buildActions({
+        organizations: member.value.organizations,
+        groups,
+        forceWriteAccess: hasWrite.value,
+    });
+}
+
+/** Only from this organization: a checkout can't change the registrations of more than one. */
+async function unsubscribe() {
+    // The server refuses all of them when one is in a group this administrator can only read
+    const groups = currentGroups.value.filter(group => member.value.filterRegistrations({ groups: [group] })
+        .some(registration => auth.canAccessRegistration(registration, organization.value!, PermissionLevel.Write)));
+    await getBuilder(groups.length ? groups : currentGroups.value).deleteRegistration([member.value]);
+}
+
 const objectFetcher = useMembersObjectFetcher();
 
 async function showContextMenu(event: MouseEvent) {
@@ -133,13 +171,36 @@ async function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget! as HTMLElement;
     const bounds = el.getBoundingClientRect();
 
-    const builder = buildActions({
-        organizations: member.value.organizations,
-        groups: member.value.filterGroups({ currentPeriod: true, includePending: false }),
-        forceWriteAccess: hasWrite.value,
-    });
-
-    const actions = await builder.getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
+    const actions = await getBuilder().getActions({ includeMove: false, includeEdit: true, excludeEditButton: true });
+    actions.push(...trust.getActions());
+    if (hasNickname.value && hasWrite.value) {
+        actions.push(new InMemoryTableAction<PlatformMember>({
+            name: nicknameText.value,
+            icon: 'label',
+            priority: 1,
+            groupIndex: 7,
+            singleSelection: true,
+            handler: editNickname,
+        }));
+    }
+    const pictureAction = picture.value?.viewAction;
+    if (pictureAction) {
+        const settings = { name: pictureAction.name, icon: pictureAction.icon, priority: 0, groupIndex: 7, singleSelection: true };
+        actions.push(pictureAction.childMenu
+            ? new MenuTableAction<PlatformMember>({ ...settings, childMenu: pictureAction.childMenu.getComponent() })
+            : new InMemoryTableAction<PlatformMember>({ ...settings, handler: pictureAction.action }));
+    }
+    if (attendances.canView(member.value)) {
+        // Next to the history
+        actions.push(new InMemoryTableAction<PlatformMember>({
+            name: $t('Aanwezigheden'),
+            icon: 'check-list-filled',
+            priority: 2,
+            groupIndex: 7,
+            singleSelection: true,
+            handler: async () => await attendances.open(member.value),
+        }));
+    }
 
     const selection: TableActionSelection<PlatformMember> = {
         filter: new LimitedFilteredRequest({

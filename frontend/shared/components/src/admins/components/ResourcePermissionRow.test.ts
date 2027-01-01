@@ -109,6 +109,15 @@ test('a specific grant in an inherited role locks the row', () => {
     expect(row.levelText()).toBe(getPermissionLevelName(PermissionLevel.Full, PermissionsResourceType.Webshops));
 });
 
+test.each(['type-1', PermissionsResourceKey.All])('access rights of an inherited role lock the row and are listed (%s)', (id) => {
+    const inherited = createRole({ [PermissionsResourceType.EventTypes]: { [id]: { accessRights: [AccessRight.EventWrite] } } });
+    const row = renderRow({ resource: { id: 'type-1', type: PermissionsResourceType.EventTypes }, role: createRole(), inheritedRoles: [inherited], configurableAccessRights: [AccessRight.EventWrite] });
+
+    expect(row.checkbox.checked).toBe(true);
+    expect(row.checkbox.disabled).toBe(true);
+    expect(row.levelText()).toBe('aanmaken');
+});
+
 test('access rights granted on all resources lock the row and are listed', () => {
     const role = createRole({ [PermissionsResourceType.OrganizationTags]: { [PermissionsResourceKey.All]: { accessRights: [AccessRight.EventWrite] } } });
     const row = renderRow({ resource: { id: 'tag-1', type: PermissionsResourceType.OrganizationTags }, role, configurableAccessRights: [AccessRight.EventWrite] });
@@ -131,4 +140,11 @@ test.each([
     const granted = row.patches[0].resources.get(PermissionsResourceType.Groups)?.get(id);
     expect(granted).toBeInstanceOf(ResourcePermissions);
     expect((granted as ResourcePermissions).level).toBe(PermissionLevel.Full);
+});
+
+test('the right to create events of a type is named after what it adds to the level', () => {
+    const role = createRole({ [PermissionsResourceType.EventTypes]: { rehearsal: { level: PermissionLevel.Write, accessRights: [AccessRight.EventWrite] } } });
+    const row = renderRow({ resource: { id: 'rehearsal', type: PermissionsResourceType.EventTypes }, role, configurableAccessRights: [AccessRight.EventWrite] });
+
+    expect(row.levelText()).toBe(getPermissionLevelName(PermissionLevel.Write, PermissionsResourceType.EventTypes) + ' + ' + $t('aanmaken'));
 });

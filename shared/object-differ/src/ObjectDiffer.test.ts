@@ -1,5 +1,6 @@
 import { ArrayDecoder, EnumDecoder } from '@stamhoofd/common-encoding';
-import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, Parent, RichText, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
+import { AuditLogPatchItem, AuditLogPatchItemType, AuditLogReplacement, AuditLogReplacementType, BaseOrganization, EventNotification, EventNotificationStatus, MemberDetails, NationalRegisterNumberOptOut, OrganizationEventType, Parent, RichText, TranslatedString, WebshopMetaData } from '@stamhoofd/structures';
+import { CustomIcon } from '@stamhoofd/structures/files/CustomIcon.js';
 import { TranslatedRichText } from '@stamhoofd/structures/TranslatedRichText.js';
 import { Multilingual } from '@stamhoofd/structures/webshops/Multilingual.js';
 import { Language } from '@stamhoofd/types/Language';
@@ -31,6 +32,17 @@ describe('ObjectDiffer', () => {
                 value: AuditLogReplacement.string('Test'),
             }),
         ]);
+    });
+
+    test('Replacing an own svg icon by another one', () => {
+        const a = OrganizationEventType.create({ icon: CustomIcon.create({ svg: '<svg>a</svg>' }) });
+        const b = a.patch({ icon: CustomIcon.create({ svg: '<svg>b</svg>' }) });
+
+        const items = ObjectDiffer.diff(a, b);
+        expect(items).toHaveLength(1);
+        expect(items[0].oldValue?.value).toBe('<svg>a</svg>');
+        expect(items[0].value?.value).toBe('<svg>b</svg>');
+        expect(items[0].value?.toString()).toBe($t('Ander icoon'));
     });
 
     test('Adding a string field', () => {

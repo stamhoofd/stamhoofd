@@ -5,6 +5,7 @@ import {
     CreateOrganization,
     NewUser,
     Organization as OrganizationStruct,
+    OrganizationEventType,
     OrganizationMetaData,
     OrganizationPackages,
     STPackageStatus,
@@ -49,7 +50,7 @@ describe('Endpoint.CreateOrganization', () => {
         expect(response.body.token).not.toEqual([]);
     });
 
-    test('Packages and the UiTPAS credentials status in the request are ignored', async () => {
+    test('Packages, event types and the UiTPAS credentials status in the request are ignored', async () => {
         const r = Request.buildJson(
             'POST',
             `/v${Version}/organizations`,
@@ -66,6 +67,12 @@ describe('Endpoint.CreateOrganization', () => {
                         country: Country.Belgium,
                     }),
                     meta: OrganizationMetaData.create({
+                        eventTypes: [
+                            OrganizationEventType.create({
+                                name: 'Feest',
+                                color: 'red;background:url(x)',
+                            }),
+                        ],
                         packages: OrganizationPackages.create({
                             packages: new Map([
                                 [
@@ -98,6 +105,9 @@ describe('Endpoint.CreateOrganization', () => {
         const organization = await Organization.getByID(response.body.organization.id);
         expect(organization!.meta.packages.packages.size).toBe(0);
         expect(organization!.meta.packages.isActive(STPackageType.Members)).toBe(false);
+        expect(organization!.meta.eventTypes.map((t) => t.id)).toEqual([
+            OrganizationEventType.DEFAULT_ID,
+        ]);
         expect(organization!.meta.uitpasClientCredentialsStatus).toBe(
             UitpasClientCredentialsStatus.NotConfigured,
         );

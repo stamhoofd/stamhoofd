@@ -10,6 +10,8 @@ import {
     Registration,
     User,
 } from '@stamhoofd/models';
+import { AttendanceService } from '../services/AttendanceService.js';
+import { MemberTrustService } from '../services/MemberTrustService.js';
 import { DocumentService } from '../services/DocumentService.js';
 import { QueryableModel, SQL } from '@stamhoofd/node-sql';
 import type {
@@ -89,6 +91,7 @@ export async function mergeTwoMembers(
     }
 
     if (other.existsInDatabase) {
+        await MemberTrustService.merge(base.id, other.id);
         await mergeRegistrations(base, other);
         await mergeUsers(base, other);
         // await mergeUserMembers(base, other);
@@ -96,6 +99,7 @@ export async function mergeTwoMembers(
         await mergeBalanceItems(base, other);
         await mergeDocuments(base, other);
         await mergeMemberPlatformMemberships(base, other);
+        await AttendanceService.merge(base.id, other.id);
     }
 
     // Force review of all details
@@ -315,6 +319,8 @@ export function mergeMemberDetails(base: Member, other: Member): void {
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'firstName');
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'lastName');
 
+    mergeStringIfBaseNotSet(baseDetails, otherDetails, 'nickname');
+
     mergeStringIfBaseNotSet(baseDetails, otherDetails, 'memberNumber');
 
     if (typeof baseDetails.nationalRegisterNumber !== 'string') {
@@ -322,7 +328,14 @@ export function mergeMemberDetails(base: Member, other: Member): void {
             otherDetails.nationalRegisterNumber ?? baseDetails.nationalRegisterNumber;
     }
 
-    baseDetails.profilePicture ??= otherDetails.profilePicture;
+    if (!baseDetails.profilePicture) {
+        baseDetails.profilePicture = otherDetails.profilePicture;
+        // If the family of the base chose to only show the name, they first have to agree to this picture
+        if (baseDetails.profilePictureConsent?.value !== false) {
+            baseDetails.profilePictureConsent =
+                otherDetails.profilePictureConsent ?? baseDetails.profilePictureConsent;
+        }
+    }
 
     // uitpas number
     mergeUitpasNumberDetails(baseDetails, otherDetails, baseDetails);
@@ -350,6 +363,8 @@ export function mergeMemberDetails(base: Member, other: Member): void {
     mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'dataPermissions');
 
     mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'parentsHaveAccess');
+
+    mergeBooleanStatusIfBaseNotSet(baseDetails, otherDetails, 'showInAttendances');
 
     // address
     mergeAddress(baseDetails, otherDetails, baseDetails);

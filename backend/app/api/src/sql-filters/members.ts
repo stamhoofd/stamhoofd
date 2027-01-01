@@ -20,6 +20,7 @@ import {
     SQLYear,
 } from '@stamhoofd/node-sql';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { memberAttendancesFilterCompiler } from './attendances.js';
 import { Context } from '../helpers/Context.js';
 import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
 import { organizationFilterCompilers } from './organizations.js';
@@ -93,6 +94,17 @@ export const memberFilterCompilers = (
                 ),
                 type: SQLValueType.String,
                 nullable: false,
+            }),
+        ],
+        [
+            'nickname',
+            createColumnFilter({
+                expression: SQL.jsonExtract(
+                    SQL.column(membersTable, 'details'),
+                    '$.value.nickname',
+                ),
+                type: SQLValueType.JSONString,
+                nullable: true,
             }),
         ],
         [
@@ -490,6 +502,7 @@ export const memberFilterCompilers = (
                 ]),
             ),
         ],
+        ['attendances', memberAttendancesFilterCompiler],
         [
             'responsibilities',
             createExistsFilter(

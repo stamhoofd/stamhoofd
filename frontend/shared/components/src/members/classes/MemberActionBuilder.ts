@@ -1,4 +1,5 @@
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
+import { createCompareAttendancesAction } from '#attendance/createCompareAttendancesAction.ts';
 import { LoadComponent } from '#containers/AsyncComponent';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -582,6 +583,8 @@ export class MemberActionBuilder {
     }
 
     async getActions(options: { includeMove?: boolean; includeEdit?: boolean;
+        /** For a table: the view of one member has its own page with the attendance. */
+        includeAttendance?: boolean;
         /** The view with this menu already has an edit button. The actions of `includeEdit` stay: they edit the registrations. */
         excludeEditButton?: boolean;
         // true if only actions that are relevant for a waiting list should be included (to limit the amount of actions shown)
@@ -644,6 +647,10 @@ export class MemberActionBuilder {
                     this.editResponsibilities(members[0]);
                 },
             }));
+        }
+
+        if (options.includeAttendance) {
+            allActions.push(...createCompareAttendancesAction<PlatformMember>({ context: this.context, platform: this.platform, present: this.present, getMembers: members => members }));
         }
 
         if (options.includeMove) {

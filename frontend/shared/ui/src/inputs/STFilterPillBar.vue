@@ -6,7 +6,7 @@
                 <span class="add">
                     <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
                 </span>
-                <span class="clear">
+                <span v-if="clearable" class="clear">
                     <STButton variant="text" @click="emit('clear', $event)">
                         {{ clearLabel }}
                     </STButton>
@@ -23,8 +23,11 @@ import STButton from '../actions/STButton.vue';
 withDefaults(defineProps<{
     /** Only shows the pills, without + and Wissen: for read-only pills in a list, grouped in STFilterPillBarSections. */
     readonly?: boolean;
+    /** Shows “Wissen” after +. Without it, every filter is removed with its own ×. */
+    clearable?: boolean;
 }>(), {
     readonly: false,
+    clearable: true,
 });
 
 const emit = defineEmits<{

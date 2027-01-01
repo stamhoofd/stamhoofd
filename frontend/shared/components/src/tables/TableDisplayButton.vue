@@ -3,8 +3,8 @@
         v-if="preferences.mode.value"
         :label="$t('%1Zb')"
         icon="sliders"
-        :active="!!preferences.grouping.value"
-        :active-description="$t('%aOp')"
+        :active="!preferences.isDefaultGrouping.value"
+        :active-description="preferences.grouping.value ? $t('%aOp') : $t('Niet gegroepeerd')"
         @click="show"
     />
 </template>

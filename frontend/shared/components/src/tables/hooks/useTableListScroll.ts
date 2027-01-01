@@ -23,6 +23,7 @@ function headerVariant(color?: string) {
         case 'secondary':
         case 'tertiary':
         case 'success':
+        case 'warning':
         case 'error':
             return color;
     }

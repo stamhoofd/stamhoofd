@@ -15,6 +15,7 @@ import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceTyp
 import {
     downgradeResourceKeys,
     PermissionsResourceKey,
+    removeEventTypeResources,
     upgradeResourceKeys,
 } from './PermissionsResourceType.js';
 import { ResourcePermissions } from './ResourcePermissions.js';
@@ -84,6 +85,19 @@ export class Permissions extends AutoEncoder {
         downgrade: downgradeResourceKeys,
         upgradePatch: upgradeResourceKeys,
         downgradePatch: downgradeResourceKeys,
+    })
+    @field({
+        decoder: new MapDecoder(
+            new EnumDecoder(PermissionsResourceType),
+            new MapDecoder(
+                // ID
+                StringDecoder,
+                ResourcePermissions,
+            ),
+        ),
+        ...NextVersion,
+        downgrade: removeEventTypeResources,
+        downgradePatch: removeEventTypeResources,
     })
     resources: Map<PermissionsResourceType, Map<string, ResourcePermissions>> = new Map();
 
