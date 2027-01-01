@@ -1,8 +1,12 @@
 import { EmailMocker } from '@stamhoofd/email';
-import type { Organization } from '@stamhoofd/models';
-import { EmailTemplateFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import {
+    EmailTemplateFactory,
+    Organization,
+    OrganizationFactory,
+    UserFactory,
+} from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { EmailTemplateType, Permissions } from '@stamhoofd/structures';
+import { DNSRecord, DNSRecordType, EmailTemplateType, Permissions } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { OrganizationDNSService } from './OrganizationDNSService.js';
 
@@ -179,5 +183,83 @@ describe('OrganizationDNSService.updateDNSRecords notifications', () => {
 
         await OrganizationDNSService.updateDNSRecords(organization);
         expect(await EmailMocker.transactional.getSucceededEmails()).toHaveLength(1);
+    });
+});
+
+describe('OrganizationDNSService.updateDNSRecords register domain', () => {
+    beforeAll(async () => {
+        await createTemplates();
+    });
+
+    beforeEach(() => {
+        setupEnvironment();
+        validateDNSRecordsMock.mockReset();
+    });
+
+    test('Activates the pending register domain when no other organization uses it', async () => {
+        validateDNSRecordsMock.mockResolvedValue({ allValid: true, hasAllNonTXT: true });
+
+        const organization = await createOrganizationWithAdmin();
+        organization.privateMeta.pendingRegisterDomain = 'inschrijven.free-domain.be';
+        await organization.save();
+
+        await OrganizationDNSService.updateDNSRecords(organization);
+
+        const saved = await Organization.getByID(organization.id);
+        expect(saved?.registerDomain).toBe('inschrijven.free-domain.be');
+        expect(saved?.privateMeta.pendingRegisterDomain).toBe(null);
+    });
+
+    test('Clears the pending register domain and saves invalid DNS settings when another organization uses it', async () => {
+        validateDNSRecordsMock.mockResolvedValue({ allValid: false, hasAllNonTXT: true });
+
+        const owner = await new OrganizationFactory({
+            domain: 'inschrijven.used-invalid.be',
+        }).create();
+        const organization = await createOrganizationWithAdmin();
+        organization.privateMeta.pendingRegisterDomain = 'inschrijven.used-invalid.be';
+        organization.privateMeta.mailDomain = 'used-invalid.be';
+        organization.privateMeta.mailDomainActive = true;
+        await organization.save();
+
+        await OrganizationDNSService.updateDNSRecords(organization);
+
+        const saved = await Organization.getByID(organization.id);
+        expect(saved?.registerDomain).toBe(null);
+        expect(saved?.privateMeta.pendingRegisterDomain).toBe(null);
+        expect(saved?.privateMeta.mailDomain).toBe(null);
+        expect(saved?.privateMeta.pendingMailDomain).toBe('used-invalid.be');
+        expect(saved?.privateMeta.mailDomainActive).toBe(false);
+
+        const savedOwner = await Organization.getByID(owner.id);
+        expect(savedOwner?.registerDomain).toBe('inschrijven.used-invalid.be');
+    });
+
+    test('Activates only the mail domain when another organization uses the register domain', async () => {
+        validateDNSRecordsMock.mockResolvedValue({ allValid: true, hasAllNonTXT: true });
+
+        await new OrganizationFactory({ domain: 'inschrijven.used-valid.be' }).create();
+        const organization = await createOrganizationWithAdmin();
+        organization.privateMeta.pendingRegisterDomain = 'inschrijven.used-valid.be';
+        organization.privateMeta.pendingMailDomain = 'used-valid.be';
+        organization.privateMeta.mailFromDomain = 'stamhoofd.used-valid.be';
+        organization.privateMeta.dnsRecords = [
+            'stamhoofd.used-valid.be.',
+            'inschrijven.used-valid.be.',
+        ].map((name) =>
+            DNSRecord.create({ type: DNSRecordType.CNAME, name, value: 'cname.stamhoofd.dev.' }),
+        );
+        await organization.save();
+
+        await OrganizationDNSService.updateDNSRecords(organization);
+
+        const saved = await Organization.getByID(organization.id);
+        expect(saved?.registerDomain).toBe(null);
+        expect(saved?.privateMeta.pendingRegisterDomain).toBe(null);
+        expect(saved?.privateMeta.dnsRecords.map((r) => r.name)).toEqual([
+            'stamhoofd.used-valid.be.',
+        ]);
+        expect(saved?.privateMeta.mailDomain).toBe('used-valid.be');
+        expect(saved?.privateMeta.mailDomainActive).toBe(true);
     });
 });

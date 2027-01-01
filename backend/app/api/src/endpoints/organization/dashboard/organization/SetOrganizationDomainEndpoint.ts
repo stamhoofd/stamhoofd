@@ -49,10 +49,19 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
 
         const errors = new SimpleErrors();
 
+        let registerDomain = request.body.registerDomain?.toLowerCase() ?? null;
+        if (
+            registerDomain !== null &&
+            (await OrganizationDNSService.isRegisterDomainUsedByOther(organization, registerDomain))
+        ) {
+            // The domain can still be used for emails, only the registration portal can't be shared
+            registerDomain = null;
+        }
+
         // check if changed
         if (
             (organization.privateMeta.pendingRegisterDomain ?? organization.registerDomain) !==
-                request.body.registerDomain || // changed register domain
+                registerDomain || // changed register domain
             (organization.privateMeta.pendingMailDomain ?? organization.privateMeta.mailDomain) !==
                 request.body.mailDomain // changed pending domain
         ) {
@@ -61,10 +70,8 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
             // Validate domains
 
             if (
-                request.body.registerDomain !== null &&
-                !request.body.registerDomain.match(
-                    /^(?:[a-z0-9-]+\.)?(?:[a-z0-9-]+\.)?[a-z0-9-]+\.[a-z]+$/i,
-                )
+                registerDomain !== null &&
+                !registerDomain.match(/^(?:[a-z0-9-]+\.)?(?:[a-z0-9-]+\.)?[a-z0-9-]+\.[a-z]+$/i)
             ) {
                 throw new SimpleError({
                     code: 'invalid_domain',
@@ -88,8 +95,7 @@ export class SetOrganizationDomainEndpoint extends Endpoint<Params, Query, Body,
 
             const oldMailDomain = organization.privateMeta.mailDomain;
 
-            organization.privateMeta.pendingRegisterDomain =
-                request.body.registerDomain?.toLowerCase() ?? null;
+            organization.privateMeta.pendingRegisterDomain = registerDomain;
             organization.privateMeta.pendingMailDomain =
                 request.body.mailDomain?.toLowerCase() ?? null;
 
