@@ -43,6 +43,7 @@ test.describe('Credits and purchase orders', () => {
         const configuration = seller.meta.registrationPaymentConfiguration;
         configuration.paymentMethods = [PaymentMethod.Transfer];
         configuration.enableMandates = false;
+        configuration.enableCredits = true;
         configuration.transferSettings = TransferSettings.create({ iban: 'BE56587127952688', creditor: 'Stamhoofd' });
         await seller.save();
         await TestBilling.setupMembershipOrganization(mollieMocker);
@@ -416,9 +417,12 @@ test.describe('Credits and purchase orders', () => {
             await expect(paymentStep.getByTestId('save-button')).toBeDisabled();
             await paymentStep.getByTestId('buy-credits-first').click();
             await expect(page.getByTestId('credits-price').locator('input')).toHaveValue('100');
+            await expect(page.getByTestId('credit-purpose-Tickets').getByRole('checkbox')).toBeChecked();
+            await expect(page.getByTestId('credit-purpose-Webshops').getByRole('checkbox')).toBeChecked();
+            await expect(page.getByTestId('credit-purpose-Members').getByRole('checkbox')).not.toBeChecked();
             await expect(paymentStep).toHaveCount(0);
             await gotoPaymentStep(page);
-            await expect(paymentStep).toContainText('Vooraf betaald tegoed voor webshops');
+            await expect(paymentStep).toContainText('Vooraf betaald tegoed voor ticketverkoop en webshops');
             await requestProForma(page);
         });
 
@@ -522,6 +526,40 @@ test.describe('Credits and purchase orders', () => {
             expect(await getCreditPayments()).toHaveLength(1);
             await page.getByRole('button', { name: 'Sluiten' }).last().click();
             await expect(page.getByTestId('billing-credits')).toContainText('€ 50');
+        });
+    });
+
+    test('keeps the credits usable after the seller turns credits off', async ({ page }) => {
+        seller.meta.registrationPaymentConfiguration.enableCredits = false;
+        await seller.save();
+        const url = `${WorkerData.urls.dashboard}/beheerders/${organization.uri}/instellingen/betalingen`;
+
+        await test.step('without credits, nothing is offered', async () => {
+            await createOutstandingBalance(60_0000);
+            await page.goto(url);
+            await page.locator('.style-price-big').first().click();
+            const paymentStep = await gotoPaymentStep(page);
+            await expect(paymentStep.getByText('Via overschrijving', { exact: true })).toBeVisible();
+            await expect(paymentStep.getByTestId('request-pro-forma')).toHaveCount(0);
+            await page.goto(url);
+            await expect(page.locator('.style-price-big').first()).toContainText('€ 60');
+            await expect(page.getByTestId('credits-row')).toHaveCount(0);
+        });
+
+        await test.step('existing credits can be used, but new ones cannot be bought', async () => {
+            await giveCredits(200);
+            await createOutstandingBalance(50_0000);
+            await gotoBilling(page);
+            await page.getByTestId('credits-row').click();
+            await expect(page.getByTestId('credits-balance')).toContainText('€ 140');
+            await expect(page.getByTestId('buy-credits')).toHaveCount(0);
+
+            await gotoBilling(page);
+            await page.locator('.style-price-big').first().click();
+            const paymentStep = await gotoPaymentStep(page);
+            await expect(paymentStep.getByTestId('use-credits')).toContainText('Daarmee is alles betaald');
+            await paymentStep.getByTestId('save-button').click();
+            await expect(page.getByTestId('payment-success-view')).toBeVisible();
         });
     });
 

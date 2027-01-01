@@ -202,7 +202,7 @@ const selectedPaymentMethod = computed({
     set: value => props.model.checkout.paymentMethod = value,
 });
 
-const { areProFormaInvoicesEnabled, canRequestProFormaInvoice, getPaymentConfiguration } = useCreditsEnabled();
+const { areCreditsEnabled, areProFormaInvoicesEnabled, canRequestProFormaInvoice, getPaymentConfiguration } = useCreditsEnabled();
 const paymentConfiguration = computed(() => getPaymentConfiguration(props.model.sellingOrganization, props.model.checkout.customer));
 const activatePackages = useActivatePackages();
 const startOrganizationCheckout = useStartOrganizationCheckout();
@@ -216,7 +216,8 @@ const canUseCredits = computed(() => !props.model.forceNewMandate
     && !!proFormaData.value
     && proFormaData.value.creditsBalance > 0
     && (canPayAllWithCredits(proFormaData.value) || proFormaData.value.usableCreditsPrice > 0));
-const needsMoreCredits = computed(() => props.model.packages.some(p => p.meta.requiresMandate)
+const needsMoreCredits = computed(() => areCreditsEnabled(props.model.sellingOrganization)
+    && props.model.packages.some(p => p.meta.requiresMandate)
     && !!proFormaData.value
     && !proFormaData.value.canPayAllWithCredits
     && totalPrice.value <= MINIMUM_CREDITS_FOR_PACKAGE
@@ -461,7 +462,8 @@ async function buyCreditsFirst() {
     try {
         const creditPurposes: CreditPurpose[] = [];
         if (props.model.packages.some(p => p.meta.type === STPackageType.Webshops || p.meta.type === STPackageType.SingleWebshop)) {
-            creditPurposes.push(CreditPurpose.Webshops);
+            // Tickets are sold in a webshop too
+            creditPurposes.push(CreditPurpose.Tickets, CreditPurpose.Webshops);
         }
         if (props.model.packages.some(p => p.meta.type === STPackageType.Members)) {
             creditPurposes.push(CreditPurpose.Members);

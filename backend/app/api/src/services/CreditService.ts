@@ -50,10 +50,22 @@ export class CreditService {
         );
     }
 
+    static async assertSeller(sellingOrganization: Organization) {
+        if (!(await this.isSeller(sellingOrganization.id))) {
+            throw this.unavailableError();
+        }
+    }
+
+    /**
+     * Whether new credits can be bought and new pro forma invoices can be requested. Don't check this to use credits
+     * that were bought already: those aren't refunded, so they stay usable after the seller turns this off.
+     */
     static async isEnabled(sellingOrganization: Organization, payingOrganization: Organization) {
         const platform = await Platform.getShared();
         return (
             (await this.isSeller(sellingOrganization.id)) &&
+            sellingOrganization.meta.registrationPaymentConfiguration.enableCredits &&
+            // Only while testing with a few buyers
             (platform.config.featureFlags.includes(CREDITS_FEATURE_FLAG) ||
                 payingOrganization.privateMeta.featureFlags.includes(CREDITS_FEATURE_FLAG))
         );
@@ -64,13 +76,17 @@ export class CreditService {
         payingOrganization: Organization,
     ) {
         if (!(await this.isEnabled(sellingOrganization, payingOrganization))) {
-            throw new SimpleError({
-                statusCode: 404,
-                code: 'unavailable',
-                message: 'Credits and purchase orders are not enabled for this organization',
-                human: $t('%agk'),
-            });
+            throw this.unavailableError();
         }
+    }
+
+    private static unavailableError() {
+        return new SimpleError({
+            statusCode: 404,
+            code: 'unavailable',
+            message: 'Credits and purchase orders are not enabled for this organization',
+            human: $t('%agk'),
+        });
     }
 
     static async getAccounts(sellingOrganization: Organization, payingOrganization: Organization) {
@@ -487,7 +503,8 @@ export class CreditService {
     }
 
     /**
-     * Warns once per purchase when 20% of the last bought credits is left, and once when all credits are used
+     * Warns once per purchase when 20% of the last bought credits is left, and once when all credits are used. These
+     * emails ask to buy new credits, so they aren't sent when that isn't possible.
      */
     static async warnWhenLow(sellingOrganization: Organization, payingOrganization: Organization) {
         if (!(await this.isEnabled(sellingOrganization, payingOrganization))) {

@@ -62,7 +62,7 @@ export class CreditPaymentService {
         sellingOrganization: Organization,
         payingOrganization: Organization,
     ) {
-        await CreditService.assertEnabled(sellingOrganization, payingOrganization);
+        await CreditService.assertSeller(sellingOrganization);
 
         if ((await CreditService.getBalance(sellingOrganization, payingOrganization)) <= 0) {
             throw this.insufficientCreditsError();
@@ -146,7 +146,7 @@ export class CreditPaymentService {
     }> {
         const creditsBalance =
             !this.containsPurchase(balanceItems) &&
-            (await CreditService.isEnabled(sellingOrganization, payingOrganization))
+            (await CreditService.isSeller(sellingOrganization.id))
                 ? await CreditService.getBalance(sellingOrganization, payingOrganization)
                 : 0;
         if (creditsBalance <= 0) {
@@ -611,7 +611,7 @@ export class CreditPaymentService {
     }): Promise<void> {
         await this.refundOverpaid(sellingOrganization, payingOrganization);
 
-        if (!(await CreditService.isEnabled(sellingOrganization, payingOrganization))) {
+        if (!(await CreditService.isSeller(sellingOrganization.id))) {
             return;
         }
 

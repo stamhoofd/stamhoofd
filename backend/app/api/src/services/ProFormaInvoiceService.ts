@@ -40,11 +40,18 @@ import { VATService } from './VATService.js';
 const logger = logs.getLogger('@stamhoofd/backend');
 
 export class ProFormaInvoiceService {
+    /** Whether new pro forma invoices can be requested */
     static async assertEnabled(
         sellingOrganization: Organization,
         payingOrganization: Organization,
     ) {
         await CreditService.assertEnabled(sellingOrganization, payingOrganization);
+        await this.assertUsable(sellingOrganization);
+    }
+
+    /** Whether existing pro forma invoices can be paid and converted, also after the seller turned credits off */
+    static async assertUsable(sellingOrganization: Organization) {
+        await CreditService.assertSeller(sellingOrganization);
 
         if (!sellingOrganization.meta.invoicesEnabled) {
             throw new SimpleError({

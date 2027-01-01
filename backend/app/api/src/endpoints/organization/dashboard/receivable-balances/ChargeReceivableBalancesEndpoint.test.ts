@@ -15,10 +15,7 @@ import {
     PaymentStatus,
     PaymentType,
 } from '@stamhoofd/structures';
-import {
-    CREDITS_FEATURE_FLAG,
-    CreditMutationType,
-} from '@stamhoofd/structures/billing/CreditBalance.js';
+import { CreditMutationType } from '@stamhoofd/structures/billing/CreditBalance.js';
 import { CreditAccount } from '@stamhoofd/models/models/CreditAccount.js';
 import { CreditMutation } from '@stamhoofd/models/models/CreditMutation.js';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -180,8 +177,6 @@ describe('Endpoint.ChargeReceivableBalancesEndpoint', () => {
 
     test('Credits are used first, and only the remaining amount is charged on the mandate', async () => {
         const { payingOrganization, mandate } = await init();
-        payingOrganization.privateMeta.featureFlags = [CREDITS_FEATURE_FLAG];
-        await payingOrganization.save();
 
         const account = await CreditAccount.getOrCreateFor({
             organizationId: sellingOrganization.id,

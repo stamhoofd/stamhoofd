@@ -48,7 +48,7 @@ export class PayProFormaInvoiceEndpoint extends Endpoint<Params, Query, Body, Re
         const sellingOrganization = await OrganizationCheckoutService.getSellingOrganization(
             request.params.sellingOrganizationId,
         );
-        await ProFormaInvoiceService.assertEnabled(sellingOrganization, organization);
+        await ProFormaInvoiceService.assertUsable(sellingOrganization);
 
         const { proForma, payment, paymentUrl, paymentQRCode } = await ProFormaInvoiceService.pay({
             proFormaId: request.params.id,

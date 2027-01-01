@@ -119,6 +119,7 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
         const configuration = seller.meta.registrationPaymentConfiguration;
         configuration.paymentMethods = [PaymentMethod.Transfer, PaymentMethod.Bancontact];
         configuration.transferSettings = TransferSettings.create({ iban: 'BE56587127952688' });
+        configuration.enableCredits = true;
         seller.privateMeta.mollieOnboarding = MollieOnboarding.create({
             canReceivePayments: true,
             canReceiveSettlements: true,
@@ -328,6 +329,18 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await handler();
         } finally {
             configuration.enableMandates = false;
+            await seller.save();
+        }
+    };
+
+    const withoutCredits = async (handler: () => Promise<void>) => {
+        const configuration = seller.meta.registrationPaymentConfiguration;
+        configuration.enableCredits = false;
+        await seller.save();
+        try {
+            await handler();
+        } finally {
+            configuration.enableCredits = true;
             await seller.save();
         }
     };
@@ -566,10 +579,103 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             ).rejects.toThrow(error);
         }
         await expect(payViaTransfer(buyer, { credits: 200 * EURO })).rejects.toThrow(error);
+        await expect(getCredits(buyer)).rejects.toThrow(error);
+        await expect(list(buyer)).rejects.toThrow(error);
 
         const { payment, proFormaInvoice } = await payViaTransfer(buyer, { balances: [item] });
         expect(payment.method).toBe(PaymentMethod.Transfer);
         expect(proFormaInvoice).toBeNull();
+    });
+
+    describe('When the seller turns credits off', () => {
+        test('New credits and pro forma invoices are not possible', async () => {
+            const buyer = await createBuyer();
+            const item = await createBalance(buyer.organization, 30);
+            await withoutCredits(async () => {
+                const error = STExpect.simpleError({ code: 'unavailable' });
+                for (const options of [{ credits: 200 * EURO }, { balances: [item] }]) {
+                    await expect(
+                        createProForma(buyer, buildCheckout(buyer.organization, options)),
+                    ).rejects.toThrow(error);
+                }
+                await expect(payViaTransfer(buyer, { credits: 200 * EURO })).rejects.toThrow(error);
+
+                const { payment, proFormaInvoice } = await payViaTransfer(buyer, {
+                    balances: [item],
+                });
+                expect(payment.method).toBe(PaymentMethod.Transfer);
+                expect(proFormaInvoice).toBeNull();
+            });
+        });
+
+        const removeFeatureFlag = async ({ organization }: { organization: Organization }) => {
+            organization.privateMeta.featureFlags = [];
+            await organization.save();
+        };
+
+        test('Credits that were bought earlier can still be used, also without the feature flag', async () => {
+            const buyer = await createBuyer();
+            await buyCredits(buyer);
+            await removeFeatureFlag(buyer);
+            await withoutCredits(async () => {
+                expect(await getCredits(buyer)).toBe(200 * EURO);
+
+                const item = await createBalance(buyer.organization, 30);
+                const checkout = (proForma: boolean) =>
+                    request(
+                        new OrganizationCheckoutEndpoint(),
+                        'POST',
+                        'checkout',
+                        buyer,
+                        buildCheckout(buyer.organization, {
+                            balances: [item],
+                            paymentMethod: PaymentMethod.Credits,
+                            proForma,
+                        }),
+                    );
+                expect(await checkout(true)).toMatchObject({
+                    creditsBalance: 200 * EURO,
+                    canPayAllWithCredits: true,
+                });
+                expect((await checkout(false)).payment.method).toBe(PaymentMethod.Credits);
+                expect(await getCredits(buyer)).toBe(170 * EURO);
+
+                // New charges are paid automatically
+                await createBalance(buyer.organization, 60);
+                await payOutstanding(buyer);
+                expect(await getCredits(buyer)).toBe(110 * EURO);
+            });
+        });
+
+        test('Pro forma invoices that were requested earlier can still be converted and paid, also without the feature flag', async () => {
+            const buyer = await createBuyer();
+            const requested = async () =>
+                await createProForma(
+                    buyer,
+                    buildCheckout(buyer.organization, { credits: 200 * EURO }),
+                );
+            const first = await requested();
+            const second = await requested();
+            await removeFeatureFlag(buyer);
+            await withoutCredits(async () => {
+                expect((await list(buyer)).sort()).toEqual([first.id, second.id].sort());
+
+                const saved = await request(
+                    new PatchProFormaInvoiceEndpoint(),
+                    'PATCH',
+                    `pro-forma-invoices/${first.id}`,
+                    buyer,
+                    PatchProFormaInvoiceRequest.create({ purchaseOrderNumber: 'BB-1' }),
+                );
+                expect(saved.purchaseOrderNumber).toBe('BB-1');
+                const { payment } = await convert(buyer, first.id, 'BB-1');
+                await setStatus(payment.id, PaymentStatus.Succeeded);
+                const transfer = (await pay(buyer, second.id, PaymentMethod.Transfer)).payment;
+                await setStatus(transfer.id, PaymentStatus.Succeeded);
+
+                expect(await getCredits(buyer)).toBe(400 * EURO);
+            });
+        });
     });
 
     test('Outstanding amounts can be paid with a purchase order', async () => {
@@ -2444,7 +2550,11 @@ describe('E2E.CreditsAndProFormaInvoices', () => {
             await expect(
                 createProForma(buyer, buildCheckout(buyer.organization, { credits: 200 * EURO })),
             ).rejects.toThrow(error);
-            await expect(getCredits(buyer)).rejects.toThrow(error);
+            await expect(payViaTransfer(buyer, { credits: 200 * EURO })).rejects.toThrow(error);
+
+            // Requested by the dashboard to find credits from before
+            expect(await getCredits(buyer)).toBe(0);
+            expect(await list(buyer)).toEqual([]);
         });
 
         test('Another organization cannot convert or cancel a pro forma invoice', async () => {
