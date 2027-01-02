@@ -77,7 +77,7 @@ export async function prepareInternalSecrets(
     return { STAMHOOFD_1PASSWORD_PROMPT: '0' };
 }
 
-async function isInternalContributor(rootDir: string): Promise<boolean> {
+export async function isInternalContributor(rootDir: string): Promise<boolean> {
     try {
         await fs.access(path.join(rootDir, '.internal-contributor'));
         return true;

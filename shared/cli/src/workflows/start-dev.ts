@@ -8,6 +8,7 @@ import { processError } from '@stamhoofd/node-opentelemetry-process';
 import { execResult } from '../runtime/process.js';
 import { getCliTelemetry, withCliCleanup } from '../runtime/telemetry.js';
 import { buildBackendEnv, buildDomains } from '../config/build-config.js';
+import { buildBelcotaxEnvironment } from '../config/belcotax-config.js';
 import { prepareInternalSecrets } from '../config/internal-secrets.js';
 import { successSymbol } from '../config/shared-service-config.js';
 import type { CliContext } from '../context/create-context.js';
@@ -263,6 +264,11 @@ export async function runDev(
                           ? { frontend: FrontendApp.WebApp }
                           : { backend: BackendApp.Api },
                   );
+
+        if (target !== DevTarget.Docs && target !== DevTarget.Frontend) {
+            // Also reads its 1Password secrets into the cache: the API may not prompt for them itself
+            await buildBelcotaxEnvironment(context, domains.sso);
+        }
 
         if (options.open) {
             const openDomain = target === DevTarget.Docs ? domains.docs : domains.dashboard;
