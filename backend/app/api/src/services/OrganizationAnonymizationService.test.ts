@@ -3,6 +3,7 @@ import {
     AuditLog,
     BalanceItem,
     BalanceItemFactory,
+    BelcotaxConnection,
     Email,
     EmailRecipient,
     Invoice,
@@ -174,6 +175,14 @@ describe('OrganizationAnonymizationService', () => {
         auditLog.description = 'Changed John Doe';
         await auditLog.save();
 
+        const belcotaxConnection = new BelcotaxConnection();
+        belcotaxConnection.organizationId = organization.id;
+        belcotaxConnection.companyNumber = '0123456749';
+        belcotaxConnection.refreshToken = 'refresh-token';
+        belcotaxConnection.validUntil = new Date();
+        belcotaxConnection.representativeName = 'An Claes';
+        await belcotaxConnection.save();
+
         return {
             admin,
             member,
@@ -184,6 +193,7 @@ describe('OrganizationAnonymizationService', () => {
             balanceItem,
             email,
             auditLog,
+            belcotaxConnection,
         };
     }
 
@@ -213,6 +223,7 @@ describe('OrganizationAnonymizationService', () => {
             0,
         );
         expect(await AuditLog.select().where('organizationId', organization.id).count()).toBe(0);
+        expect(await BelcotaxConnection.getByID(data.belcotaxConnection.id)).toBeUndefined();
 
         // Anonymized
         const order = (await Order.getByID(data.order.id))!;
@@ -265,6 +276,7 @@ describe('OrganizationAnonymizationService', () => {
         expect(await Registration.getByID(otherData.registration.id)).toBeDefined();
         expect(await Email.getByID(otherData.email.id)).toBeDefined();
         expect(await AuditLog.getByID(otherData.auditLog.id)).toBeDefined();
+        expect(await BelcotaxConnection.getByID(otherData.belcotaxConnection.id)).toBeDefined();
 
         const order = (await Order.getByID(otherData.order.id))!;
         expect(order.data.customer.firstName).toBe('John');
