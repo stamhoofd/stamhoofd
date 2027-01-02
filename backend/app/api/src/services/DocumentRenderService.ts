@@ -64,6 +64,7 @@ export class DocumentRenderService {
         // A document only gets the template-wide answers when it is built, so it can miss answers added later on
         this.assignFieldAnswers(data, template.settings.fieldAnswers.values());
         this.assignFieldAnswers(data, document.data.fieldAnswers.values());
+        this.assignFullContactName(data);
         return data;
     }
 
@@ -118,6 +119,19 @@ export class DocumentRenderService {
     }
 
     /**
+     * Custom layouts can still print the single contact name that was split for income year 2026. A document can keep
+     * an outdated answer of that field until it is built again, so the separate names win.
+     */
+    private static assignFullContactName(data: Record<string, any>) {
+        const name = [data.organization?.contactFirstName, data.organization?.contactLastName]
+            .filter((part) => !!part)
+            .join(' ');
+        if (name) {
+            data.organization.contactName = name;
+        }
+    }
+
+    /**
      * Build the handlebars context of a whole template.
      *
      * Note that this writes: an XML export is the moment the numbering becomes final, so any gaps
@@ -154,6 +168,7 @@ export class DocumentRenderService {
         };
 
         this.assignFieldAnswers(data, template.settings.fieldAnswers.values());
+        this.assignFullContactName(data);
 
         return data;
     }
