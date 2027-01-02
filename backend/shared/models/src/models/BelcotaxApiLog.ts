@@ -11,6 +11,10 @@ export enum BelcotaxApiLogAction {
      * The representative came back, with an authorization code or an error
      */
     Callback = 'Callback',
+    /**
+     * The user who started the login completed the connection
+     */
+    Connect = 'Connect',
     TokenExchange = 'TokenExchange',
     TokenRefresh = 'TokenRefresh',
     ApiCall = 'ApiCall',

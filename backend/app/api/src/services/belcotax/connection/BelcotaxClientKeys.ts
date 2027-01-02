@@ -1,10 +1,12 @@
 import * as jose from 'jose';
 
-type LoadedKey = { privateKey: jose.KeyLike; publicJwk: jose.JWK; kid: string };
+import { BelcotaxConfig } from './BelcotaxConfig.js';
+
+type LoadedKey = { privateJwk: jose.JWK; publicJwk: jose.JWK; kid: string };
 
 /**
- * The key that signs our client assertion (private_key_jwt) at FOD Financiën. FOD fetches the
- * public part from our JWKS URL to check it.
+ * The key that signs our client assertion (private_key_jwt). FOD fetches the public part from
+ * our JWKS URL to check it.
  */
 export class BelcotaxClientKeys {
     static readonly alg = 'RS256';
@@ -78,7 +80,7 @@ export class BelcotaxClientKeys {
         let privateJwk = STAMHOOFD.BELCOTAX_PRIVATE_KEY;
 
         if (!privateJwk) {
-            // Tests generate a key; without a key the JWKS is empty
+            // Development gets the key of the local realm from `stam`; tests mock the other side
             if (STAMHOOFD.environment !== 'test') {
                 return null;
             }
@@ -93,13 +95,22 @@ export class BelcotaxClientKeys {
 
         const publicJwk = await this.toPublicJwk(privateJwk);
 
-        return {
-            privateKey: (await jose.importJWK(
-                { ...privateJwk, alg: this.alg },
-                this.alg,
-            )) as jose.KeyLike,
-            publicJwk,
-            kid: publicJwk.kid,
-        };
+        const { kid } = publicJwk;
+        const signingJwk = { ...privateJwk, kid, alg: this.alg, use: 'sig' };
+        // Refuses an unusable key here, instead of at the first login
+        await jose.importJWK(signingJwk, this.alg);
+
+        return { privateJwk: signingJwk, publicJwk, kid };
+    }
+
+    /**
+     * Signs the client assertion, which names this key by its `kid`
+     */
+    static async getPrivateJwk(): Promise<jose.JWK> {
+        const key = await this.get();
+        if (!key) {
+            throw BelcotaxConfig.notConfiguredError();
+        }
+        return key.privateJwk;
     }
 }
